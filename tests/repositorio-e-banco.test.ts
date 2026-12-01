@@ -2906,15 +2906,14 @@ bloco("consultas-lentas-no-banco", () => {
 
 bloco("cadastrar-cargo-no-banco", () => {
   /*
-    A migration 20261201120000 (public.cadastrar_cargo) num Postgres de verdade (PGlite), sobre o
+    A migration 20261201120000 (public.cadastrar_cargo; aplicada em 01/12/2026, guardada sem
+    mudança em tests/fixtures/sql-do-banco/) num Postgres de verdade (PGlite), sobre o
     banco das consultas lentas (catálogo de cargos, áreas, normalização da grafia e o índice único
     por área e grafia, copiados do retrato). O resto é imitação: a sessão (teste.uid), a permissão
     (pode_recurso: perfil ativo), FC_PODE_AREA (todas) e is_master (ninguém).
   */
-  const MIGRATION = "20261201120000_cadastrar_cargo_no_catalogo.sql";
-  const caminho = ["supabase/migrations", "tests/fixtures/sql-do-banco"]
-    .map((pasta) => `${pasta}/${MIGRATION}`)
-    .find((arquivo) => fs.existsSync(arquivo))!;
+  const caminho =
+    "tests/fixtures/sql-do-banco/20261201120000_cadastrar_cargo_no_catalogo.sql";
 
   async function comACatalogo() {
     const db = await bancoAntesDasConsultasLentas();
