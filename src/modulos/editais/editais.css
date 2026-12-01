@@ -596,6 +596,13 @@
   align-self: end;
   padding-bottom: var(--space-2);
 }
+/* "Cadastrar no catálogo de cargos", embaixo do nome do Outro cargo. */
+.quadro-cadastro-de-cargo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
 
 /* Fila do vínculo de cada vaga com a linha do quadro (vinculos-do-quadro.tsx). */
 .vinculos-do-quadro {

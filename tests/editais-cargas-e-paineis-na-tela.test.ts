@@ -7046,12 +7046,13 @@ bloco("componentes/retificar-quadro", () => {
     inicial: unknown,
     salvarQuadroDeVagas: EstadoDaRetificacaoDoQuadro["salvarQuadroDeVagas"],
     listarCargos?: EstadoDaRetificacaoDoQuadro["listarCargos"],
+    cadastrarCargo?: EstadoDaRetificacaoDoQuadro["cadastrarCargo"],
   ) {
     document.body.innerHTML = `<div id="raiz"></div>`;
     function Casca() {
       const [dados, setDados] = useState<unknown>(inicial);
       return createElement(QuadroSalvo, {
-        estado: { salvarQuadroDeVagas, listarCargos },
+        estado: { salvarQuadroDeVagas, listarCargos, cadastrarCargo },
         idEdital: "e1",
         area: "saude-indigena",
         dados,
@@ -7298,6 +7299,58 @@ bloco("componentes/retificar-quadro", () => {
     expect(payloads(salvar).at(-1)?.linhas.at(-1)?.cargo).toBe(
       "Monitor de Água, Saneamento e Higiene",
     );
+  });
+
+  it("Outro cargo: cadastrar no catálogo põe o cargo na lista e o escolhe", async () => {
+    const salvar = vi.fn(async (_id: string, quadro: unknown) => quadro);
+    const catalogo = async () => ({
+      cargos: [{ nome: "ENFERMEIRO", ativo: true, sintetico: false }],
+    });
+    const cadastrar = vi.fn(async (_area: string, _nome: string) => ({
+      codigo: 101,
+      nome: "MONITOR DE ÁGUA, SANEAMENTO E HIGIENE",
+      novo: true,
+    }));
+    montar(QUADRO, salvar, catalogo, cadastrar);
+    await esperar();
+    await clicar(botao("acrescentar-linha-do-quadro"));
+    expect(botao("cadastrar-cargo-no-catalogo")).toBeNull();
+    await escolher(campo("cargo-da-lista"), "__outro__");
+    // Sem nome digitado, não há o que cadastrar.
+    expect(botao("cadastrar-cargo-no-catalogo")).toBeNull();
+    await digitar(campo("cargo"), "Monitor de Água, Saneamento e Higiene");
+    await clicar(botao("cadastrar-cargo-no-catalogo"));
+    await esperar();
+    expect(cadastrar).toHaveBeenCalledWith(
+      "saude-indigena",
+      "Monitor de Água, Saneamento e Higiene",
+    );
+    const lista = campo("cargo-da-lista") as HTMLSelectElement;
+    expect(lista.value).toBe("MONITOR DE ÁGUA, SANEAMENTO E HIGIENE");
+    expect([...lista.options].map((o) => o.textContent)).toContain(
+      "MONITOR DE ÁGUA, SANEAMENTO E HIGIENE",
+    );
+    expect(campo("cargo")).toBeNull();
+  });
+
+  it("Outro cargo: a falha ao cadastrar aparece e o nome digitado fica", async () => {
+    const catalogo = async () => ({
+      cargos: [{ nome: "ENFERMEIRO", ativo: true, sintetico: false }],
+    });
+    const cadastrar = vi.fn(async () => {
+      throw new Error("O cargo CARGO ANTIGO já está no catálogo, desativado");
+    });
+    montar(QUADRO, vi.fn(), catalogo, cadastrar);
+    await esperar();
+    await clicar(botao("acrescentar-linha-do-quadro"));
+    await escolher(campo("cargo-da-lista"), "__outro__");
+    await digitar(campo("cargo"), "Cargo antigo");
+    await clicar(botao("cadastrar-cargo-no-catalogo"));
+    await esperar();
+    expect(texto()).toContain(
+      "Não foi possível cadastrar: O cargo CARGO ANTIGO já está no catálogo, desativado",
+    );
+    expect((campo("cargo") as HTMLInputElement).value).toBe("Cargo antigo");
   });
 
   it("editar a linha com cargo fora da lista abre em Outro cargo, com o nome dela", async () => {

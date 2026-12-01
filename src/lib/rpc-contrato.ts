@@ -1072,6 +1072,12 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "Quadro de vagas vigente do edital (cada linha com origem PDF/MANUAL e arquivo), de onde veio, o histórico das 20 últimas gravações (evento IMPORTACAO/RETIFICACAO, motivo, errata, quem, quando; 20261126180000) e o vínculo de cada vaga com a linha (situação CONFIRMADO/AMBIGUO/AUSENTE, origem, candidatas, pendência; vagas_do_edital sem vaga com código: NAO_SE_APLICA, EXTERNO, PENDENTE_INTEGRACAO; pode_editar).",
   },
+  cadastrar_cargo: {
+    argumentos: ["p_area", "p_nome"],
+    critica: false,
+    resumo:
+      'Põe um cargo no catálogo da área (TD_CARGO, sem código SIP, em maiúsculas) a partir do "Outro cargo" do quadro de vagas e devolve {codigo, nome, area, novo}; a mesma grafia devolve o que existe (novo false), desativado recusa (22023). Núcleo ou Calendário (editor) com acesso à área (20261201120000).',
+  },
   listar_cargos: {
     argumentos: ["p_area"],
     critica: false,

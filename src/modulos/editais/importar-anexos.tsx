@@ -39,6 +39,8 @@ export interface EstadoDosAnexos extends EstadoDosVinculos {
   ): Promise<unknown>;
   /** `listar_cargos` (a resposta crua): os cargos oficiais da área (o campo Cargo do quadro). */
   listarCargos?(area: string): Promise<unknown>;
+  /** `cadastrar_cargo`: põe o cargo no catálogo da área (o "Outro cargo" do quadro). */
+  cadastrarCargo?(area: string, nome: string): Promise<unknown>;
 }
 
 export interface PropriedadesDeImportarAnexos {
