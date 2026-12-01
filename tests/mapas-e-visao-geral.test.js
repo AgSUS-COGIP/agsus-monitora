@@ -2890,12 +2890,13 @@ bloco("fronteiras-da-visao-geral", () => {
     it("lê os cargos dos editais da área para as vagas reabertas; se falhar, segue sem eles", async () => {
       const cargos = {
         vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
       };
       let falhar = false;
       const rpc = vi.fn(async (nome) => {
         if (nome === "listar_editais_criticos_manuais")
           return { data: [], error: null };
-        if (nome === "listar_vagas_por_cargo_da_visao_geral")
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
           return falhar
             ? { data: null, error: { message: "fora do ar" } }
             : { data: cargos, error: null };
@@ -2906,10 +2907,11 @@ bloco("fronteiras-da-visao-geral", () => {
         vagas_por_cargo: cargos,
       });
       expect(rpc).toHaveBeenCalledWith(
-        "listar_vagas_por_cargo_da_visao_geral",
+        "listar_vagas_por_cargo_da_visao_geral_se_mudou",
         {
           p_area: "area-dos-cargos",
           p_editais: ["e1", "e2"],
+          p_versao: null,
         },
       );
       falhar = true;
@@ -2920,7 +2922,66 @@ bloco("fronteiras-da-visao-geral", () => {
       rpc.mockClear();
       await buscar("area-sem-editais");
       expect(rpc.mock.calls.map(([nome]) => nome)).not.toContain(
+        "listar_vagas_por_cargo_da_visao_geral_se_mudou",
+      );
+    });
+
+    it("os cargos perguntam pela versão que já têm; inalterados, o pacote entregue é o mesmo", async () => {
+      const cargos = {
+        vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
+      };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      const primeiro = await buscar("area-dos-cargos-com-versao", ["e2", "e1"]);
+      rpc.mockImplementation(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: { inalterado: true, versao: "c1" }, error: null };
+        return { data: { inalterado: true, versao: "v1" }, error: null };
+      });
+      // Os mesmos editais, em outra ordem: a mesma cópia, o mesmo pacote (a tela não redesenha).
+      expect(await buscar("area-dos-cargos-com-versao", ["e1", "e2"])).toBe(
+        primeiro,
+      );
+      expect(
+        rpc.mock.calls
+          .filter(
+            ([nome]) =>
+              nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou",
+          )
+          .map(([, argumentos]) => argumentos.p_versao),
+      ).toEqual([null, "c1"]);
+    });
+
+    it("banco sem a leitura dos cargos com versão: a de sempre", async () => {
+      const cargos = { vagas: [{ monitoramento_id: "e1", cargo: "Médico" }] };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: null, error: { code: "PGRST202" } };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      expect(await buscar("area-sem-a-nova", ["e1"])).toMatchObject({
+        vagas_por_cargo: cargos,
+      });
+      expect(rpc).toHaveBeenCalledWith(
         "listar_vagas_por_cargo_da_visao_geral",
+        {
+          p_area: "area-sem-a-nova",
+          p_editais: ["e1"],
+        },
       );
     });
 
