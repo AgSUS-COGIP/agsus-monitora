@@ -116,6 +116,23 @@ export default defineConfig({
     publicarVersaoDoBuild(),
     apiLocalNoVite(),
   ],
+  /*
+    O jsPDF importa html2canvas (doc.html) e canvg (addSvgAsImage) sob demanda; o Yeendé
+    não usa nenhum dos dois: no build eles viram um módulo que só falha
+    (src/lib/base/extra-do-jspdf-ausente.ts). ~100 KB gzip a menos no total de JS.
+  */
+  resolve: {
+    alias: {
+      html2canvas: resolve(
+        projectDirectory,
+        "src/lib/base/extra-do-jspdf-ausente.ts",
+      ),
+      canvg: resolve(
+        projectDirectory,
+        "src/lib/base/extra-do-jspdf-ausente.ts",
+      ),
+    },
+  },
   build: {
     rollupOptions: {
       input: {
