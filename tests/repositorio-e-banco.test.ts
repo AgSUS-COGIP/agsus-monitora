@@ -2844,7 +2844,7 @@ bloco("consultas-lentas-no-banco", () => {
 
     describe("com versão (20261201160000)", () => {
       const caminhoDaVersao =
-        "supabase/migrations/20261201160000_vagas_por_cargo_com_versao.sql";
+        "tests/fixtures/sql-do-banco/20261201160000_vagas_por_cargo_com_versao.sql";
       type Resposta = Record<string, unknown> & {
         versao?: string;
         inalterado?: boolean;
