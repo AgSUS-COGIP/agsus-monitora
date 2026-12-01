@@ -10,6 +10,7 @@ import type {
   EstadoDaConfiguracao,
 } from "../../lib/aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts";
 import { useMemo, useState } from "react";
+import { usarLinhasDoMonitoramento } from "../../componentes/usar-linhas-do-monitoramento.ts";
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
 import {
   categoriasDeReserva,
@@ -21,12 +22,14 @@ import { totalDoQuadro } from "../../lib/aprovados/lista-convocacao-rules.ts";
 import {
   comDistribuicao,
   copiaDoModelo,
+  editaisPorModelo,
   lerInteiro,
   modeloPorId,
   quadroDaVaga,
   rascunhoDoFormulario,
   resumirQuadro,
   resumoDoModelo,
+  rotuloDoModeloNaLista,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
 import { EditorDeModelo } from "./editor-de-modelo.tsx";
 import { PreviaDaConvocacao } from "./previa-da-convocacao.tsx";
@@ -114,13 +117,28 @@ export function FormularioDeConvocacao({
     caixa fica desligada, dizendo o que falta fazer antes.
   */
   const semReservas = categoriasDeReserva(modelo).length === 0;
-  const modelosEmOrdem = useMemo(
-    () =>
-      [...modelos.values()].sort((a, b) =>
-        a.nome.localeCompare(b.nome, "pt-BR"),
-      ),
-    [modelos],
-  );
+  /*
+    Cada modelo na lista diz as cotas, a ordem e os editais que o usam: com o nome só, os modelos
+    copiados ficavam iguais e era fácil escolher o de outro edital (rotuloDoModeloNaLista).
+  */
+  const { linhas } = usarLinhasDoMonitoramento();
+  const modelosEmOrdem = useMemo(() => {
+    const numeros = new Map(
+      linhas.map((linha) => [String(linha.id), String(linha.edital ?? "")]),
+    );
+    const usos = editaisPorModelo(configs);
+    return [...modelos.values()]
+      .map((item) => ({
+        id: item.id,
+        rotulo: rotuloDoModeloNaLista(
+          item,
+          usos.get(item.id) ?? [],
+          (id) => numeros.get(id) ?? "",
+          String(editalId ?? ""),
+        ),
+      }))
+      .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"));
+  }, [modelos, configs, linhas, editalId]);
   /*
     As vagas só entram em cena depois de haver regra: o quadro de cada uma é
     DERIVADO do modelo, e pedir números antes disso mostra um resultado que vai
@@ -279,7 +297,7 @@ export function FormularioDeConvocacao({
               <option value="">— sem modelo —</option>
               {modelosEmOrdem.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.nome}
+                  {item.rotulo}
                 </option>
               ))}
             </select>

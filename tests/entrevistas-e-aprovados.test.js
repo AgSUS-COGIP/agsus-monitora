@@ -94,6 +94,8 @@ import {
 } from "../src/lib/aprovados/lista-convocacao-rules.ts";
 import {
   comDistribuicao,
+  editaisPorModelo,
+  rotuloDoModeloNaLista,
   previaDaConvocacao,
   resumoDasRegrasDaCategoria,
 } from "../src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
@@ -2134,6 +2136,47 @@ bloco("convocacao-mgi-e-saude-indigena", () => {
       expect(
         posicoesDe(sequenciaDeConvocacao(quadro, MGI), "indigena"),
       ).toEqual([17, 49, 84]);
+    });
+
+    /*
+    Os modelos copiados tinham o mesmo nome: na lista de escolha, cada um diz as cotas, a ordem
+    e os editais que o usam (o 93/2026 acabou no modelo do 81/2026 sem ninguém ver).
+  */
+    it("o rótulo do modelo na lista traz cotas, ordem e os editais que o usam", () => {
+      const configs = new Map([
+        ["e81", { modeloId: "m1" }],
+        ["e93", { modeloId: "m1" }],
+        ["e28", { modeloId: "m2" }],
+        ["e99", { modeloId: "m1" }],
+        ["e00", { modeloId: "" }],
+      ]);
+      const usos = editaisPorModelo(configs);
+      expect(usos.get("m1")).toEqual(["e81", "e93", "e99"]);
+      const numero = (id) =>
+        ({ e81: "81/2026", e93: "93/2026", e28: "28/2026" })[id] ?? "";
+      const mgi = { ...MGI, nome: "Lei 15.142/2025" };
+      expect(rotuloDoModeloNaLista(mgi, usos.get("m1"), numero, "e93")).toBe(
+        "Lei 15.142/2025 — PP 25% · IND 3% · QUI 2% · PCD 5% · ordem do MGI · usado por este edital, 81/2026, 1 edital",
+      );
+      expect(
+        rotuloDoModeloNaLista(
+          { ...mgi, distribuicao: "ordem_agsus" },
+          [],
+          numero,
+          "e93",
+        ),
+      ).toBe(
+        "Lei 15.142/2025 — PP 25% · IND 3% · QUI 2% · PCD 5% · ordem da AgSUS · sem uso",
+      );
+      expect(
+        rotuloDoModeloNaLista(
+          { ...mgi, categorias: mgi.categorias.filter((c) => c.ampla) },
+          ["e1", "e2", "e3", "e4", "e5"],
+          (id) => `${id.slice(1)}/2026`,
+        ),
+      ).toBe(
+        "Lei 15.142/2025 — sem cotas · ordem do MGI · usado por 1/2026, 2/2026, 3/2026, mais 2",
+      );
     });
 
     it("ordem da AgSUS é lida do banco, continua a série no cadastro e põe a série da PCD", () => {
