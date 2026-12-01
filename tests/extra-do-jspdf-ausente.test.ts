@@ -19,7 +19,7 @@ describe("extras do jsPDF fora do build", () => {
       // O próprio módulo vazio cita as duas funções no comentário.
       .filter((arquivo) => !arquivo.includes("extra-do-jspdf-ausente"))
       .filter((arquivo) =>
-        /addSvgAsImage|(doc|pdf|documento)\.html\(|from ["']html2canvas["']|from ["']canvg["']/.test(
+        /addSvgAsImage|\b(doc|pdf|documento)\.html\(|from ["']html2canvas["']|from ["']canvg["']/.test(
           readFileSync(join("src", arquivo), "utf8"),
         ),
       );
