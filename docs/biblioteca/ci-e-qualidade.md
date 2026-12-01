@@ -27,6 +27,14 @@ scripts faz ou gera.
   O Chromium entra com as dependências do sistema (apt); se o espelho do Ubuntu cair (11/11/2026),
   entra sem elas, com um aviso no job, e o smoke diz se faltou alguma.
 - **Python:** Ruff (lint e formatação) e pytest.
+- **Teste de fumaça do site publicado** (`.github/workflows/fumaca-do-site.yml`, desde 01/12/2026):
+  depois de cada publicação de produção na Vercel (o aviso de deploy `Production` que ela manda ao
+  GitHub), abre https://yeende.vercel.app e confere a versão nova no `versao.json` (o commit
+  publicado, por até 3 minutos), a entrada sem erro de JavaScript nem arquivo faltando, o retorno do
+  login, o service worker, o manifesto e as funções da Vercel (sem login, 401/405, nunca 5xx).
+  Falhou: abre ou comenta a issue "Teste de fumaça do site publicado falhou". Não entra no sistema
+  (o login é do Google). À mão: `SITE_URL=https://yeende.vercel.app npm run test:publicado`, ou
+  "Run workflow" no GitHub.
 - **Contrato de RPC contra o banco de desenvolvimento** (abaixo).
 
 ### Validação do banco no CI

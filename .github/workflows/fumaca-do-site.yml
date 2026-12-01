@@ -1,0 +1,90 @@
+name: Teste de fumaça do site publicado
+
+# Depois de cada publicação de produção na Vercel (o aviso de deploy que ela manda ao GitHub),
+# abre o site publicado e confere a versão nova, a entrada, o login e as funções
+# (tests/publicado/fumaca-do-site.spec.js). Falhou: abre (ou comenta) a issue
+# "Teste de fumaça do site publicado falhou", que avisa quem acompanha o repositório.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Endereço do site a conferir
+        default: https://yeende.vercel.app
+        required: true
+      versao:
+        description: Commit esperado no versao.json (vazio = não confere a versão)
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: fumaca-do-site
+  cancel-in-progress: true
+
+jobs:
+  fumaca:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: ${{ inputs.site || 'https://yeende.vercel.app' }}
+      VERSAO_ESPERADA: ${{ github.event_name == 'workflow_dispatch' && inputs.versao || github.event.deployment.sha }}
+    steps:
+      - name: Baixar o código publicado
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Preparar o Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Ler versão do Playwright
+        id: playwright
+        run: echo "versao=$(npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar navegador do Playwright
+        id: navegador
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.versao }}
+
+      - name: Instalar navegador do Playwright
+        if: steps.navegador.outputs.cache-hit != 'true'
+        run: |
+          npx playwright install --with-deps chromium || {
+            echo "::warning::apt indisponível: instalando o Chromium sem as dependências do sistema."
+            npx playwright install chromium
+          }
+
+      - name: Conferir o site publicado
+        run: npm run test:publicado
+
+      - name: Avisar na issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.deployment.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          titulo="Teste de fumaça do site publicado falhou"
+          corpo="O teste de fumaça falhou em ${SITE_URL} (commit ${SHA:0:12}). Veja o que quebrou: ${RUN_URL}"
+          aberta=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$titulo\" in:title" --json number --jq '.[0].number')
+          if [ -n "$aberta" ]; then
+            gh issue comment "$aberta" --repo "$GITHUB_REPOSITORY" --body "$corpo"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$titulo" --body "$corpo"
+          fi
