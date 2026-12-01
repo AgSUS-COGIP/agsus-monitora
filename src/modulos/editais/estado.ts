@@ -169,6 +169,7 @@ const RPC_MOVER_DE_AREA = "mover_edital_de_area";
 const RPC_QUADRO = "obter_quadro_de_vagas";
 const RPC_SALVAR_QUADRO = "salvar_quadro_de_vagas";
 const RPC_CARGOS = "listar_cargos";
+const RPC_CADASTRAR_CARGO = "cadastrar_cargo";
 const RPC_GRAVAR_VINCULO = "gravar_vinculo_do_quadro";
 const RPC_ATUALIZAR_VINCULOS = "atualizar_vinculos_do_quadro";
 const RPC_REINICIAR_TREINAMENTO = "reiniciar_edital_treinamento";
@@ -401,6 +402,19 @@ export function criarEstadoDoNucleo({
     cargosPorArea.set(area, lendo);
     lendo.catch(() => cargosPorArea.delete(area));
     return lendo;
+  }
+
+  /* Põe o cargo no catálogo da área; a lista guardada da área é lida de novo na próxima vez. */
+  async function cadastrarCargo(area: string, nome: string): Promise<unknown> {
+    if (!supabase) throw new Error("Supabase indisponível.");
+    await exigirSessao(supabase);
+    const { data, error } = await supabase.rpc(RPC_CADASTRAR_CARGO, {
+      p_area: area,
+      p_nome: nome,
+    });
+    if (error) throw error;
+    cargosPorArea.delete(area);
+    return data;
   }
 
   /** Grava o quadro de vagas de um edital já cadastrado, sem esperar o Salvar do edital. */
@@ -868,6 +882,7 @@ export function criarEstadoDoNucleo({
     lerQuadroDeVagas,
     salvarQuadroDeVagas,
     listarCargos,
+    cadastrarCargo,
     gravarVinculoDoQuadro,
     atualizarVinculosDoQuadro,
     salvarEdital,
