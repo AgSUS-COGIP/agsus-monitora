@@ -361,6 +361,28 @@ export function rotuloDoModeloNaLista(
   return `${modelo.nome} — ${cotas} · ${ordem} · ${quem}`;
 }
 
+/*
+  A regra da chamada no cabeçalho de cada vaga da Lista de convocação: a ordem e as cotas do
+  modelo ("Ordem da AgSUS · PP 25% · IND 3% · QUI 2% · PCD 5%"). Sem proporcionalidade, "Só pela
+  classificação". Sem nenhuma cota no modelo (edital sem modelo), `null`: a tela avisa e oferece
+  configurar. O 93/2026 ficou dias sem modelo sem ninguém ver (27/11/2026).
+*/
+export function regraDaChamadaNaLista(
+  modelo: ModeloDaConvocacao,
+  proporcionalidade: boolean,
+): string | null {
+  if (!proporcionalidade) return "Só pela classificação, sem cotas";
+  const reservas = categoriasDeReserva(modelo);
+  if (!reservas.length) return null;
+  const ordem = ORDEM_NA_LISTA[modelo.distribuicao] ?? modelo.distribuicao;
+  const cotas = reservas
+    .map(
+      (categoria) => `${categoria.sigla} ${formatarTaxa(categoria.percentual)}`,
+    )
+    .join(" · ");
+  return `${ordem.charAt(0).toUpperCase()}${ordem.slice(1)} · ${cotas}`;
+}
+
 /** "PP 25% · IND 3% · usado por 6 editais — editar muda todos" */
 export function resumoDoModelo(modelo: ModeloDaConvocacao | null | undefined) {
   if (!modelo) return "Sem modelo: tudo como ampla.";

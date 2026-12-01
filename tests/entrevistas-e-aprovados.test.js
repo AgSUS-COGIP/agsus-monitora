@@ -95,6 +95,7 @@ import {
 import {
   comDistribuicao,
   editaisPorModelo,
+  regraDaChamadaNaLista,
   rotuloDoModeloNaLista,
   previaDaConvocacao,
   resumoDasRegrasDaCategoria,
@@ -2142,6 +2143,24 @@ bloco("convocacao-mgi-e-saude-indigena", () => {
     Os modelos copiados tinham o mesmo nome: na lista de escolha, cada um diz as cotas, a ordem
     e os editais que o usam (o 93/2026 acabou no modelo do 81/2026 sem ninguém ver).
   */
+    it("a regra da chamada no cabeçalho da vaga: ordem e cotas; sem cota, nulo", () => {
+      expect(regraDaChamadaNaLista(MGI, true)).toBe(
+        "Ordem do MGI · PP 25% · IND 3% · QUI 2% · PCD 5%",
+      );
+      expect(
+        regraDaChamadaNaLista({ ...MGI, distribuicao: "ordem_agsus" }, true),
+      ).toMatch(/^Ordem da AgSUS · /);
+      expect(regraDaChamadaNaLista(MGI, false)).toBe(
+        "Só pela classificação, sem cotas",
+      );
+      expect(
+        regraDaChamadaNaLista(
+          { ...MGI, categorias: MGI.categorias.filter((c) => c.ampla) },
+          true,
+        ),
+      ).toBeNull();
+    });
+
     it("o rótulo do modelo na lista traz cotas, ordem e os editais que o usam", () => {
       const configs = new Map([
         ["e81", { modeloId: "m1" }],
