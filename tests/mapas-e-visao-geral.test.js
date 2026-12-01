@@ -114,6 +114,7 @@ import {
   popupDaCasaiNacional,
   enquadramentoNacional,
   territoriosPorVagas,
+  vagasPorMilHabitantes,
 } from "../src/lib/mapas/mapa-saude-indigena/mapa-nacional.ts";
 import { contarPorDsei } from "../src/lib/mapas/mapa-saude-indigena/contagem-por-dsei.ts";
 import {
@@ -4398,7 +4399,9 @@ bloco("mapa-saude-indigena", () => {
       );
       // 18 de 38 vagas contratadas; as 15 em seleção não são ociosas.
       expect(xavante.preenchidas).toBe(47);
-      expect(xavante.detalhe).toBe("5 ociosas · 4 processos · 1 hab.");
+      expect(xavante.detalhe).toBe(
+        "5 ociosas · 4 processos · 1 hab. · 38.000,0 vagas/mil hab.",
+      );
     });
 
     it("desenha os DSEIs com coordenada, do maior para o menor", () => {
@@ -4422,6 +4425,15 @@ bloco("mapa-saude-indigena", () => {
       expect(bolhas.map((b) => b.chave)).toEqual(["CEARA"]);
     });
 
+    it("vagas por mil habitantes: uma casa, e nulo sem população", () => {
+      // Alto Rio Solimões: 43 vagas para 73.389 habitantes.
+      expect(vagasPorMilHabitantes(43, 73389)).toBe(0.6);
+      expect(vagasPorMilHabitantes(29, 13356)).toBe(2.2);
+      expect(vagasPorMilHabitantes(0, 5000)).toBe(0);
+      expect(vagasPorMilHabitantes(10, 0)).toBeNull();
+      expect(vagasPorMilHabitantes(10, undefined)).toBeNull();
+    });
+
     it("territórios por vagas: ordem, preenchimento e situação", () => {
       const bolhas = bolhasDosDsei({ dseis, contagens: contarPorDsei(linhas) });
       const [primeiro, segundo] = territoriosPorVagas(bolhas);
@@ -4429,7 +4441,10 @@ bloco("mapa-saude-indigena", () => {
       expect(primeiro.posicao).toBe(1);
       expect(primeiro.preenchidas).toBe(53);
       expect(primeiro.situacao).toBe("atencao");
-      expect(primeiro.detalhe).toBe("7 ociosas · 2 processos · 400 hab.");
+      expect(primeiro.detalhe).toBe(
+        "7 ociosas · 2 processos · 400 hab. · 37,5 vagas/mil hab.",
+      );
+      expect(primeiro.vagasPorMil).toBe(37.5);
       // Sem vagas, desempata pela população.
       expect(segundo.chave).toBe("YANOMAMI");
       expect(segundo.preenchidas).toBe(0);
