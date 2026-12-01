@@ -29,6 +29,7 @@ import { destaquesDoMapa } from "../../lib/mapas/mapa-saude-indigena/pontos-de-i
 import {
   contarPorDsei,
   situacaoDoPreenchimento,
+  vagasEmSelecao,
 } from "../../lib/mapas/mapa-saude-indigena/contagem-por-dsei.ts";
 import {
   classificarRegistros,
@@ -390,7 +391,12 @@ export function MapaSaudeIndigena({
                   {formatarNumero(Math.min(recorte.contratadas, recorte.vagas))}{" "}
                   de {formatarNumero(recorte.vagas)} vagas preenchidas
                 </span>
-                <span>{plural(recorte.ociosas, "ociosa", "ociosas")}</span>
+                <span>
+                  {plural(recorte.ociosas, "ociosa", "ociosas")}
+                  {vagasEmSelecao(recorte)
+                    ? ` · ${formatarNumero(vagasEmSelecao(recorte))} em seleção`
+                    : ""}
+                </span>
               </div>
             </div>
           ) : null}

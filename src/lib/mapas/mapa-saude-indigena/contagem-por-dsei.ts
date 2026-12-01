@@ -43,6 +43,17 @@ export function percentualPreenchido(
     : 0;
 }
 
+/*
+  As vagas sem contratação que ainda não são ociosas: as de edital sem resultado (em seleção).
+  A barra diz "1.430 de 2.111 vagas preenchidas · 475 ociosas": sem esta conta, as 206 que
+  faltam pareciam sumir (01/12/2026).
+*/
+export function vagasEmSelecao(
+  c: Pick<ContagemDoDsei, "vagas" | "contratadas" | "ociosas">,
+): number {
+  return Math.max(c.vagas - Math.min(c.contratadas, c.vagas) - c.ociosas, 0);
+}
+
 /** A cor da barra do preenchimento: acima de 80% ok, acima de 40% atenção, o resto crítico. */
 export function situacaoDoPreenchimento(preenchidas: number) {
   return preenchidas > 80 ? "ok" : preenchidas > 40 ? "atencao" : "critico";

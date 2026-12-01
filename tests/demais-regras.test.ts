@@ -89,6 +89,7 @@ import {
 import {
   contarPorDsei,
   percentualPreenchido,
+  vagasEmSelecao,
 } from "../src/lib/mapas/mapa-saude-indigena/contagem-por-dsei.ts";
 import {
   camposDasLinhas,
@@ -5149,6 +5150,16 @@ bloco("lib/pontos-de-interesse", () => {
   });
   const porChave = (lista: ReturnType<typeof destaquesDoMapa>) =>
     Object.fromEntries(lista.map((d) => [d.chave, [...d.dseis].sort()]));
+
+  it("as vagas em seleção são as que não estão preenchidas nem ociosas", () => {
+    // 2.111 vagas, 1.430 contratadas, 475 ociosas: 206 ainda em seleção (o topo do Mapa).
+    expect(
+      vagasEmSelecao({ vagas: 2111, contratadas: 1430, ociosas: 475 }),
+    ).toBe(206);
+    // Mais contratadas que vagas (reaberta noutro edital) não vira número negativo.
+    expect(vagasEmSelecao({ vagas: 4, contratadas: 9, ociosas: 0 })).toBe(0);
+    expect(vagasEmSelecao({ vagas: 10, contratadas: 3, ociosas: 7 })).toBe(0);
+  });
 
   it("o % preenchido é um só: contratadas ÷ vagas, até 100%, 0 sem vagas", () => {
     expect(percentualPreenchido({ vagas: 10, contratadas: 3 })).toBe(30);

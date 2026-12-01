@@ -9173,6 +9173,10 @@ bloco("modulos/mapa-saude-indigena", () => {
       // 19 de 50 contratadas: 38%.
       expect(barra()).toContain("38%");
       expect(barra()).toContain("19 de 50 vagas preenchidas");
+      // O que não está preenchido é ocioso ou ainda está em seleção: a conta fecha nas 50.
+      const [, ociosas, emSelecao = "0"] =
+        barra().match(/(\d+) ociosas?(?: · (\d+) em seleção)?/) || [];
+      expect(19 + Number(ociosas) + Number(emSelecao)).toBe(50);
 
       await rerender({ dseiSelecionado: "ALAGOAS E SERGIPE" });
       expect(recorte()).not.toBe("Brasil");
