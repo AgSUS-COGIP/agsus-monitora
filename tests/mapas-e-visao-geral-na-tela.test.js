@@ -3785,7 +3785,7 @@ bloco("modulos/ordem-dos-territorios", () => {
   });
 
   describe("Ordenar a lista de territórios", () => {
-    it("o seletor é um select com rótulo acessível e as cinco ordens", async () => {
+    it("o seletor é um select com rótulo acessível e as seis ordens", async () => {
       preparar();
       await montar();
       const select = seletor();
@@ -3796,6 +3796,7 @@ bloco("modulos/ordem-dos-territorios", () => {
         "Nº do DSEI",
         "% preenchidas",
         "Ociosas",
+        "Vagas/mil hab.",
       ]);
     });
 
@@ -3949,6 +3950,19 @@ bloco("modulos/ordem-dos-territorios", () => {
       expect(
         ordenarTerritorios(lista, "preenchidas").map((x) => x.dsei.n),
       ).toEqual(["Bahia", "Ceará", "Xingu"]);
+    });
+
+    it("'Vagas/mil hab.': o DSEI com menos vaga por habitante primeiro; sem população, no fim", () => {
+      const comPop = (n, vagasPorMil) => ({ ...t(n, 10, 0), vagasPorMil });
+      const lista = [
+        comPop("Xingu", 4.2),
+        comPop("Bahia", null),
+        comPop("Ceará", 0.8),
+        comPop("Araguaia", 4.2),
+      ];
+      expect(
+        ordenarTerritorios(lista, "vagas-por-mil").map((x) => x.dsei.n),
+      ).toEqual(["Ceará", "Araguaia", "Xingu", "Bahia"]);
     });
 
     it("'Vagas' mantém a ordem de chegada e não muda a lista original", () => {

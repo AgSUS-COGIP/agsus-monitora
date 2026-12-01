@@ -8,7 +8,9 @@
   - "Nº do DSEI": a numeração 1–34 do mapa (dseis-oficiais.ts), que é a do
     "Mapa DSEIs"; sem número, no fim;
   - "% preenchidas": da mais preenchida à menos; quem não tem vaga, no fim;
-  - "Ociosas": das mais vagas ociosas às menos.
+  - "Ociosas": das mais vagas ociosas às menos;
+  - "Vagas/mil hab.": das menos vagas por mil habitantes indígenas às mais (o
+    DSEI com pouca vaga para muita gente primeiro); sem população, no fim.
   Empate em qualquer ordem: desempate pelo nome.
 
   Padrão: "Vagas" no Mapa e no Satélite; "Nº do DSEI" no Mapa DSEIs. Depois
@@ -19,7 +21,12 @@ import type { TerritorioDoMapa } from "./tipos.ts";
 import { numeroDoDsei } from "./dseis-oficiais.ts";
 
 export type OrdemDosTerritorios =
-  "vagas" | "alfabetica" | "numero" | "preenchidas" | "ociosas";
+  | "vagas"
+  | "alfabetica"
+  | "numero"
+  | "preenchidas"
+  | "ociosas"
+  | "vagas-por-mil";
 
 export const OPCOES_DE_ORDEM: readonly {
   valor: OrdemDosTerritorios;
@@ -42,6 +49,11 @@ export const OPCOES_DE_ORDEM: readonly {
     valor: "ociosas",
     rotulo: "Ociosas",
     titulo: "Territórios por vagas ociosas",
+  },
+  {
+    valor: "vagas-por-mil",
+    rotulo: "Vagas/mil hab.",
+    titulo: "Territórios por vagas/mil hab.",
   },
 ]);
 
@@ -84,6 +96,9 @@ const COMPARAR: Record<
   preenchidas: (a, b) =>
     Number(!a.vagas) - Number(!b.vagas) || b.preenchidas - a.preenchidas,
   ociosas: (a, b) => b.ociosas - a.ociosas,
+  "vagas-por-mil": (a, b) =>
+    Number(a.vagasPorMil === null) - Number(b.vagasPorMil === null) ||
+    (a.vagasPorMil ?? 0) - (b.vagasPorMil ?? 0),
 };
 
 /*

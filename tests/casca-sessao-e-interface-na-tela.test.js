@@ -9170,6 +9170,9 @@ bloco("modulos/mapa-saude-indigena", () => {
         "Vagas acompanhadas": "50",
         Contratadas: "19",
       });
+      // A população indígena dos DSEIs no lugar dos pontos (a faixa da rede já os soma).
+      expect(Object.keys(indicadores())).toContain("População indígena");
+      expect(Object.keys(indicadores())).not.toContain("Pontos de unidades");
       // 19 de 50 contratadas: 38%.
       expect(barra()).toContain("38%");
       expect(barra()).toContain("19 de 50 vagas preenchidas");
