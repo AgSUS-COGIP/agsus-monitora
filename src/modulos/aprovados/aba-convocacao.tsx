@@ -45,8 +45,11 @@ import {
 import {
   configuracaoDaVaga,
   ordinalFeminino,
+  regraDaChamadaNaLista,
   resumirQuadro,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
+import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
+import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
 import { formatNumberBR } from "../../lib/base/formatters";
 import {
@@ -257,7 +260,14 @@ function ModalidadeDeclarada({
   e não misturado como uma linha entre candidatos. Cada vaga tem o seu próprio
   <table>, com o seu próprio <thead>.
 */
-function CabecalhoDoGrupo({ grupo }: { grupo: GrupoDaTabelaDaConvocacao }) {
+function CabecalhoDoGrupo({
+  grupo,
+  podeConfigurar,
+}: {
+  grupo: GrupoDaTabelaDaConvocacao;
+  podeConfigurar: boolean;
+}) {
+  const regra = regraDaChamadaNaLista(grupo.modelo, grupo.proporcionalidade);
   const quadro = grupo.proporcionalidade
     ? resumirQuadro(grupo.quadro, grupo.modelo)
     : "";
@@ -278,6 +288,32 @@ function CabecalhoDoGrupo({ grupo }: { grupo: GrupoDaTabelaDaConvocacao }) {
           {grupo.unidade ? ` · ${grupo.unidade}` : ""} — {imediatas}
           {tipo}
         </small>
+        {/* A regra que monta esta ordem; sem modelo, o aviso (e onde configurar). */}
+        {regra ? (
+          <small className="convocacao-grupo-regra" data-regra-da-chamada="">
+            {regra}
+          </small>
+        ) : (
+          <small
+            className="convocacao-grupo-regra sem-modelo"
+            data-regra-da-chamada="sem-modelo"
+          >
+            Sem modelo de convocação: todos disputam só a ampla
+            {podeConfigurar && grupo.editalId ? (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="convocacao-grupo-configurar"
+                  data-convocacao-action="configurar-chamada"
+                  onClick={() => abrirRegrasDoEdital(grupo.editalId, "chamada")}
+                >
+                  Configurar a chamada
+                </button>
+              </>
+            ) : null}
+          </small>
+        )}
       </div>
     </div>
   );
@@ -301,7 +337,10 @@ function TabelaDoGrupo({
   const podeEscolher = Boolean(selecao);
   return (
     <>
-      <CabecalhoDoGrupo grupo={grupo} />
+      <CabecalhoDoGrupo
+        grupo={grupo}
+        podeConfigurar={canConfigureCallList(perfil)}
+      />
       <table className="approved-table convocacao-table">
         <thead>
           <tr>
