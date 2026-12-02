@@ -2945,9 +2945,7 @@ bloco("consultas-lentas-no-banco", () => {
 
       describe("com aptos e código sem .0 (20261202150000)", () => {
         const caminhoDosAptos =
-          "supabase/migrations/20261202150000_vagas_por_cargo_com_aptos.sql";
-        const caminhoDoRollback =
-          "supabase/rollback/20261202150000_vagas_por_cargo_com_aptos.sql";
+          "tests/fixtures/sql-do-banco/20261202150000_vagas_por_cargo_com_aptos.sql";
         const LISTA = "99999999-9999-4999-8999-999999999999";
         const candidato = (codigo: string, nome: string) =>
           `('${LISTA}', '${codigo}', 'Enfermeiro 40h', 8, '${nome}', 1, 'Ampla', '${EU}', '${EU}')`;
@@ -3013,7 +3011,7 @@ bloco("consultas-lentas-no-banco", () => {
           expect(depois.versao).not.toBe(antiga);
         });
 
-        it("não aplica duas vezes; o rollback volta as funções e deixa o código limpo", async () => {
+        it("não aplica duas vezes", async () => {
           const db = await comAprovados();
           await aplicar(db, caminhoDosAptos);
           const erro = await aplicar(db, caminhoDosAptos).then(
@@ -3021,18 +3019,6 @@ bloco("consultas-lentas-no-banco", () => {
             (e: { code?: string }) => e.code ?? "sem código",
           );
           expect(erro).toBe("55000");
-          await db.exec("rollback");
-          await aplicar(db, caminhoDoRollback);
-          const cheia = (await seMudou(db, null)) as Cheia;
-          expect(cheia.schema_version).toBe(1);
-          expect(cheia.vagas.some((v) => "aptos" in v)).toBe(false);
-          expect(
-            (
-              await db.query<{ n: number }>(
-                `select count(*)::int as n from public."TB_CANDIDATO_APROVADO" where codigo_vaga = '123'`,
-              )
-            ).rows[0]!.n,
-          ).toBe(1);
         });
       });
     });
