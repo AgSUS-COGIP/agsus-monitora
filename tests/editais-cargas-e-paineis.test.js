@@ -4959,6 +4959,21 @@ bloco("graficos-sob-demanda", () => {
         );
     });
 
+    it("o Chart.js e a biblioteca de cores dele vão juntos para o vendor-charts", async () => {
+      // Sem a regra, o @kurkle/color caía no `vendor` da entrada (~5,7 KB gzip, 02/12/2026).
+      const { default: config } = await import("../vite.config.js");
+      const separar = config.build.rollupOptions.output.manualChunks;
+      expect(separar("/app/node_modules/@kurkle/color/dist/color.esm.js")).toBe(
+        "vendor-charts",
+      );
+      expect(separar("/app/node_modules/chart.js/dist/chart.js")).toBe(
+        "vendor-charts",
+      );
+      expect(separar("/app/node_modules/dompurify/dist/purify.es.mjs")).toBe(
+        "vendor",
+      );
+    });
+
     it("baixa uma vez e guarda", async () => {
       expect(chartCarregado()).toBeNull();
       const primeiro = await carregarChart();
