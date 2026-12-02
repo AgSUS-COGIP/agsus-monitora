@@ -2841,6 +2841,108 @@ bloco("consultas-lentas-no-banco", () => {
       await db.exec(migrationDasConsultasLentas(vagas));
       expect(await vagasPorCargo(db)).toBe(antes);
     });
+
+    describe("com versão (20261201160000)", () => {
+      const caminhoDaVersao =
+        "tests/fixtures/sql-do-banco/20261201160000_vagas_por_cargo_com_versao.sql";
+      type Resposta = Record<string, unknown> & {
+        versao?: string;
+        inalterado?: boolean;
+      };
+
+      async function comAVersao() {
+        const db = await comCargosEVagas();
+        await db.exec(migrationDasConsultasLentas(vagas));
+        await db.exec(migrationDasConsultasLentas(marca));
+        await db.exec(
+          readFileSync(caminhoDaVersao, "utf8").replace(/\r\n/g, "\n"),
+        );
+        return db;
+      }
+      const seMudou = async (
+        db: BancoDasConsultas,
+        versao: string | null,
+        editais = [EDITAL_6, EDITAL_7],
+      ) =>
+        (
+          await db.query<{ r: Resposta }>(
+            `select public.listar_vagas_por_cargo_da_visao_geral_se_mudou('sede', $1::uuid[], $2) as r`,
+            [`{${editais.join(",")}}`, versao],
+          )
+        ).rows[0]!.r;
+
+      it("cheia é a resposta de sempre com versão; a mesma versão, só inalterado", async () => {
+        const db = await comAVersao();
+        const cheia = await seMudou(db, null);
+        const { versao, schema_version, ...resto } = cheia;
+        expect(versao).toMatch(/^m1:/);
+        expect(schema_version).toBe(1);
+        expect(resto).toEqual(JSON.parse((await vagasPorCargo(db)) ?? "{}"));
+        expect(await seMudou(db, versao!)).toEqual({
+          inalterado: true,
+          versao,
+        });
+        // Os mesmos editais, em outra ordem e repetidos: a mesma marca.
+        expect(
+          await seMudou(db, versao!, [EDITAL_7, EDITAL_6, EDITAL_7]),
+        ).toEqual({ inalterado: true, versao });
+        // Outros editais: outra marca.
+        expect((await seMudou(db, versao!, [EDITAL_6])).versao).not.toBe(
+          versao,
+        );
+        // As fontes saem do código; o perfil só pela permissão de quem chama.
+        const fontes = (
+          await db.query<{ f: string }>(
+            `select "NO_FONTE" as f from private."TD_FONTE_DA_LEITURA" where "NO_LEITURA" = 'vagas_por_cargo_visao_geral'`,
+          )
+        ).rows.map((l) => l.f);
+        expect(fontes).toEqual(
+          expect.arrayContaining([
+            "public.TB_SELECAO_VAGA",
+            "public.TB_QUADRO_VAGA_EDITAL",
+            "public.TD_CARGO",
+            "public.TD_CARGO_APELIDO",
+          ]),
+        );
+        expect(fontes).not.toContain("public.TB_PERFIL_USUARIO");
+      });
+
+      it("vaga nova ou outro recorte mudam a marca; o perfil de outra pessoa, não", async () => {
+        const db = await comAVersao();
+        const versao = (await seMudou(db, null)).versao!;
+        await db.exec(
+          `update public."TB_PERFIL_USUARIO" set nome = 'Outro nome' where user_id = '${OUTRA_PESSOA}'`,
+        );
+        expect(await seMudou(db, versao)).toEqual({ inalterado: true, versao });
+        await db.exec(`set teste.visiveis = '{${EDITAL_6}}'`);
+        expect((await seMudou(db, versao)).inalterado).toBeUndefined();
+        await db.exec(`reset teste.visiveis`);
+        await db.exec(`
+          insert into public."TB_SELECAO_VAGA" ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "NO_CARGO")
+          values ('sede', '6/2026', 'Vaga nova', 'chave-nova', '${EDITAL_6}', 'Médico');
+        `);
+        const depois = await seMudou(db, versao);
+        expect(depois.inalterado).toBeUndefined();
+        expect(depois.versao).not.toBe(versao);
+      });
+
+      it("sem sessão ou sem permissão, recusa antes de qualquer inalterado", async () => {
+        const db = await comAVersao();
+        const versao = (await seMudou(db, null)).versao!;
+        const codigo = (promessa: Promise<unknown>) =>
+          promessa.then(
+            () => "",
+            (e: { code?: string }) => e.code ?? "sem código",
+          );
+        await db.exec(`set teste.uid = ''`);
+        expect(await codigo(seMudou(db, versao))).toBe("28000");
+        await db.exec(`set teste.uid = '${OUTRA_PESSOA}'`);
+        await db.exec(
+          `update public."TB_PERFIL_USUARIO" set ativo = false where user_id = '${OUTRA_PESSOA}'`,
+        );
+        expect(await codigo(seMudou(db, versao))).toBe("42501");
+      });
+    });
   });
 
   describe("marca das leituras sem o perfil dos outros", () => {
@@ -2901,5 +3003,117 @@ bloco("consultas-lentas-no-banco", () => {
         expect(await marcaDe(db, rpc)).not.toBe(antes);
       }
     });
+  });
+});
+
+bloco("cadastrar-cargo-no-banco", () => {
+  /*
+    A migration 20261201120000 (public.cadastrar_cargo; aplicada em 01/12/2026, guardada sem
+    mudança em tests/fixtures/sql-do-banco/) num Postgres de verdade (PGlite), sobre o
+    banco das consultas lentas (catálogo de cargos, áreas, normalização da grafia e o índice único
+    por área e grafia, copiados do retrato). O resto é imitação: a sessão (teste.uid), a permissão
+    (pode_recurso: perfil ativo), FC_PODE_AREA (todas) e is_master (ninguém).
+  */
+  const caminho =
+    "tests/fixtures/sql-do-banco/20261201120000_cadastrar_cargo_no_catalogo.sql";
+
+  async function comACatalogo() {
+    const db = await bancoAntesDasConsultasLentas();
+    await db.exec(`
+      create function private.is_master() returns boolean language sql stable as $$ select false $$;
+      alter table public."TD_CARGO" alter column "CO_CARGO" add generated by default as identity (start with 100);
+      insert into public."TD_CARGO" ("CO_CARGO", "NO_CARGO", "CO_AREA", "ST_REGISTRO_ATIVO") values
+        (1, 'ENFERMEIRO', 'saude-indigena', 'S'), (2, 'CARGO ANTIGO', 'saude-indigena', 'N');
+    `);
+    await db.exec(readFileSync(caminho, "utf8").replace(/\r\n/g, "\n"));
+    return db;
+  }
+  const cadastrar = async (
+    db: Awaited<ReturnType<typeof comACatalogo>>,
+    area: string,
+    nome: string,
+    uid: string | null = EU,
+  ) => {
+    await db.exec(`set teste.uid = '${uid ?? ""}'`);
+    const r = await db.query<{
+      r: { codigo: number; nome: string; area: string; novo: boolean };
+    }>("select public.cadastrar_cargo($1, $2) as r", [area, nome]);
+    return r.rows[0]!.r;
+  };
+  const erro = (promessa: Promise<unknown>) =>
+    promessa.then(
+      () => "",
+      (e: { code?: string }) => e.code ?? "sem código",
+    );
+
+  it("cadastra o cargo novo em maiúsculas, sem código SIP e com quem cadastrou", async () => {
+    const db = await comACatalogo();
+    const novo = await cadastrar(
+      db,
+      "saude-indigena",
+      "  Monitor de Água,   Saneamento e Higiene ",
+    );
+    expect(novo).toMatchObject({
+      nome: "MONITOR DE ÁGUA, SANEAMENTO E HIGIENE",
+      area: "saude-indigena",
+      novo: true,
+    });
+    const linha = (
+      await db.query<Record<string, unknown>>(
+        `select "CO_CARGO_SIP", "ST_SINTETICO", "ST_REGISTRO_ATIVO", "CO_USUARIO_CRIACAO"
+           from public."TD_CARGO" where "CO_CARGO" = $1`,
+        [novo.codigo],
+      )
+    ).rows[0];
+    expect(linha).toEqual({
+      CO_CARGO_SIP: null,
+      ST_SINTETICO: "N",
+      ST_REGISTRO_ATIVO: "S",
+      CO_USUARIO_CRIACAO: EU,
+    });
+    // A mesma grafia (sem acento, outra caixa) devolve o que existe; noutra área, é outro cargo.
+    expect(
+      await cadastrar(
+        db,
+        "saude-indigena",
+        "monitor de agua, saneamento e higiene",
+      ),
+    ).toEqual({ ...novo, novo: false });
+    expect(await cadastrar(db, "saude-indigena", "Enfermeiro")).toMatchObject({
+      codigo: 1,
+      novo: false,
+    });
+    const naSede = await cadastrar(
+      db,
+      "sede",
+      "Monitor de Água, Saneamento e Higiene",
+    );
+    expect(naSede.novo).toBe(true);
+    expect(naSede.codigo).not.toBe(novo.codigo);
+  });
+
+  it("recusa cargo desativado, nome inválido, área que não existe, sem sessão e sem permissão", async () => {
+    const db = await comACatalogo();
+    expect(await erro(cadastrar(db, "saude-indigena", "Cargo antigo"))).toBe(
+      "22023",
+    );
+    expect(await erro(cadastrar(db, "saude-indigena", "  "))).toBe("22023");
+    expect(await erro(cadastrar(db, "saude-indigena", "x".repeat(151)))).toBe(
+      "22023",
+    );
+    expect(await erro(cadastrar(db, "marte", "Geólogo"))).toBe("22023");
+    expect(await erro(cadastrar(db, "saude-indigena", "Geólogo", null))).toBe(
+      "28000",
+    );
+    await db.exec(
+      `update public."TB_PERFIL_USUARIO" set ativo = false where user_id = '${EU}'`,
+    );
+    expect(await erro(cadastrar(db, "saude-indigena", "Geólogo"))).toBe(
+      "42501",
+    );
+    const cargos = await db.query<{ n: number }>(
+      `select count(*)::int n from public."TD_CARGO"`,
+    );
+    expect(cargos.rows[0]!.n).toBe(2);
   });
 });

@@ -302,6 +302,87 @@ export function resumirQuadro(
     .join(" · ");
 }
 
+/** Os editais que usam cada modelo, pela configuração de convocação: modelo → ids dos editais. */
+export function editaisPorModelo(configs: ConfiguracoesDaConvocacao) {
+  const porModelo = new Map<string, string[]>();
+  configs.forEach((config, editalId) => {
+    if (!config.modeloId) return;
+    const editais = porModelo.get(config.modeloId) ?? [];
+    editais.push(editalId);
+    porModelo.set(config.modeloId, editais);
+  });
+  return porModelo;
+}
+
+const ORDEM_NA_LISTA: Readonly<Record<string, string>> = Object.freeze({
+  proporcional: "intercalada",
+  serie_mgi: "ordem do MGI",
+  ordem_agsus: "ordem da AgSUS",
+  posicao_fixa: "posições do edital",
+});
+
+/*
+  O rótulo do modelo na lista de escolha: o nome, as cotas, a ordem e os editais que o usam.
+  Em 27/11/2026, 8 dos 11 modelos tinham o mesmo nome ("Lei 15.142/2025 … 25/3/2 e 5% PCD"),
+  um deles com outra cota (PPIQ 30%), e o 93/2026 acabou no modelo do 81/2026 sem ninguém ver.
+  `numeroDoEdital` devolve "81/2026" (vazio = edital que a pessoa não vê: entra na contagem).
+*/
+export function rotuloDoModeloNaLista(
+  modelo: ModeloDaConvocacao,
+  editais: readonly string[],
+  numeroDoEdital: (editalId: string) => string,
+  editalAtual = "",
+) {
+  const cotas =
+    categoriasDeReserva(modelo)
+      .map(
+        (categoria) =>
+          `${categoria.sigla} ${formatarTaxa(categoria.percentual)}`,
+      )
+      .join(" · ") || "sem cotas";
+  const ordem = ORDEM_NA_LISTA[modelo.distribuicao] ?? modelo.distribuicao;
+  const outros = editais.filter((id) => id !== editalAtual);
+  const numeros = outros
+    .map(numeroDoEdital)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  const semNumero = outros.length - numeros.length;
+  const nomes =
+    numeros.length > 3
+      ? [...numeros.slice(0, 3), `mais ${numeros.length - 3}`]
+      : numeros;
+  if (semNumero > 0)
+    nomes.push(semNumero === 1 ? "1 edital" : `${semNumero} editais`);
+  const usos = [
+    ...(editais.includes(editalAtual) ? ["este edital"] : []),
+    ...nomes,
+  ];
+  const quem = usos.length ? `usado por ${usos.join(", ")}` : "sem uso";
+  return `${modelo.nome} — ${cotas} · ${ordem} · ${quem}`;
+}
+
+/*
+  A regra da chamada no cabeçalho de cada vaga da Lista de convocação: a ordem e as cotas do
+  modelo ("Ordem da AgSUS · PP 25% · IND 3% · QUI 2% · PCD 5%"). Sem proporcionalidade, "Só pela
+  classificação". Sem nenhuma cota no modelo (edital sem modelo), `null`: a tela avisa e oferece
+  configurar. O 93/2026 ficou dias sem modelo sem ninguém ver (27/11/2026).
+*/
+export function regraDaChamadaNaLista(
+  modelo: ModeloDaConvocacao,
+  proporcionalidade: boolean,
+): string | null {
+  if (!proporcionalidade) return "Só pela classificação, sem cotas";
+  const reservas = categoriasDeReserva(modelo);
+  if (!reservas.length) return null;
+  const ordem = ORDEM_NA_LISTA[modelo.distribuicao] ?? modelo.distribuicao;
+  const cotas = reservas
+    .map(
+      (categoria) => `${categoria.sigla} ${formatarTaxa(categoria.percentual)}`,
+    )
+    .join(" · ");
+  return `${ordem.charAt(0).toUpperCase()}${ordem.slice(1)} · ${cotas}`;
+}
+
 /** "PP 25% · IND 3% · usado por 6 editais — editar muda todos" */
 export function resumoDoModelo(modelo: ModeloDaConvocacao | null | undefined) {
   if (!modelo) return "Sem modelo: tudo como ampla.";

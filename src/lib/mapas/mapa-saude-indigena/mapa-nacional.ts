@@ -100,6 +100,22 @@ export function bolhasDosDsei({
   80% ok, acima de 40% atenção, o resto crítico.
 */
 
+/*
+  Vagas por mil habitantes indígenas (população do SIGEPSI): compara o tamanho do processo
+  seletivo com a população atendida. Sem população, `null`; uma casa decimal.
+*/
+export function vagasPorMilHabitantes(vagas: number, populacao: unknown) {
+  const habitantes = numero(populacao);
+  if (!habitantes) return null;
+  return Math.round(((numero(vagas) * 1000) / habitantes) * 10) / 10;
+}
+
+export const formatarVagasPorMil = (valor: number) =>
+  valor.toLocaleString("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+
 export function territoriosPorVagas(
   bolhas: readonly BolhaDoDsei[],
 ): TerritorioDoMapa[] {
@@ -110,15 +126,20 @@ export function territoriosPorVagas(
     )
     .map((b, indice) => {
       const preenchidas = percentualPreenchido(b);
+      const vagasPorMil = vagasPorMilHabitantes(b.vagas, b.dsei?.pop);
       return {
         ...b,
         posicao: indice + 1,
         preenchidas,
         situacao: situacaoDoPreenchimento(preenchidas),
+        vagasPorMil,
         detalhe: [
           plural(b.ociosas, "ociosa", "ociosas"),
           b.editais ? plural(b.editais, "processo", "processos") : "",
           numero(b.dsei?.pop) ? `${formatarNumero(b.dsei.pop)} hab.` : "",
+          vagasPorMil !== null
+            ? `${formatarVagasPorMil(vagasPorMil)} vagas/mil hab.`
+            : "",
         ]
           .filter(Boolean)
           .join(" · "),

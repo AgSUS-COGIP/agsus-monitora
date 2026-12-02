@@ -68,6 +68,8 @@ export interface TerritorioDoMapa extends BolhaDoDsei {
   preenchidas: number;
   situacao: string;
   detalhe: string;
+  /** Vagas por mil habitantes indígenas do DSEI (sem população do SIGEPSI: `null`). */
+  vagasPorMil: number | null;
 }
 /** A CASAI nacional, com a contagem dos editais dela (`chaveDosEditaisDaCasai`). */
 export interface CasaiNacionalDoMapa extends ContagemDoDsei {

@@ -66,7 +66,8 @@ Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-con
   Brasil: "Acesso e vagas ociosas", os DSEIs com unidade no filtro e as ociosas deles. As contas
   ficam em `src/lib/mapas/mapa-saude-indigena/territorio-na-tela.ts`; fonte negada é "Dado do
   SIGEPSI indisponível", nunca zero. Sem a prop `territorio`, nada disso aparece.
-- `ordem-da-lista.tsx` — "Ordenar" (Vagas, A–Z, Nº do DSEI, % preenchidas, Ociosas), escolha
+- `ordem-da-lista.tsx` — "Ordenar" (Vagas, A–Z, Nº do DSEI, % preenchidas, Ociosas, Vagas/mil hab.:
+  `vagasPorMilHabitantes` em `mapa-nacional.ts`), escolha
   guardada no navegador; regras em `src/lib/mapas/mapa-saude-indigena/ordem-dos-territorios.ts`.
 - Regras puras em `src/lib/mapas/mapa-saude-indigena/` (`chaves`, `formas`, `contagem-por-dsei`
   (editais, vagas, contratadas e ociosas por DSEI, também do cartão da Visão geral), `aba-do-mapa`

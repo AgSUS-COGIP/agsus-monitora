@@ -21815,6 +21815,72 @@ $$;
 COMMENT ON FUNCTION public.buscar_candidatos_recurso(p_edital_id uuid, p_busca text) IS 'Candidatos das análises curriculares do edital (mesmo edital e área), por parte do nome (sem acento) ou pelo código exato; até 20. Exige recursos >= editor e a área do edital.';
 
 --
+-- Name: cadastrar_cargo(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cadastrar_cargo(p_area text, p_nome text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_area text := lower(btrim(coalesce(p_area, '')));
+  v_nome text := upper(regexp_replace(btrim(coalesce(p_nome, '')), '\s+', ' ', 'g'));
+  v_grafia text := private."FC_NORMALIZAR_GRAFIA_CARGO"(p_nome);
+  v_uid uuid := (select auth.uid());
+  v_codigo integer;
+  v_existente record;
+begin
+  if v_uid is null then
+    raise exception 'Sessão não localizada.' using errcode = '28000';
+  end if;
+  if not (private.pode_recurso('nucleo', 2) or private.pode_recurso('calendario', 2)) then
+    raise exception 'Sem permissão para este recurso' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public."TB_AREA" a where a."CO_AREA" = v_area) then
+    raise exception 'Área inválida' using errcode = '22023';
+  end if;
+  if not (private.is_master() or private."FC_PODE_AREA"(v_area)) then
+    raise exception 'Sem acesso a esta área' using errcode = '42501';
+  end if;
+  if v_grafia is null or char_length(v_nome) < 2 or char_length(v_nome) > 150 then
+    raise exception 'Nome do cargo inválido (de 2 a 150 caracteres)' using errcode = '22023';
+  end if;
+
+  for tentativa in 1..2 loop
+    select c."CO_CARGO", c."NO_CARGO", c."ST_REGISTRO_ATIVO" into v_existente
+      from public."TD_CARGO" c
+     where c."CO_AREA" = v_area
+       and private."FC_NORMALIZAR_GRAFIA_CARGO"(c."NO_CARGO") = v_grafia;
+    if found then
+      if v_existente."ST_REGISTRO_ATIVO" <> 'S' then
+        raise exception 'O cargo % já está no catálogo, desativado', v_existente."NO_CARGO"
+          using errcode = '22023';
+      end if;
+      return jsonb_build_object('codigo', v_existente."CO_CARGO", 'nome', v_existente."NO_CARGO",
+                                'area', v_area, 'novo', false);
+    end if;
+    begin
+      insert into public."TD_CARGO"
+        ("NO_CARGO", "CO_AREA", "ST_SINTETICO", "ST_REGISTRO_ATIVO", "CO_USUARIO_CRIACAO", "CO_USUARIO_ATUALIZACAO")
+      values (v_nome, v_area, 'N', 'S', v_uid, v_uid)
+      returning "CO_CARGO" into v_codigo;
+      return jsonb_build_object('codigo', v_codigo, 'nome', v_nome, 'area', v_area, 'novo', true);
+    exception when unique_violation then
+      -- Outra pessoa cadastrou a mesma grafia no mesmo instante: a volta seguinte a devolve.
+      null;
+    end;
+  end loop;
+  raise exception 'Não foi possível cadastrar o cargo; tente de novo' using errcode = '40001';
+end;
+$$;
+
+--
+-- Name: FUNCTION cadastrar_cargo(p_area text, p_nome text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cadastrar_cargo(p_area text, p_nome text) IS 'Põe um cargo no catálogo da área (TD_CARGO, sem código SIP) a partir do "Outro cargo" do quadro de vagas; a mesma grafia devolve o que existe (novo = false), desativado recusa. Núcleo ou Calendário (editor) com acesso à área. 20261201120000.';
+
+--
 -- Name: cancelar_ajuste_pontuacao(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -33826,6 +33892,60 @@ $$;
 --
 
 COMMENT ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral(p_area text, p_editais uuid[]) IS 'Aba 2 do relatório da diretoria (montador da Visão geral, só leitura): dos editais pedidos que a pessoa vê, as vagas da Seleção com inscritos, o quadro de vagas do edital e as contagens da lista vigente por vaga. Sem dado pessoal. Desde 20261117130000, as vagas e o quadro trazem co_cargo (FC_CARGO_DA_GRAFIA, cadastro oficial da área), para a Visão geral contar uma vez a vaga reaberta. Recurso dashboard, área do usuário e recorte da coordenação (20261116120000).';
+
+--
+-- Name: listar_vagas_por_cargo_da_visao_geral_se_mudou(text, uuid[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    SET statement_timeout TO '10s'
+    AS $$
+declare
+  v_area text := lower(btrim(coalesce(p_area, '')));
+  v_visiveis uuid[];
+  v_marca text;
+begin
+  -- As conferências da função de sempre, antes de qualquer `inalterado`.
+  if (select auth.uid()) is null then
+    raise exception 'Sessão não localizada.' using errcode = '28000';
+  end if;
+  if not private.pode_recurso('dashboard') then
+    raise exception 'Sem permissão para este recurso' using errcode = '42501';
+  end if;
+  if not (v_area = any ((select private."FC_AREAS_USUARIO"())::text[])) then
+    raise exception 'Sem permissão para esta área' using errcode = '42501';
+  end if;
+  if cardinality(coalesce(p_editais, '{}'::uuid[])) > 1000 then
+    raise exception 'Editais demais para um relatório.' using errcode = '22023';
+  end if;
+
+  v_visiveis := (select private."FC_EDITAIS_VISIVEIS"())::uuid[];
+  v_marca := private."FC_MARCA_DA_LEITURA"('vagas_por_cargo_visao_geral', concat_ws('|', v_area,
+    md5(array(select distinct e from unnest(coalesce(p_editais, '{}'::uuid[])) e order by e)::text),
+    case when v_visiveis is null then 'todos'
+         else md5(array(select x from unnest(v_visiveis) x order by x)::text) end));
+
+  -- Sem fontes registradas (não deveria acontecer): a versão sai do próprio conteúdo.
+  if v_marca is null then
+    return private."FC_SE_MUDOU"(
+      public.listar_vagas_por_cargo_da_visao_geral(p_area, p_editais) || jsonb_build_object('schema_version', 1),
+      p_versao);
+  end if;
+  if p_versao = v_marca then
+    return jsonb_build_object('inalterado', true, 'versao', v_marca);
+  end if;
+  return public.listar_vagas_por_cargo_da_visao_geral(p_area, p_editais)
+    || jsonb_build_object('schema_version', 1, 'versao', v_marca);
+end;
+$$;
+
+--
+-- Name: FUNCTION listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text) IS 'listar_vagas_por_cargo_da_visao_geral com versão (20261201160000): as mesmas conferências, depois a marca barata da leitura vagas_por_cargo_visao_geral (área, editais pedidos e recorte de quem chama); p_versao igual devolve só { inalterado, versao }, senão a resposta de sempre com versao e schema_version 1.';
 
 --
 -- Name: mandar_fichas_revisao(uuid, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
@@ -69689,6 +69809,22 @@ CREATE TRIGGER "TG_VERSAO_FONTE_DEL" AFTER DELETE ON public."TD_ALDEIA_DSEI" REF
 ALTER TABLE public."TD_ALDEIA_DSEI" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_DEL";
 
 --
+-- Name: TD_CARGO TG_VERSAO_FONTE_DEL; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_DEL" AFTER DELETE ON public."TD_CARGO" REFERENCING OLD TABLE AS antigas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_DEL";
+
+--
+-- Name: TD_CARGO_APELIDO TG_VERSAO_FONTE_DEL; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_DEL" AFTER DELETE ON public."TD_CARGO_APELIDO" REFERENCING OLD TABLE AS antigas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO_APELIDO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_DEL";
+
+--
 -- Name: TH_AVISO_CONFERENCIA TG_VERSAO_FONTE_DEL; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -70103,6 +70239,22 @@ ALTER TABLE public."TB_SELECAO_VAGA" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_INS"
 CREATE TRIGGER "TG_VERSAO_FONTE_INS" AFTER INSERT ON public."TD_ALDEIA_DSEI" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
 
 ALTER TABLE public."TD_ALDEIA_DSEI" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_INS";
+
+--
+-- Name: TD_CARGO TG_VERSAO_FONTE_INS; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_INS" AFTER INSERT ON public."TD_CARGO" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_INS";
+
+--
+-- Name: TD_CARGO_APELIDO TG_VERSAO_FONTE_INS; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_INS" AFTER INSERT ON public."TD_CARGO_APELIDO" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO_APELIDO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_INS";
 
 --
 -- Name: TH_AVISO_CONFERENCIA TG_VERSAO_FONTE_INS; Type: TRIGGER; Schema: public; Owner: -
@@ -70521,6 +70673,22 @@ CREATE TRIGGER "TG_VERSAO_FONTE_TRUNC" AFTER TRUNCATE ON public."TD_ALDEIA_DSEI"
 ALTER TABLE public."TD_ALDEIA_DSEI" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_TRUNC";
 
 --
+-- Name: TD_CARGO TG_VERSAO_FONTE_TRUNC; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_TRUNC" AFTER TRUNCATE ON public."TD_CARGO" FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_TRUNC";
+
+--
+-- Name: TD_CARGO_APELIDO TG_VERSAO_FONTE_TRUNC; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_TRUNC" AFTER TRUNCATE ON public."TD_CARGO_APELIDO" FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO_APELIDO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_TRUNC";
+
+--
 -- Name: TH_AVISO_CONFERENCIA TG_VERSAO_FONTE_TRUNC; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -70935,6 +71103,22 @@ ALTER TABLE public."TB_SELECAO_VAGA" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_UPD"
 CREATE TRIGGER "TG_VERSAO_FONTE_UPD" AFTER UPDATE ON public."TD_ALDEIA_DSEI" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
 
 ALTER TABLE public."TD_ALDEIA_DSEI" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_UPD";
+
+--
+-- Name: TD_CARGO TG_VERSAO_FONTE_UPD; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_UPD" AFTER UPDATE ON public."TD_CARGO" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_UPD";
+
+--
+-- Name: TD_CARGO_APELIDO TG_VERSAO_FONTE_UPD; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TG_VERSAO_FONTE_UPD" AFTER UPDATE ON public."TD_CARGO_APELIDO" REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION private."FC_TG_VERSAO_FONTE"();
+
+ALTER TABLE public."TD_CARGO_APELIDO" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_UPD";
 
 --
 -- Name: TH_AVISO_CONFERENCIA TG_VERSAO_FONTE_UPD; Type: TRIGGER; Schema: public; Owner: -
@@ -78343,6 +78527,14 @@ GRANT ALL ON FUNCTION public.buscar_candidatos_recurso(p_edital_id uuid, p_busca
 GRANT ALL ON FUNCTION public.buscar_candidatos_recurso(p_edital_id uuid, p_busca text) TO service_role;
 
 --
+-- Name: FUNCTION cadastrar_cargo(p_area text, p_nome text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cadastrar_cargo(p_area text, p_nome text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cadastrar_cargo(p_area text, p_nome text) TO authenticated;
+GRANT ALL ON FUNCTION public.cadastrar_cargo(p_area text, p_nome text) TO service_role;
+
+--
 -- Name: FUNCTION cancelar_ajuste_pontuacao(p_ajuste uuid, p_motivo text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -79604,6 +79796,13 @@ GRANT ALL ON FUNCTION public.listar_vagas_empregare(p_editais text[], p_vagas te
 
 REVOKE ALL ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral(p_area text, p_editais uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral(p_area text, p_editais uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text) TO authenticated;
 
 --
 -- Name: FUNCTION mandar_fichas_revisao(p_edital uuid, p_fichas jsonb, p_motivo text); Type: ACL; Schema: public; Owner: -

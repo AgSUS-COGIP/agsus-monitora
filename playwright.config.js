@@ -21,6 +21,8 @@ export default defineConfig({
     navegador.
   */
   testMatch: "**/*.spec.js",
+  // O teste de fumaça do site publicado tem config própria (playwright.publicado.config.js).
+  testIgnore: "**/publicado/**",
   timeout: 30_000,
   expect: {
     timeout: 7_500,

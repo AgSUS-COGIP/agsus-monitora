@@ -63,7 +63,10 @@ Tabela, alertas, formulário e linha do tempo. A tela é `nucleo.tsx`; o estado 
   simulação e gravaria). O modal edita cargo, lotação, vagas por modalidade (total = soma) e CR.
   O cargo se escolhe na lista dos cargos oficiais da área (`listar_cargos`: ativos, sem os
   sintéticos; `cargosParaEscolher`), ou em "Outro cargo (fora da lista)", que abre o nome a
-  digitar; a linha com cargo fora da lista abre assim, e área sem catálogo fica no texto livre;
+  digitar; a linha com cargo fora da lista abre assim, e área sem catálogo fica no texto livre.
+  "Cadastrar no catálogo de cargos" põe o nome digitado no catálogo da área (`cadastrar_cargo`,
+  migration `20261201120000`: maiúsculas, sem código SIP; a mesma grafia devolve o que existe)
+  e o escolhe na lista;
   recusa linha de mesma chave cargo + lotação (`FC_CHAVE_LINHA_QUADRO`). "Conferir o que muda"
   chama `salvar_quadro_de_vagas` com `simular: true` (o banco faz tudo num bloco que se desfaz) e
   mostra a linha antes e depois e as vagas que continuam, ficam sem linha, passam à linha ou

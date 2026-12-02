@@ -144,10 +144,14 @@ export function indicadoresDoRecorte({
     [
       { chave: "dseis", valor: dseis.length, rotulo: "DSEIs mapeados" },
       { chave: "casais", valor: casais.length, rotulo: "CASAIs nacionais" },
+      /*
+        A população indígena dos DSEIs (SIGEPSI), como no recorte do DSEI. Entra no lugar dos
+        "Pontos de unidades", que a faixa "Rede de saúde indígena" logo abaixo já soma.
+      */
       {
-        chave: "unidades",
-        valor: dseis.reduce((t, d) => t + (d.polos?.length ?? 0), 0),
-        rotulo: "Pontos de unidades",
+        chave: "populacao",
+        valor: dseis.reduce((t, d) => t + numero(d.pop), 0),
+        rotulo: "População indígena",
       },
       { chave: "editais", valor: c.editais, rotulo: "Editais acompanhados" },
       { chave: "vagas", valor: c.vagas, rotulo: "Vagas acompanhadas" },

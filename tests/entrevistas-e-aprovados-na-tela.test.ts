@@ -4453,6 +4453,64 @@ bloco("componentes/lista-de-convocacao", () => {
       expect(alerta).not.toContain("Termo não reconhecido");
     });
 
+    it("o cabeçalho da vaga diz a regra da chamada; sem modelo, avisa e leva a configurar", async () => {
+      await montar({
+        candidatos: [candidato("ANA", "Ampla")],
+        padraoImediata: 1,
+      });
+      await abrirAbaDeConvocacao();
+      const regra = () =>
+        document.querySelector<HTMLElement>("[data-regra-da-chamada]");
+      expect(regra()?.dataset.regraDaChamada).toBe("");
+      expect(regra()?.textContent).toContain("PP 25%");
+      expect(regra()?.textContent).toContain("PCD 5%");
+
+      await act(async () => controlador?.raiz?.unmount());
+      const navigate = vi.fn(() => true);
+      vi.stubGlobal("navigate", navigate);
+      try {
+        await montar({
+          candidatos: [candidato("ANA", "Ampla")],
+          padraoImediata: 1,
+          comModelo: false,
+          perfil: { perfil: "admin" },
+        });
+        await abrirAbaDeConvocacao();
+        expect(regra()?.dataset.regraDaChamada).toBe("sem-modelo");
+        expect(regra()?.textContent).toContain(
+          "Sem modelo de convocação: todos disputam só a ampla",
+        );
+        await clicar(
+          document.querySelector(
+            '[data-convocacao-action="configurar-chamada"]',
+          ),
+        );
+        expect(navigate).toHaveBeenCalledWith(
+          "nucleo",
+          expect.objectContaining({ regras: "chamada" }),
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("sem poder configurar, o aviso de sem modelo não oferece o link", async () => {
+      // Leitor: vê a convocação, mas não configura a chamada (canConfigureCallList).
+      await montar({
+        candidatos: [candidato("ANA", "Ampla")],
+        padraoImediata: 1,
+        comModelo: false,
+        perfil: { perfil: "usuario" },
+      });
+      await abrirAbaDeConvocacao();
+      expect(
+        document.querySelector('[data-regra-da-chamada="sem-modelo"]'),
+      ).not.toBeNull();
+      expect(
+        document.querySelector('[data-convocacao-action="configurar-chamada"]'),
+      ).toBeNull();
+    });
+
     it("mostra as duas reservas declaradas e destaca a que vale", async () => {
       await montar({
         candidatos: [candidato("ANA", '"pretos e pardos" e "quilombola"')],

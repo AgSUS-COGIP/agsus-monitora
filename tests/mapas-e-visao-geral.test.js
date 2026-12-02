@@ -114,6 +114,7 @@ import {
   popupDaCasaiNacional,
   enquadramentoNacional,
   territoriosPorVagas,
+  vagasPorMilHabitantes,
 } from "../src/lib/mapas/mapa-saude-indigena/mapa-nacional.ts";
 import { contarPorDsei } from "../src/lib/mapas/mapa-saude-indigena/contagem-por-dsei.ts";
 import {
@@ -2799,6 +2800,45 @@ bloco("fronteiras-da-visao-geral", () => {
       expect(buscar).toHaveBeenCalledTimes(2);
     });
 
+    it("a cópia e a rede com os mesmos editais fazem um pedido só; editais outros pedem de novo", async () => {
+      // Ao abrir, as linhas chegam da cópia da sessão e logo depois da rede (02/12/2026).
+      let snapshot = { linhas: [linha], areaAtual: "sede", carregado: true };
+      let avisar;
+      const pendentes = [];
+      const buscar = vi.fn(
+        () => new Promise((resolve) => pendentes.push(resolve)),
+      );
+      const estado = criarEstadoDaVisaoGeral({
+        dados: {
+          obter: () => snapshot,
+          assinar: (fn) => {
+            avisar = fn;
+            return () => {};
+          },
+        },
+        armazenamento: null,
+      });
+      estado.definirBuscaDoAcompanhamento(buscar);
+      await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1));
+      // A rede: linhas novas (outro array), os mesmos editais, com o pedido a caminho.
+      snapshot = { ...snapshot, linhas: [{ ...linha }] };
+      avisar();
+      await Promise.resolve();
+      expect(buscar).toHaveBeenCalledTimes(1);
+      pendentes[0]({ etapas: [{ monitoramento_id: "da-rede" }], listas: [] });
+      await vi.waitFor(() =>
+        expect(estado.obter().etapasPorEdital?.has("da-rede")).toBe(true),
+      );
+      expect(estado.obter().aguardandoVagas).toBe(false);
+      // Outra carga com outro edital: pedido novo.
+      snapshot = {
+        ...snapshot,
+        linhas: [{ ...linha }, { ...linha, id: "outro-edital" }],
+      };
+      avisar();
+      await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(2));
+    });
+
     it("com os cargos na resposta, o estado carrega a conta e desconta a vaga reaberta", async () => {
       const velho = {
         ...linha,
@@ -2889,12 +2929,13 @@ bloco("fronteiras-da-visao-geral", () => {
     it("lê os cargos dos editais da área para as vagas reabertas; se falhar, segue sem eles", async () => {
       const cargos = {
         vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
       };
       let falhar = false;
       const rpc = vi.fn(async (nome) => {
         if (nome === "listar_editais_criticos_manuais")
           return { data: [], error: null };
-        if (nome === "listar_vagas_por_cargo_da_visao_geral")
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
           return falhar
             ? { data: null, error: { message: "fora do ar" } }
             : { data: cargos, error: null };
@@ -2905,10 +2946,11 @@ bloco("fronteiras-da-visao-geral", () => {
         vagas_por_cargo: cargos,
       });
       expect(rpc).toHaveBeenCalledWith(
-        "listar_vagas_por_cargo_da_visao_geral",
+        "listar_vagas_por_cargo_da_visao_geral_se_mudou",
         {
           p_area: "area-dos-cargos",
           p_editais: ["e1", "e2"],
+          p_versao: null,
         },
       );
       falhar = true;
@@ -2919,7 +2961,66 @@ bloco("fronteiras-da-visao-geral", () => {
       rpc.mockClear();
       await buscar("area-sem-editais");
       expect(rpc.mock.calls.map(([nome]) => nome)).not.toContain(
+        "listar_vagas_por_cargo_da_visao_geral_se_mudou",
+      );
+    });
+
+    it("os cargos perguntam pela versão que já têm; inalterados, o pacote entregue é o mesmo", async () => {
+      const cargos = {
+        vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
+      };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      const primeiro = await buscar("area-dos-cargos-com-versao", ["e2", "e1"]);
+      rpc.mockImplementation(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: { inalterado: true, versao: "c1" }, error: null };
+        return { data: { inalterado: true, versao: "v1" }, error: null };
+      });
+      // Os mesmos editais, em outra ordem: a mesma cópia, o mesmo pacote (a tela não redesenha).
+      expect(await buscar("area-dos-cargos-com-versao", ["e1", "e2"])).toBe(
+        primeiro,
+      );
+      expect(
+        rpc.mock.calls
+          .filter(
+            ([nome]) =>
+              nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou",
+          )
+          .map(([, argumentos]) => argumentos.p_versao),
+      ).toEqual([null, "c1"]);
+    });
+
+    it("banco sem a leitura dos cargos com versão: a de sempre", async () => {
+      const cargos = { vagas: [{ monitoramento_id: "e1", cargo: "Médico" }] };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: null, error: { code: "PGRST202" } };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      expect(await buscar("area-sem-a-nova", ["e1"])).toMatchObject({
+        vagas_por_cargo: cargos,
+      });
+      expect(rpc).toHaveBeenCalledWith(
         "listar_vagas_por_cargo_da_visao_geral",
+        {
+          p_area: "area-sem-a-nova",
+          p_editais: ["e1"],
+        },
       );
     });
 
@@ -4398,7 +4499,9 @@ bloco("mapa-saude-indigena", () => {
       );
       // 18 de 38 vagas contratadas; as 15 em seleção não são ociosas.
       expect(xavante.preenchidas).toBe(47);
-      expect(xavante.detalhe).toBe("5 ociosas · 4 processos · 1 hab.");
+      expect(xavante.detalhe).toBe(
+        "5 ociosas · 4 processos · 1 hab. · 38.000,0 vagas/mil hab.",
+      );
     });
 
     it("desenha os DSEIs com coordenada, do maior para o menor", () => {
@@ -4422,6 +4525,15 @@ bloco("mapa-saude-indigena", () => {
       expect(bolhas.map((b) => b.chave)).toEqual(["CEARA"]);
     });
 
+    it("vagas por mil habitantes: uma casa, e nulo sem população", () => {
+      // Alto Rio Solimões: 43 vagas para 73.389 habitantes.
+      expect(vagasPorMilHabitantes(43, 73389)).toBe(0.6);
+      expect(vagasPorMilHabitantes(29, 13356)).toBe(2.2);
+      expect(vagasPorMilHabitantes(0, 5000)).toBe(0);
+      expect(vagasPorMilHabitantes(10, 0)).toBeNull();
+      expect(vagasPorMilHabitantes(10, undefined)).toBeNull();
+    });
+
     it("territórios por vagas: ordem, preenchimento e situação", () => {
       const bolhas = bolhasDosDsei({ dseis, contagens: contarPorDsei(linhas) });
       const [primeiro, segundo] = territoriosPorVagas(bolhas);
@@ -4429,7 +4541,10 @@ bloco("mapa-saude-indigena", () => {
       expect(primeiro.posicao).toBe(1);
       expect(primeiro.preenchidas).toBe(53);
       expect(primeiro.situacao).toBe("atencao");
-      expect(primeiro.detalhe).toBe("7 ociosas · 2 processos · 400 hab.");
+      expect(primeiro.detalhe).toBe(
+        "7 ociosas · 2 processos · 400 hab. · 37,5 vagas/mil hab.",
+      );
+      expect(primeiro.vagasPorMil).toBe(37.5);
       // Sem vagas, desempata pela população.
       expect(segundo.chave).toBe("YANOMAMI");
       expect(segundo.preenchidas).toBe(0);

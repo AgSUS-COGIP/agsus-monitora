@@ -1936,6 +1936,12 @@ th[aria-sort="descending"] .ui-ordenar i {
   top: calc(100% + var(--space-1-5));
   z-index: var(--z-popover, 10040);
   display: grid;
+  /*
+    A coluna encolhe até a largura do painel: com a coluna automática, o texto sem quebra
+    (nome longo com reticências, como na lista "online" do menu da conta) alargava a grade
+    para além do painel e saía pela borda da tela (01/12/2026).
+  */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   width: max-content;
   min-width: 220px;

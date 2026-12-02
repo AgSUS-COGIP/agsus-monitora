@@ -315,8 +315,9 @@ export function AcessoNoBrasil({
               <dt>Unidades</dt>
               <dd>{formatarNumero(unidades)}</dd>
             </div>
+            {/* Só os DSEIs da tabela: as CASAIs nacionais ficam de fora (o topo as soma). */}
             <div>
-              <dt>Vagas ociosas</dt>
+              <dt>Vagas ociosas nos DSEIs</dt>
               <dd>{formatarNumero(ociosas)}</dd>
             </div>
           </dl>

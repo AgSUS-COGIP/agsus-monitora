@@ -30,6 +30,8 @@ export interface EstadoDaRetificacaoDoQuadro {
   salvarQuadroDeVagas(id: string, quadro: QuadroRetificado): Promise<unknown>;
   /** `listar_cargos` (a resposta crua): os cargos oficiais da área, para o campo Cargo. */
   listarCargos?(area: string): Promise<unknown>;
+  /** `cadastrar_cargo`: põe o "Outro cargo" no catálogo da área e devolve {nome, novo}. */
+  cadastrarCargo?(area: string, nome: string): Promise<unknown>;
 }
 
 export interface PropriedadesDoQuadroSalvo {
@@ -253,6 +255,14 @@ export function QuadroSalvo({
           linhas={linhas}
           modalidades={modalidades}
           cargos={cargos}
+          area={area}
+          aoCadastrarCargo={(nome) =>
+            setCargos((atuais) =>
+              cargoDaLista(nome, atuais)
+                ? atuais
+                : [...atuais, nome].sort((a, b) => a.localeCompare(b, "pt-BR")),
+            )
+          }
           inicial={mudanca}
           aoGravar={(novo) => {
             setMudanca(null);
@@ -272,6 +282,9 @@ interface PropriedadesDeRetificarLinha {
   linhas: readonly LinhaVigente[];
   modalidades: readonly string[];
   cargos: readonly string[];
+  area: string;
+  /** O cargo que acabou de entrar no catálogo vai para a lista. */
+  aoCadastrarCargo: (nome: string) => void;
   inicial: MudancaNoQuadro;
   aoGravar: (dados: unknown) => void;
   aoFechar: () => void;
@@ -294,6 +307,8 @@ function RetificarLinha({
   linhas,
   modalidades,
   cargos,
+  area,
+  aoCadastrarCargo,
   inicial,
   aoGravar,
   aoFechar,
@@ -304,6 +319,26 @@ function RetificarLinha({
   );
   // "Outro cargo" escolhido na lista: o nome se digita (cargo fora do catálogo da área).
   const [outroCargo, setOutroCargo] = useState(false);
+  // "Cadastrar no catálogo" do Outro cargo: "" | "cadastrando" | a mensagem do erro.
+  const [cadastro, setCadastro] = useState("");
+
+  async function cadastrarNoCatalogo() {
+    const nome = rascunho?.cargo.trim() ?? "";
+    if (!nome || !estado.cadastrarCargo || cadastro === "cadastrando") return;
+    setCadastro("cadastrando");
+    try {
+      const salvo = (await estado.cadastrarCargo(area, nome)) as {
+        nome?: unknown;
+      } | null;
+      const oficial = typeof salvo?.nome === "string" ? salvo.nome : nome;
+      aoCadastrarCargo(oficial);
+      setOutroCargo(false);
+      mudar({ cargo: oficial });
+      setCadastro("");
+    } catch (e) {
+      setCadastro(`Não foi possível cadastrar: ${mensagem(e)}`);
+    }
+  }
   const [resumo, setResumo] = useState<ResumoDaMudanca | null>(null);
   const [motivo, setMotivo] = useState("");
   const [errata, setErrata] = useState("");
@@ -458,6 +493,30 @@ function RetificarLinha({
             {digitado}
           </Campo>
         )}
+        {/*
+          O nome novo fica só neste quadro; "Cadastrar no catálogo" o põe na lista de cargos da
+          área, para os próximos editais (cadastrar_cargo, migration 20261201120000).
+        */}
+        {outro && estado.cadastrarCargo && area && rascunho.cargo.trim() ? (
+          <div className="ui-campo-largo quadro-cadastro-de-cargo">
+            <button
+              type="button"
+              className="btn secondary small"
+              data-acao="cadastrar-cargo-no-catalogo"
+              disabled={cadastro === "cadastrando"}
+              onClick={() => void cadastrarNoCatalogo()}
+            >
+              {cadastro === "cadastrando"
+                ? "Cadastrando…"
+                : "Cadastrar no catálogo de cargos"}
+            </button>
+            {cadastro && cadastro !== "cadastrando" ? (
+              <Aviso tom="danger" papel="alert">
+                {cadastro}
+              </Aviso>
+            ) : null}
+          </div>
+        ) : null}
       </>
     );
   }

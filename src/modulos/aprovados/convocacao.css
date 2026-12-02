@@ -161,6 +161,24 @@
   font-size: var(--text-caption);
   font-weight: var(--font-weight-regular);
 }
+/* A regra da chamada da vaga; sem modelo, em alerta. */
+.convocacao-grupo-copy .convocacao-grupo-regra.sem-modelo {
+  color: var(--state-warning);
+  font-weight: var(--font-weight-medium);
+}
+.convocacao-grupo-configurar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.convocacao-grupo-configurar:hover {
+  color: var(--color-text-link-hover);
+}
 /* Situação da vaga: badge do DS 11.8 (20px, raio pequeno, caption 500). */
 .convocacao-vaga {
   display: inline-flex;

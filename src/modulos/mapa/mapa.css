@@ -188,27 +188,45 @@
 .mapa-tela .mapa-si-unidades {
   margin-top: var(--space-3);
 }
+/*
+  O cartão de lista (.ui-lista) não tem margem interna: cada faixa traz a sua. O topo (título à
+  esquerda, filtros numa linha à direita) e os números ganham a deles; antes ficavam colados na
+  borda, e os filtros, apertados pelo título, quebravam em duas linhas e empurravam o título
+  para baixo (01/12/2026).
+*/
 .mapa-tela .mapa-si-unidades__topo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) 0;
   margin-bottom: var(--space-3);
 }
 .mapa-tela .mapa-si-unidades__topo h2 {
   margin: 0;
 }
+/* Três colunas de largura fixa: em %, a largura mínima não entra na conta da grade do topo. */
 .mapa-tela .mapa-si-filtros-de-acesso {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, 200px);
   gap: var(--space-3);
 }
+@media (max-width: 900px) {
+  .mapa-tela .mapa-si-unidades__topo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mapa-tela .mapa-si-filtros-de-acesso {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  }
+}
 .mapa-tela .mapa-si-filtros-de-acesso .mapa-si-resumo__seletor {
-  min-width: min(100%, 180px);
+  min-width: 0;
 }
 .mapa-tela .mapa-si-unidades .mapa-si-resumo__indicadores {
-  margin: 0 0 var(--space-3);
+  margin: 0 var(--space-4) var(--space-3);
+}
+.mapa-tela .mapa-si-unidades > .mapa-si-indisponivel {
+  padding: 0 var(--space-4);
 }
 .mapa-tela .mapa-si-indisponivel {
   margin: 0 0 var(--space-2);
