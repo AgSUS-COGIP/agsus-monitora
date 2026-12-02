@@ -2,8 +2,9 @@
 
 Sistema da AgSUS para os processos seletivos, do edital à contratação, nas áreas Saúde Indígena,
 SEDE e Projetos. Vite + React 19 + TypeScript na Vercel; Supabase (PostgreSQL, só por RPC, sob
-RLS); cálculo pesado em Python no GitHub Actions; servidor web opcional em `server/`. O front
-migra, tela por tela, para **um único app React** (rotas por área, visual de `src/ui/`).
+RLS); cálculo pesado em Python no GitHub Actions; servidor web opcional em `server/`. O front é
+**um único app React** (rotas por área, visual de `src/ui/`); todas as telas já migraram, e em
+`src/modules/` sobram só módulos de apoio, que saem ao serem tocados.
 **Português** em arquivos, funções e commits.
 
 **Esta é a nota central da documentação.** Cada `[[nome]]` é `docs/biblioteca/<nome>.md` (vault

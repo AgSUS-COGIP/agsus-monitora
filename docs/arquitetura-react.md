@@ -1,10 +1,14 @@
 # Arquitetura React do MONITORA
 
-Status: **aprovada em 01/10/2026**. Etapa 1 (Fundação) feita; as demais, abaixo, em ordem.
+Status: **aprovada em 01/10/2026; as telas migraram todas** (conferido em 02/12/2026). O app é um
+React só: todas as telas estão em `src/modulos/`, a entrada e a casca (barra lateral, cabeçalho e
+rotas) são React por portal (`src/app/raiz.tsx`), e o `index.html` só pinta o primeiro quadro.
+Falta só arrumação: os arquivos de apoio que sobram em `src/modules/` e algumas pastas fora do
+lugar (tabela "Onde está cada coisa hoje").
 Complementa a proposta de 25/09/2026 (banco, áreas e permissões), arquivada em
 `docs/_arquivo/arquitetura.md`; as decisões que valem estão em `docs/biblioteca/arquitetura-do-front.md`.
 
-## Para onde o sistema vai
+## Como o sistema é
 
 Um único app React, uma página, rotas por área.
 
@@ -14,7 +18,7 @@ src/
   ui/         componentes visuais padrão (o design system)
   modulos/    um por tela: componentes + estado.js + consultas (RPC)
   lib/        regras puras, testadas
-  modules/    o legado: o que ainda não migrou (encolhe até sumir)
+  modules/    o legado: só módulos de apoio, nenhuma tela (encolhe até sumir)
 ```
 
 ## Regras
@@ -36,35 +40,37 @@ src/
 
 ## Ordem das etapas
 
-| Etapa | O quê                                                                             |
-| ----- | --------------------------------------------------------------------------------- |
-| 1     | **Fundação (feita):** `src/app/`, `src/ui/`, pasta `modulos/`, checagem do legado |
-| 2     | Entrevistas, Recursos e Seleção saem do iframe (**feita**)                        |
-| 3     | Configurações (**feita**: `configuracoes/`, `acessos/`, `modulos/`; falta Status) |
-| 4     | Análises (**feita**: `src/modulos/analises/`)                                     |
-| 5     | Visão geral: primeiro o que não é mapa, depois os mapas                           |
-| 6     | Login e entrada (**fases 1 e 2 feitas**, ver abaixo; falta o layout em React)     |
-| 7     | Aya                                                                               |
+| Etapa | O quê                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------- |
+| 1     | **Fundação (feita):** `src/app/`, `src/ui/`, pasta `modulos/`, checagem do legado                     |
+| 2     | Entrevistas, Recursos e Seleção saem do iframe (**feita**)                                            |
+| 3     | Configurações (**feita**: `configuracoes/`, `acessos/`, `modulos/`; Status em React)                  |
+| 4     | Análises (**feita**: `src/modulos/analises/`)                                                         |
+| 5     | Visão geral e mapas (**feita**: `visao-geral/`, `mapa-saude-indigena/`, `mapa-de-projetos/`, `mapa/`) |
+| 6     | Login, entrada e casca (**feita**: `src/app/entrada/` e `src/app/casca/`, por portal)                 |
+| 7     | Aya (**feita**: o painel é `src/modulos/aya/`; base e memória ainda em `src/modules/`)                |
 
-A mudança de pasta acontece **módulo a módulo**, na etapa de cada um — mover tudo de uma vez
-gera conflito com quem está trabalhando em paralelo.
+Em 02/12/2026 as telas já estavam todas em React. O que sobra é mudança de pasta, feita **ao tocar**
+em cada arquivo — mover tudo de uma vez gera conflito com quem está trabalhando em paralelo.
 
 ## Onde está cada coisa hoje → para onde vai
 
-| Hoje                                                                                                             | Alvo                                                      | Quando     |
-| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------- |
-| `src/app/` (`raiz.tsx`, `telas.tsx`, `navegacao.ts`, `ErrorBoundary.tsx`)                                        | fica                                                      | —          |
-| `src/ui/` (design system)                                                                                        | fica                                                      | —          |
-| `src/componentes/icone.tsx`, `multi-select-busca.tsx`                                                            | `src/ui/`                                                 | ao tocar   |
-| Configurações (moldura, seções e `secoes.ts`), Acessos, Módulos e abas                                           | `src/modulos/configuracoes/`, `acessos/`, `modulos/`      | concluído  |
-| `src/componentes/saude-das-cargas/` (Status das atualizações)                                                    | `src/modulos/`                                            | ao tocar   |
-| Editais, Cronograma e Lista de aprovados                                                                         | `src/modulos/editais/`, `cronograma/`, `aprovados/`       | concluído  |
-| `src/modules/map-*`, `health-*`, `indigenous-*`, (o dashboard já saiu do legado)                                 | `src/modulos/visao-geral/`                                | 5          |
-| `src/main.ts`, `index.html`, `src/componentes/barra-lateral/`, `dados-do-monitoramento.ts`, `usar-area-atual.ts` | `src/app/` (entrada, layout, área atual)                  | 6          |
-| `auth-storage.ts` (o login, o `legacy-app.js` e a marca da barra já saíram do legado)                            | `src/lib/`                                                | 6          |
-| `src/modules/aya-*` (IA, base e memória; o painel já é `src/modulos/aya/`)                                       | `src/app/` (Aya no layout)                                | 7          |
-| `src/lib/`                                                                                                       | fica                                                      | —          |
-| `src/styles/tokens.css`                                                                                          | fica; os outros CSS vão com o módulo ou saem com o legado | cada etapa |
+| Hoje                                                                                                                                                                                                    | Alvo                                                      | Quando     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------- |
+| `src/app/` (`raiz.tsx`, `telas.tsx`, `navegacao.ts`, `ErrorBoundary.tsx`)                                                                                                                               | fica                                                      | —          |
+| `src/ui/` (design system)                                                                                                                                                                               | fica                                                      | —          |
+| `src/componentes/icone.tsx`, `multi-select-busca.tsx`                                                                                                                                                   | `src/ui/`                                                 | ao tocar   |
+| Configurações (moldura, seções e `secoes.ts`), Acessos, Módulos e abas                                                                                                                                  | `src/modulos/configuracoes/`, `acessos/`, `modulos/`      | concluído  |
+| `src/componentes/saude-das-cargas/` (Status das atualizações, já React; usado pela Automação)                                                                                                           | `src/modulos/`                                            | ao tocar   |
+| Editais, Cronograma e Lista de aprovados                                                                                                                                                                | `src/modulos/editais/`, `cronograma/`, `aprovados/`       | concluído  |
+| Visão geral e mapas (telas)                                                                                                                                                                             | `src/modulos/visao-geral/`, `mapa-*/`                     | concluído  |
+| `src/modules/map-base-layer-switcher.ts`, `indigenous-territories-layer.ts` (camadas do Leaflet)                                                                                                        | `src/modulos/mapa/` ou `src/lib/mapas/`                   | ao tocar   |
+| `src/componentes/barra-lateral/`, `dados-do-monitoramento.ts`, `usar-area-atual.ts` (já React)                                                                                                          | `src/app/` (layout, área atual)                           | ao tocar   |
+| `src/modules/auth-storage.ts` (o login, o `legacy-app.js` e a marca da barra já saíram do legado)                                                                                                       | `src/lib/`                                                | ao tocar   |
+| `src/modules/aya-*` (IA, base e memória; o painel já é `src/modulos/aya/`)                                                                                                                              | `src/app/` ou `src/modulos/aya/`                          | ao tocar   |
+| `src/modules/` de apoio: `icones.ts`, `catalogo-de-abas.ts`, `comemoracao-do-acesso.ts`, `google-profile-photo.ts`, `pwa-lifecycle.ts`, `copia-da-sessao-indexeddb.ts`, `cache-de-payload-indexeddb.ts` | `src/ui/`, `src/app/` ou `src/lib/`, conforme o assunto   | ao tocar   |
+| `src/lib/`                                                                                                                                                                                              | fica                                                      | —          |
+| `src/styles/tokens.css`                                                                                                                                                                                 | fica; os outros CSS vão com o módulo ou saem com o legado | cada etapa |
 
 `src/modules/` **é** o legado; `src/analises/` já foi removida. O legado não muda de pasta aos
 poucos: uma pasta própria para ele só nasce numa mudança em bloco combinada antes

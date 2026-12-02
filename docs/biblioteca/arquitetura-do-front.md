@@ -1,15 +1,17 @@
 ---
 tipo: guia
 area: front
-atualizado: 2026-11-17
+atualizado: 2026-12-02
 ---
 
 # Arquitetura do front
 
-O front está migrando, tela por tela, para **um único app React** (Vite + React 19 + TypeScript,
-PWA, hospedado na Vercel), com rotas por área e um visual só (`src/ui/`). O alvo, as regras e a
-ordem completos estão em [docs/arquitetura-react.md](../arquitetura-react.md) (aprovado em
-01/10/2026), com a raiz única e as rotas na seção "Rotas e navegação": leia antes de criar ou migrar tela.
+O front é **um único app React** (Vite + React 19 + TypeScript, PWA, hospedado na Vercel), com
+rotas por área e um visual só (`src/ui/`). Todas as telas já migraram; em `src/modules/` sobram só
+módulos de apoio (camadas do mapa, base da Aya, ícones, IndexedDB, PWA), que saem ao serem tocados.
+As regras e o que falta arrumar estão em [docs/arquitetura-react.md](../arquitetura-react.md)
+(aprovado em 01/10/2026), com a raiz única e as rotas na seção "Rotas e navegação": leia antes de
+criar uma tela.
 
 ## O sistema inteiro
 
@@ -26,7 +28,7 @@ Vercel: front estático (dist/) + funções serverless em api/ (FUNAI, PDF de an
 Planilhas (legado): Apps Script → Supabase
 ```
 
-## Para onde o front vai
+## Como o front é
 
 ```
 src/
@@ -34,7 +36,7 @@ src/
   ui/         componentes visuais padrão (o design system)
   modulos/    um por tela: componentes + estado + consultas (RPC)
   lib/        regras puras, testadas
-  modules/    LEGADO: o que ainda não migrou (encolhe até sumir)
+  modules/    LEGADO: só módulos de apoio, nenhuma tela (encolhe até sumir)
 ```
 
 ## Regras (de `docs/arquitetura-react.md`)
@@ -64,7 +66,7 @@ de arquitetura de 25/09/2026:
 1. **Continua no Supabase** até estabilizar; depois migra para PostgreSQL próprio, como o SIGAV
    (`db_dataware`). As decisões foram pensadas para essa migração ser troca de camada, não
    reescrita.
-2. **React** no front, migrando tela por tela.
+2. **React** no front (em 02/12/2026, todas as telas já eram React).
 3. **A área é dimensão das tabelas e das permissões.** Tabelas do núcleo (usuários, perfis,
    permissões, configuração, auditoria) são compartilhadas; as comuns às áreas (processo seletivo,
    cronograma, análise, aprovado, convocação) são uma tabela só com a coluna de área; o que é de uma
