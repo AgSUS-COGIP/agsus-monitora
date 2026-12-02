@@ -148,7 +148,13 @@ export default defineConfig({
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
             return "vendor-react";
           }
-          if (id.includes("chart.js")) return "vendor-charts";
+          /*
+            Os gráficos chegam sob demanda (src/lib/base/chartjs-global.ts). O
+            @kurkle/color é só do Chart.js: sem esta regra ele caía no `vendor`
+            da entrada (~5,7 KB gzip baixados por todo mundo, 02/12/2026).
+          */
+          if (/\/node_modules\/(chart\.js|@kurkle\/color)\//.test(id))
+            return "vendor-charts";
           // O PDF dos espelhos de nota (jsPDF, autotable, fflate e o que o jsPDF
           // carrega sozinho para html() e SVG): fora do vendor da entrada; o
           // Rollup os põe nos chunks do import dinâmico (espelho-em-pdf.ts), que
