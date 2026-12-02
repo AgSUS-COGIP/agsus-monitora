@@ -59,6 +59,26 @@ function cargosDaLinha(linha: LinhaDaVisaoGeral, codigo: Pendencia): string[] {
   ];
 }
 
+/*
+  Lista curta com vagas já reabertas num edital mais novo (pedido de 02/12/2026):
+  o "N vagas sem aprovado" do edital já as desconta (elas contam no edital
+  novo), mas os cargos mostram o que a lista deixou sem aprovado. Sem esta
+  linha, "29 vagas, 10 aprovados" e "8 vagas sem aprovado" não fechavam
+  (Altamira 79/2026). O edital novo vem do texto das reabertas da linha.
+*/
+function reabertasDaLinha(linha: LinhaDaVisaoGeral): string {
+  const curta = linha.lista_curta;
+  if (!curta) return "";
+  const nosCargos = curta.cargos.reduce((soma, c) => soma + c.faltam, 0);
+  const reabertas = nosCargos - curta.faltam;
+  if (reabertas <= 0) return "";
+  const onde =
+    (linha.textos_da_reabertura || [])
+      .map((texto) => texto.match(/\b(no edital .+|nos editais .+)$/)?.[1])
+      .find(Boolean) ?? "em edital mais novo";
+  return `${plural(nosCargos, "vaga", "vagas")} sem aprovado nos cargos; ${formatNumberBR(reabertas)} já ${reabertas === 1 ? "reaberta" : "reabertas"} ${onde}`;
+}
+
 export function EditaisDaPendencia({
   codigo,
   linhas,
@@ -92,6 +112,8 @@ export function EditaisDaPendencia({
           const cargos = cargosDaLinha(linha, codigo);
           const faltam =
             codigo === "lista_curta" ? (linha.lista_curta?.faltam ?? 0) : 0;
+          const reabertas =
+            codigo === "lista_curta" ? reabertasDaLinha(linha) : "";
           return (
             <li key={String(linha.id)} data-edital={String(linha.id)}>
               <span className="visao-geral-pendencia-edital">
@@ -102,6 +124,11 @@ export function EditaisDaPendencia({
                 {faltam ? (
                   <span className="visao-geral-pendencia-faltam">
                     {plural(faltam, "vaga", "vagas")} sem aprovado
+                  </span>
+                ) : null}
+                {reabertas ? (
+                  <span className="visao-geral-pendencia-reabertas">
+                    {reabertas}
                   </span>
                 ) : null}
                 {cargos.length ? (

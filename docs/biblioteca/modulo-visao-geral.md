@@ -66,7 +66,9 @@ trabalho). De cima para baixo:
   vigente que vagas imediatas; "N vagas sem aprovado", menos as que um edital mais novo já
   reabriu; até 180 dias depois do fim do cronograma e fora do "Concluído" à mão) e **Poucos
   aptos** (sem lista, nas fases Recursos, Entrevistas e Resultado, menos de 2 aptos por vaga
-  imediata; sem ação na tela). A gaveta mostra os cargos de cada edital. Nas fases, só as
+  imediata; sem ação na tela). A gaveta mostra os cargos de cada edital e, na lista curta com
+  vagas já reabertas, quantas e em que edital ("23 vagas sem aprovado nos cargos; 15 já
+  reabertas no edital 125/2026"), para a conta fechar com o total. Nas fases, só as
   com edital aberto, sem as vazias, e numa linha os com cronograma encerrado, os concluídos
   (digitados à mão) e os cancelados.
 - **Mapa**: na Saúde Indígena, o cartão do Mapa (o mapa grande foi para a aba Mapa em 18/11/2026);
