@@ -190,7 +190,9 @@ trabalho). De cima para baixo:
   `inalterado` quando a marca (área, editais pedidos e recorte) não mudou. O acompanhamento
   (`listar_acompanhamento_da_visao_geral_se_mudou`) e os cargos guardam a última resposta no
   navegador (`criarCopiasPorVersao`, 48 h, de um usuário só): recarregar a página também recebe só
-  `inalterado`. Banco sem a RPC nova: a de sempre. O "mesmo cargo" é o cargo
+  `inalterado`. Banco sem a RPC nova: a de sempre. As linhas chegam duas vezes ao abrir (cópia
+  da sessão e rede); com a mesma área e os mesmos editais, a segunda carga espera o pedido que
+  já está a caminho (`emVoo` em `estado.ts`, 02/12/2026). O "mesmo cargo" é o cargo
   oficial (`co_cargo`, TD_CARGO pela grafia com `FC_CARGO_DA_GRAFIA`, migration `20261117130000`)
   quando os dois lados o têm; na SEDE, em Projetos e na grafia sem casamento, o texto
   (`chaveDoCargo`). Em 17/11/2026, dos 544 pares de editais do mesmo DSEI com o mesmo cargo
