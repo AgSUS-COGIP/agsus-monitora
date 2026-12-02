@@ -3626,6 +3626,45 @@ bloco("modulos/visao-geral-pede-acao", () => {
     expect(editais()).toEqual(["e1", "e2"]);
     expect(document.querySelector('[data-acao="importar-lista"]')).toBeNull();
   });
+
+  it("Lista curta: com vagas já reabertas, diz quantas e em que edital, para a conta fechar", async () => {
+    const curta = {
+      ...linha("e9", "79/2026", ["lista_curta"]),
+      // 19 + 4 = 23 sem aprovado nos cargos; 15 já reabertas no 125/2026; faltam 8.
+      lista_curta: {
+        faltam: 8,
+        cargos: [
+          {
+            cargo: "Técnico de Enfermagem",
+            vagas: 29,
+            aprovados: 10,
+            faltam: 19,
+          },
+          { cargo: "Ajudante de Campo", vagas: 4, aprovados: 0, faltam: 4 },
+        ],
+        poucosAptos: [],
+      },
+      textos_da_reabertura: ["15 vagas reabertas no edital 125/2026"],
+    } as LinhaDaVisaoGeral;
+    const semReabertura = {
+      ...linha("e8", "80/2026", ["lista_curta"]),
+      lista_curta: {
+        faltam: 2,
+        cargos: [{ cargo: "Pedreiro", vagas: 2, aprovados: 0, faltam: 2 }],
+        poucosAptos: [],
+      },
+    } as LinhaDaVisaoGeral;
+    await montar({ codigo: "lista_curta", linhas: [curta, semReabertura] });
+    expect(editais()).toEqual(["e9", "e8"]);
+    const reabertas = [
+      ...document.querySelectorAll(".visao-geral-pendencia-reabertas"),
+    ].map((s) => s.textContent);
+    expect(reabertas).toEqual([
+      "23 vagas sem aprovado nos cargos; 15 já reabertas no edital 125/2026",
+    ]);
+    expect(document.body.textContent).toContain("8 vagas sem aprovado");
+    expect(document.querySelector('[data-acao="abrir-lista"]')).not.toBeNull();
+  });
 });
 
 bloco("modulos/avaliacao-documental-revogar-decisao-de-lote", () => {
