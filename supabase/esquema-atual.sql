@@ -33764,7 +33764,7 @@ CREATE FUNCTION public.listar_vagas_por_cargo_da_visao_geral(p_area text, p_edit
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     SET statement_timeout TO '10s'
-    AS $$
+    AS $_$
 declare
   v_area text := lower(btrim(coalesce(p_area, '')));
   v_visiveis uuid[];
@@ -33795,11 +33795,9 @@ begin
      and (v_visiveis is null or m.id = any (v_visiveis));
 
   /*
-    O cargo oficial de cada nome, de uma vez (26/11/2026): era private."FC_CARGO_DA_GRAFIA"
-    por linha de vaga e de quadro, ~0,28 ms cada (2.836 vagas e 2.610 nomes distintos na Saúde
-    Indígena: 0,8 s só nas vagas). A regra é a da função: a grafia normalizada do nome casa
-    com o nome normalizado de um cargo ativo da área ou com um apelido confirmado e ativo da
-    área (de cargo ativo); vale só se casar com um cargo só, senão nulo.
+    O cargo oficial de cada nome, de uma vez (26/11/2026): a grafia normalizada do nome casa com o
+    nome normalizado de um cargo ativo da área ou com um apelido confirmado e ativo da área (de
+    cargo ativo); vale só se casar com um cargo só, senão nulo.
   */
   with nomes as (
     select s."NO_CARGO"::text as nome
@@ -33848,7 +33846,9 @@ begin
                -- O cargo oficial (TD_CARGO) da grafia; nulo sem cadastro na área ou sem casamento único.
                'co_cargo', (v_cargos ->> s."NO_CARGO"::text)::integer,
                'unidade', s."NO_UNIDADE",
-               'inscritos', s."QT_INSCRITO"
+               'inscritos', s."QT_INSCRITO",
+               -- Aptos na análise (Lista curta e Poucos aptos, 20261202150000).
+               'aptos', s."QT_APTO_ANALISE"
              ) order by s."CO_MONITORAMENTO", s."DS_VAGA_PLANILHA")
         from public."TB_SELECAO_VAGA" s
        where s."ST_REGISTRO_ATIVO" = 'S'
@@ -33875,17 +33875,19 @@ begin
                'aprovados', r.aprovados
              ) order by r.edital_id, r.codigo_vaga, r.cargo)
         from (
-          select l.edital_id, c.codigo_vaga, c.cargo, count(*)::integer as aprovados
+          -- O código como a Seleção o grava (sem espaço nas pontas e sem ".0" de planilha).
+          select l.edital_id, regexp_replace(btrim(c.codigo_vaga), '\.0+$', '') as codigo_vaga,
+                 c.cargo, count(*)::integer as aprovados
             from public."TB_LISTA_APROVADO" l
             join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
            where l.vigente is true
              and l.edital_id = any (array(select e::text from unnest(v_editais) e))
-           group by l.edital_id, c.codigo_vaga, c.cargo
+           group by l.edital_id, regexp_replace(btrim(c.codigo_vaga), '\.0+$', ''), c.cargo
         ) r
     ), '[]'::jsonb)
   );
 end;
-$$;
+$_$;
 
 --
 -- Name: FUNCTION listar_vagas_por_cargo_da_visao_geral(p_area text, p_editais uuid[]); Type: COMMENT; Schema: public; Owner: -
@@ -33922,7 +33924,8 @@ begin
   end if;
 
   v_visiveis := (select private."FC_EDITAIS_VISIVEIS"())::uuid[];
-  v_marca := private."FC_MARCA_DA_LEITURA"('vagas_por_cargo_visao_geral', concat_ws('|', v_area,
+  -- "v2": a resposta ganhou `aptos` (20261202150000); a marca de antes não vale mais.
+  v_marca := private."FC_MARCA_DA_LEITURA"('vagas_por_cargo_visao_geral', concat_ws('|', 'v2', v_area,
     md5(array(select distinct e from unnest(coalesce(p_editais, '{}'::uuid[])) e order by e)::text),
     case when v_visiveis is null then 'todos'
          else md5(array(select x from unnest(v_visiveis) x order by x)::text) end));
@@ -33930,14 +33933,14 @@ begin
   -- Sem fontes registradas (não deveria acontecer): a versão sai do próprio conteúdo.
   if v_marca is null then
     return private."FC_SE_MUDOU"(
-      public.listar_vagas_por_cargo_da_visao_geral(p_area, p_editais) || jsonb_build_object('schema_version', 1),
+      public.listar_vagas_por_cargo_da_visao_geral(p_area, p_editais) || jsonb_build_object('schema_version', 2),
       p_versao);
   end if;
   if p_versao = v_marca then
     return jsonb_build_object('inalterado', true, 'versao', v_marca);
   end if;
   return public.listar_vagas_por_cargo_da_visao_geral(p_area, p_editais)
-    || jsonb_build_object('schema_version', 1, 'versao', v_marca);
+    || jsonb_build_object('schema_version', 2, 'versao', v_marca);
 end;
 $$;
 
@@ -33945,7 +33948,7 @@ $$;
 -- Name: FUNCTION listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text) IS 'listar_vagas_por_cargo_da_visao_geral com versão (20261201160000): as mesmas conferências, depois a marca barata da leitura vagas_por_cargo_visao_geral (área, editais pedidos e recorte de quem chama); p_versao igual devolve só { inalterado, versao }, senão a resposta de sempre com versao e schema_version 1.';
+COMMENT ON FUNCTION public.listar_vagas_por_cargo_da_visao_geral_se_mudou(p_area text, p_editais uuid[], p_versao text) IS 'listar_vagas_por_cargo_da_visao_geral com versão (20261201160000; schema_version 2 desde 20261202150000, com os aptos): as mesmas conferências, depois a marca barata da leitura vagas_por_cargo_visao_geral (área, editais pedidos e recorte de quem chama); p_versao igual devolve só { inalterado, versao }, senão a resposta de sempre com versao e schema_version.';
 
 --
 -- Name: mandar_fichas_revisao(uuid, jsonb, text); Type: FUNCTION; Schema: public; Owner: -

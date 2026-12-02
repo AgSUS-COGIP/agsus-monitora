@@ -529,12 +529,19 @@ export function criarEstadoDaVisaoGeral({
           */
           const cargos = (resposta as { vagas_por_cargo?: unknown } | null)
             ?.vagas_por_cargo;
-          if (acompanhamento && cargos)
+          if (acompanhamento && cargos) {
             acompanhamento.reaberturas =
               await import("../../lib/visao-geral/vagas-reabertas.ts").then(
                 (modulo) => modulo.reaberturasDosCargos(cargos),
                 () => undefined,
               );
+            // A lista curta e os poucos aptos (Pede ação), dos mesmos cargos.
+            acompanhamento.listasCurtas =
+              await import("../../lib/visao-geral/lista-curta.ts").then(
+                (modulo) => modulo.listasCurtasDosCargos(cargos),
+                () => undefined,
+              );
+          }
           return acompanhamento;
         });
       const voo = {

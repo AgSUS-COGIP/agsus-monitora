@@ -115,8 +115,8 @@ export function chaveDoCargo(valor: unknown): string {
     .join(" ");
 }
 
-/* O cargo oficial (inteiro positivo); outro valor vira nulo. */
-function codigoDoCargo(valor: unknown): string | null {
+/** O cargo oficial (inteiro positivo); outro valor vira nulo. */
+export function codigoDoCargo(valor: unknown): string | null {
   if (valor === null || valor === undefined || valor === "") return null;
   const n = Number(valor);
   return Number.isInteger(n) && n > 0 ? String(n) : null;

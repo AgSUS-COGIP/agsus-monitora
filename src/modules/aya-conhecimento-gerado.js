@@ -3624,9 +3624,12 @@ export const VERBETES_AYA = Object.freeze([
       "pos resultado",
       "processos por projeto",
       "blocos da visao geral",
+      "lista curta",
+      "poucos aptos",
+      "vagas sem aprovado",
     ],
     resposta:
-      'Na Visão geral, o cabeçalho diz quantos editais têm etapa nos próximos 7 dias, contando hoje (pelo dia de Brasília, sem os cancelados), com o atalho para o Cronograma. "Pede ação" junta os Críticos e as pendências do pós-resultado: nos editais com resultado, os concluídos sem lista de aprovados vigente e as listas sem nenhum status; o clique filtra a página por aquele item. "Em andamento, por fase" mostra só as fases com edital aberto (Edital, Inscrições, Análise curricular, Recursos, Entrevistas, Resultado, Contratação, Sem cronograma ou Outra), lidas do status e da atividade do cronograma, e embaixo quantos estão com cronograma encerrado, concluídos e cancelados; o clique filtra a fase. Em Projetos, "Processos por projeto" mostra cada projeto com processos, abertos, vagas e contratadas; o clique filtra o projeto.',
+      'Na Visão geral, o cabeçalho diz quantos editais têm etapa nos próximos 7 dias, contando hoje (pelo dia de Brasília, sem os cancelados), com o atalho para o Cronograma. "Pede ação" junta os Críticos e as pendências: nos editais com resultado, os concluídos sem lista de aprovados vigente e as listas sem nenhum status; "Lista curta", os editais em que algum cargo tem menos aprovados na lista que vagas imediatas (o item diz quantas vagas ficam sem ninguém para chamar, sem contar as que um edital mais novo já reabriu; vale até 180 dias depois do fim do cronograma); e "Poucos aptos", os editais ainda sem lista, depois da análise, com algum cargo abaixo de 2 aptos por vaga. Nos editais encerrados estudados em 02/12/2026, quase toda lista mais curta que as vagas terminou com vaga ociosa, e o mesmo com menos de 2 aptos por vaga: os dois avisos chegam antes de a vaga ficar ociosa. O clique abre os editais do item, com os cargos que faltam e a ação (importar a lista, atualizar os status ou abrir a lista). "Em andamento, por fase" mostra só as fases com edital aberto (Edital, Inscrições, Análise curricular, Recursos, Entrevistas, Resultado, Contratação, Sem cronograma ou Outra), lidas do status e da atividade do cronograma, e embaixo quantos estão com cronograma encerrado, concluídos e cancelados; o clique filtra a fase. Em Projetos, "Processos por projeto" mostra cada projeto com processos, abertos, vagas e contratadas; o clique filtra o projeto.',
     fonte: "interface do Yeendé",
   },
   {
