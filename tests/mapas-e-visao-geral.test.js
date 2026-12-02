@@ -7251,7 +7251,102 @@ bloco("visao-geral", () => {
       ).toEqual([
         ["sem_lista", 0],
         ["sem_status", 1],
+        ["lista_curta", 0],
+        ["poucos_aptos", 0],
       ]);
+    });
+
+    describe("lista curta e poucos aptos (02/12/2026)", () => {
+      const curta = {
+        faltam: 4,
+        cargos: [{ cargo: "Enfermeiro", vagas: 5, aprovados: 1, faltam: 4 }],
+        poucosAptos: [],
+      };
+      const poucos = {
+        faltam: 0,
+        cargos: [],
+        poucosAptos: [{ cargo: "Enfermeiro", vagas: 2, aptos: 3 }],
+      };
+      const listas = (ids) =>
+        new Map(
+          ids.map((id) => [
+            String(id),
+            { monitoramento_id: id, aprovados: 1, com_status: 1 },
+          ]),
+        );
+      const linha = (campos) => ({
+        id: 9,
+        edital: "9/2026",
+        unidade: "DSEI Altamira",
+        status: "Em andamento",
+        etapa: "Admissão dos aprovados",
+        vagas_total: 5,
+        contratados: 0,
+        data_inicio: "2026-08-01",
+        data_fim: "2026-11-01",
+        ...campos,
+      });
+      const pendencias = (
+        campos,
+        { comLista = true, conta = curta, reaberturas } = {},
+      ) =>
+        enriquecerLinhas([linha(campos)], {
+          hoje: "2026-12-02",
+          acompanhamento: {
+            etapasPorEdital: new Map(),
+            listasPorEdital: listas(comLista ? [9] : []),
+            listasCurtas: new Map([["9", conta]]),
+            ...(reaberturas ? { reaberturas } : {}),
+          },
+        })[0];
+
+      it("com lista e menos aprovados que vagas: lista curta, com o que falta na linha", () => {
+        const l = pendencias({});
+        expect(l.pos_resultado).toContain("lista_curta");
+        expect(l.lista_curta.faltam).toBe(4);
+      });
+
+      it("não pede ação: sem lista, cancelado, Concluído à mão ou 180 dias depois do fim", () => {
+        expect(pendencias({}, { comLista: false }).pos_resultado).not.toContain(
+          "lista_curta",
+        );
+        expect(pendencias({ status: "Cancelado" }).pos_resultado).toEqual([]);
+        expect(
+          pendencias({ status: "Concluído", cronograma_automatico: false })
+            .pos_resultado,
+        ).not.toContain("lista_curta");
+        expect(
+          pendencias({ data_fim: "2026-05-01" }).pos_resultado,
+        ).not.toContain("lista_curta");
+        expect(pendencias({ data_fim: "2026-06-10" }).pos_resultado).toContain(
+          "lista_curta",
+        );
+      });
+
+      it("as vagas que um edital mais novo já reabriu saem do que falta", () => {
+        const reaberturas = () =>
+          new Map([["9", { reabertas: 3, textos: [] }]]);
+        expect(pendencias({}, { reaberturas }).lista_curta.faltam).toBe(1);
+        const todas = () => new Map([["9", { reabertas: 4, textos: [] }]]);
+        const l = pendencias({}, { reaberturas: todas });
+        expect(l.pos_resultado).not.toContain("lista_curta");
+        expect(l.lista_curta).toBeNull();
+      });
+
+      it("poucos aptos: sem lista, depois da análise e antes do resultado final virar lista", () => {
+        const fase = (etapa) =>
+          pendencias({ etapa }, { comLista: false, conta: poucos })
+            .pos_resultado;
+        expect(fase("Entrevistas")).toContain("poucos_aptos");
+        expect(fase("Prazo para recursos da análise curricular")).toContain(
+          "poucos_aptos",
+        );
+        // Durante a análise os aptos ainda sobem; com lista, vale a lista curta.
+        expect(fase("Análise curricular")).not.toContain("poucos_aptos");
+        expect(
+          pendencias({ etapa: "Entrevistas" }, { conta: poucos }).pos_resultado,
+        ).not.toContain("poucos_aptos");
+      });
     });
 
     it("Processos por projeto (só Projetos)", () => {

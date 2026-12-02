@@ -29,6 +29,7 @@ import {
   posResultado,
   processosPorProjeto,
   rotuloDoAtalho,
+  vagasSemAprovado,
 } from "../../lib/visao-geral/visao-geral.ts";
 import {
   composicaoDoIndicador,
@@ -610,7 +611,11 @@ export function PedeAcao({
     .map(({ codigo, rotulo, quantos }) => ({
       chave: codigo,
       titulo: rotulo,
-      detalhe: plural(quantos, "edital", "editais"),
+      // Lista curta: quantas vagas ficam sem ninguém para chamar (estudo de 02/12/2026).
+      detalhe:
+        codigo === "lista_curta"
+          ? `${plural(vagasSemAprovado(e.filtradas), "vaga", "vagas")} sem aprovado · ${plural(quantos, "edital", "editais")}`
+          : plural(quantos, "edital", "editais"),
       tom: codigo === "sem_lista" ? "perigo" : "alerta",
       aoClicar: () => setAberta(codigo),
     }));

@@ -2942,6 +2942,99 @@ bloco("consultas-lentas-no-banco", () => {
         );
         expect(await codigo(seMudou(db, versao))).toBe("42501");
       });
+
+      describe("com aptos e código sem .0 (20261202150000)", () => {
+        const caminhoDosAptos =
+          "supabase/migrations/20261202150000_vagas_por_cargo_com_aptos.sql";
+        const caminhoDoRollback =
+          "supabase/rollback/20261202150000_vagas_por_cargo_com_aptos.sql";
+        const LISTA = "99999999-9999-4999-8999-999999999999";
+        const candidato = (codigo: string, nome: string) =>
+          `('${LISTA}', '${codigo}', 'Enfermeiro 40h', 8, '${nome}', 1, 'Ampla', '${EU}', '${EU}')`;
+        const COLUNAS =
+          "(lista_id, codigo_vaga, cargo, nota, nome, classificacao, modalidade, created_by, updated_by)";
+
+        async function comAprovados() {
+          const db = await comAVersao();
+          await db.exec(`
+            update public."TB_SELECAO_VAGA" set "CO_VAGA" = '123', "QT_APTO_ANALISE" = 3
+             where "DS_VAGA_PLANILHA" = 'Vaga Enf 40h';
+            insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por)
+            values ('${LISTA}', '${EDITAL_6}', 'lista.xlsx', 'listas/lista.xlsx', '${EU}');
+            insert into public."TB_CANDIDATO_APROVADO" ${COLUNAS}
+            values ${candidato("123.0", "Pessoa A")}, ${candidato(" 123 ", "Pessoa B")}, ${candidato("ABC.0", "Pessoa C")};
+          `);
+          return db;
+        }
+        const aplicar = (db: BancoDasConsultas, caminho: string) =>
+          db.exec(readFileSync(caminho, "utf8").replace(/\r\n/g, "\n"));
+        type Cheia = Resposta & {
+          vagas: { codigo: string | null; aptos?: number | null }[];
+          lista: { codigo_vaga: string; aprovados: number }[];
+        };
+
+        it("o código numérico perde o .0; a lista conta pelo código da Seleção; cada vaga traz os aptos", async () => {
+          const db = await comAprovados();
+          await aplicar(db, caminhoDosAptos);
+          const codigos = (
+            await db.query<{ c: string }>(
+              `select codigo_vaga as c from public."TB_CANDIDATO_APROVADO" order by nome`,
+            )
+          ).rows.map((l) => l.c);
+          // Só número com ".0" no fim muda; o resto fica como veio (a RPC tira os espaços).
+          expect(codigos).toEqual(["123", " 123 ", "ABC.0"]);
+          // Uma lista importada depois, ainda com ".0": a RPC casa do mesmo jeito.
+          await db.exec(
+            `insert into public."TB_CANDIDATO_APROVADO" ${COLUNAS}
+             values ${candidato("123.00", "Pessoa D")}`,
+          );
+          const cheia = (await seMudou(db, null)) as Cheia;
+          expect(cheia.schema_version).toBe(2);
+          expect(
+            cheia.lista.find((l) => l.codigo_vaga === "123")?.aprovados,
+          ).toBe(3);
+          expect(cheia.vagas.every((v) => "aptos" in v)).toBe(true);
+          expect(cheia.vagas.find((v) => v.codigo === "123")?.aptos).toBe(3);
+          const { versao, schema_version, ...resto } = cheia;
+          expect(schema_version).toBe(2);
+          expect(resto).toEqual(JSON.parse((await vagasPorCargo(db)) ?? "{}"));
+          expect(await seMudou(db, versao!)).toEqual({
+            inalterado: true,
+            versao,
+          });
+        });
+
+        it("a versão guardada antes da migration não volta como inalterado", async () => {
+          const db = await comAprovados();
+          const antiga = (await seMudou(db, null)).versao!;
+          await aplicar(db, caminhoDosAptos);
+          const depois = await seMudou(db, antiga);
+          expect(depois.inalterado).toBeUndefined();
+          expect(depois.versao).not.toBe(antiga);
+        });
+
+        it("não aplica duas vezes; o rollback volta as funções e deixa o código limpo", async () => {
+          const db = await comAprovados();
+          await aplicar(db, caminhoDosAptos);
+          const erro = await aplicar(db, caminhoDosAptos).then(
+            () => "",
+            (e: { code?: string }) => e.code ?? "sem código",
+          );
+          expect(erro).toBe("55000");
+          await db.exec("rollback");
+          await aplicar(db, caminhoDoRollback);
+          const cheia = (await seMudou(db, null)) as Cheia;
+          expect(cheia.schema_version).toBe(1);
+          expect(cheia.vagas.some((v) => "aptos" in v)).toBe(false);
+          expect(
+            (
+              await db.query<{ n: number }>(
+                `select count(*)::int as n from public."TB_CANDIDATO_APROVADO" where codigo_vaga = '123'`,
+              )
+            ).rows[0]!.n,
+          ).toBe(1);
+        });
+      });
     });
   });
 
