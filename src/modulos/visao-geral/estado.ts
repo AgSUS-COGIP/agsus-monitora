@@ -54,6 +54,7 @@ import {
   respostaInalterada,
   versaoDoPacote,
 } from "../../lib/carga/versao-do-pacote";
+import type { ChamadaDeRpc } from "../../lib/avaliacao-documental/leitura-por-versao.ts";
 import { hojeEmBrasilia } from "../../lib/cronograma/cronograma-do-edital.ts";
 import { semTreinamento } from "../../lib/editais/edital-de-treinamento.ts";
 import {
@@ -100,13 +101,30 @@ const txt = (valor: unknown) => String(valor ?? "").trim();
 */
 const acompanhamentosConhecidos = new Map<string, unknown>();
 /*
+  As cópias no navegador e a leitura por versão dos cargos
+  (leituras-guardadas.ts), sob demanda: fora do pacote de entrada. Começa a
+  chegar quando a tela monta a busca; sem ele (falha ao baixar), as leituras
+  seguem sem cópia, e os cargos pela RPC de sempre.
+*/
+type ModuloDasLeituras = typeof import("./leituras-guardadas.ts");
+let moduloDasLeituras: Promise<ModuloDasLeituras | null> | null = null;
+let leiturasCarregadas: ModuloDasLeituras | null = null;
+const carregarLeiturasGuardadas = () =>
+  (moduloDasLeituras ??= import("./leituras-guardadas.ts").then(
+    (modulo) => (leiturasCarregadas = modulo),
+    () => {
+      moduloDasLeituras = null;
+      return null;
+    },
+  ));
+/*
   O último pacote entregue por área, já com a marcação manual. Sem mudança no
   acompanhamento nem na marcação, volta o MESMO objeto: a tela não recalcula
   nem redesenha (o que o `inalterado` do banco já garantia antes).
 */
 const entreguesPorArea = new Map<
   string,
-  { pacote: unknown; marcacao: string; cargos: string; entregue: unknown }
+  { pacote: unknown; marcacao: string; cargos: unknown; entregue: unknown }
 >();
 
 /*
@@ -118,6 +136,7 @@ export function esquecerVisaoGeral(
   estado: EstadoDaVisaoGeral = estadoDaVisaoGeral,
 ) {
   acompanhamentosConhecidos.clear();
+  leiturasCarregadas?.esquecerLeiturasGuardadas();
   entreguesPorArea.clear();
   estado.esquecer();
 }
@@ -126,31 +145,54 @@ export function esquecerVisaoGeral(
 export function buscarAcompanhamentoNoSupabase(
   supabase: ClienteDoAcompanhamento,
 ) {
+  /* As RPCs dos cargos vão pelo nome (tipos.ts tem as assinaturas). */
+  const rpcPeloNome = supabase.rpc as unknown as (
+    this: unknown,
+    nome: string,
+    argumentos: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
+  const chamar: ChamadaDeRpc = async (nome, argumentos) => {
+    const { data, error } = await rpcPeloNome.call(supabase, nome, argumentos);
+    if (error) throw error;
+    return data;
+  };
+  const ligadas = carregarLeiturasGuardadas().then((modulo) =>
+    modulo ? modulo.ligarLeiturasGuardadas(supabase, chamar) : null,
+  );
+
   return async (area: string, editais: readonly string[] = []) => {
-    const conhecido = acompanhamentosConhecidos.get(area) ?? null;
+    const leituras = await ligadas;
+    const conhecido =
+      acompanhamentosConhecidos.get(area) ??
+      (await leituras?.acompanhamentoGuardado(area)) ??
+      null;
+    /*
+      Os cargos de cada edital, para contar uma vez só a vaga reaberta (com
+      versão; sem o módulo, pela RPC de sempre). Se falhar, as vagas ficam
+      como cada edital publicou.
+    */
+    const lerCargos = () =>
+      leituras
+        ? leituras.lerCargos(area, editais)
+        : chamar(RPC_VAGAS_POR_CARGO, {
+            p_area: area,
+            p_editais: editais.slice(0, 1000),
+          });
     const [{ data, error }, criticos, cargos] = await Promise.all([
       supabase.rpc(RPC_ACOMPANHAMENTO, {
         p_area: area,
         p_versao: versaoDoPacote(conhecido),
       }),
       supabase.rpc(RPC_CRITICOS_MANUAIS, { p_area: area }),
-      /*
-        Os cargos de cada edital, para contar uma vez só a vaga reaberta. Se
-        falhar, as vagas ficam como cada edital publicou.
-      */
-      editais.length
-        ? Promise.resolve(
-            supabase.rpc(RPC_VAGAS_POR_CARGO, {
-              p_area: area,
-              p_editais: editais.slice(0, 1000),
-            }),
-          ).catch(() => null)
-        : null,
+      editais.length ? lerCargos().catch(() => null) : null,
     ]);
     if (error) throw error;
     let pacote = data;
     if (conhecido && respostaInalterada(data)) pacote = conhecido;
-    else acompanhamentosConhecidos.set(area, data);
+    else {
+      acompanhamentosConhecidos.set(area, data);
+      leituras?.guardarAcompanhamento(area, data);
+    }
     /*
       A marcação manual vem de outra leitura, sem versão (é pequena e muda na
       hora em que alguém marca). Se falhar, não presume marcações de crítico;
@@ -160,15 +202,17 @@ export function buscarAcompanhamentoNoSupabase(
       !criticos?.error && Array.isArray(criticos?.data) ? criticos.data : [];
     if (!pacote || typeof pacote !== "object" || Array.isArray(pacote))
       return pacote;
-    const vagasPorCargo =
-      cargos && !cargos.error && cargos.data ? cargos.data : null;
+    const vagasPorCargo = cargos && typeof cargos === "object" ? cargos : null;
     const marcacao = JSON.stringify(marcados);
-    const assinaturaDosCargos = JSON.stringify(vagasPorCargo);
     const anterior = entreguesPorArea.get(area);
+    /*
+      Os cargos inalterados voltam como o MESMO objeto da leitura por versão: a
+      comparação é por identidade (antes, JSON.stringify de ~1,4 MB a cada volta).
+    */
     if (
       anterior?.pacote === pacote &&
       anterior.marcacao === marcacao &&
-      anterior.cargos === assinaturaDosCargos
+      anterior.cargos === vagasPorCargo
     )
       return anterior.entregue;
     const entregue = {
@@ -179,7 +223,7 @@ export function buscarAcompanhamentoNoSupabase(
     entreguesPorArea.set(area, {
       pacote,
       marcacao,
-      cargos: assinaturaDosCargos,
+      cargos: vagasPorCargo,
       entregue,
     });
     return entregue;

@@ -26,11 +26,13 @@ const registro = (v: unknown): Record<string, unknown> =>
 
 /**
  * As cópias de uma RPC (`nome` separa as chaves de cada uma). Devolve null sem
- * cliente com sessão.
+ * cliente com sessão. `esquemaQuandoFalta`: o esquema do payload que não traz
+ * `schema_version` (o acompanhamento da Visão geral); sem ele, não é guardado.
  */
 export function criarCopiasPorVersao(
   supabase: unknown,
   nome: string,
+  { esquemaQuandoFalta = 0 }: { esquemaQuandoFalta?: number } = {},
 ): CopiasPorChave | null {
   const auth = registro(registro(supabase).auth);
   if (typeof auth.getSession !== "function") return null;
@@ -39,7 +41,7 @@ export function criarCopiasPorVersao(
     nome,
     chave: ({ chave }: { chave?: unknown }) => `${nome}:${String(chave ?? "")}`,
     esquema: (payload: unknown) =>
-      Number(registro(payload).schema_version ?? 0),
+      Number(registro(payload).schema_version ?? esquemaQuandoFalta),
     esquemas: Object.freeze([1, 2]),
     valido: (payload: unknown) =>
       typeof registro(payload).versao === "string" &&

@@ -2841,6 +2841,108 @@ bloco("consultas-lentas-no-banco", () => {
       await db.exec(migrationDasConsultasLentas(vagas));
       expect(await vagasPorCargo(db)).toBe(antes);
     });
+
+    describe("com versão (20261201160000)", () => {
+      const caminhoDaVersao =
+        "tests/fixtures/sql-do-banco/20261201160000_vagas_por_cargo_com_versao.sql";
+      type Resposta = Record<string, unknown> & {
+        versao?: string;
+        inalterado?: boolean;
+      };
+
+      async function comAVersao() {
+        const db = await comCargosEVagas();
+        await db.exec(migrationDasConsultasLentas(vagas));
+        await db.exec(migrationDasConsultasLentas(marca));
+        await db.exec(
+          readFileSync(caminhoDaVersao, "utf8").replace(/\r\n/g, "\n"),
+        );
+        return db;
+      }
+      const seMudou = async (
+        db: BancoDasConsultas,
+        versao: string | null,
+        editais = [EDITAL_6, EDITAL_7],
+      ) =>
+        (
+          await db.query<{ r: Resposta }>(
+            `select public.listar_vagas_por_cargo_da_visao_geral_se_mudou('sede', $1::uuid[], $2) as r`,
+            [`{${editais.join(",")}}`, versao],
+          )
+        ).rows[0]!.r;
+
+      it("cheia é a resposta de sempre com versão; a mesma versão, só inalterado", async () => {
+        const db = await comAVersao();
+        const cheia = await seMudou(db, null);
+        const { versao, schema_version, ...resto } = cheia;
+        expect(versao).toMatch(/^m1:/);
+        expect(schema_version).toBe(1);
+        expect(resto).toEqual(JSON.parse((await vagasPorCargo(db)) ?? "{}"));
+        expect(await seMudou(db, versao!)).toEqual({
+          inalterado: true,
+          versao,
+        });
+        // Os mesmos editais, em outra ordem e repetidos: a mesma marca.
+        expect(
+          await seMudou(db, versao!, [EDITAL_7, EDITAL_6, EDITAL_7]),
+        ).toEqual({ inalterado: true, versao });
+        // Outros editais: outra marca.
+        expect((await seMudou(db, versao!, [EDITAL_6])).versao).not.toBe(
+          versao,
+        );
+        // As fontes saem do código; o perfil só pela permissão de quem chama.
+        const fontes = (
+          await db.query<{ f: string }>(
+            `select "NO_FONTE" as f from private."TD_FONTE_DA_LEITURA" where "NO_LEITURA" = 'vagas_por_cargo_visao_geral'`,
+          )
+        ).rows.map((l) => l.f);
+        expect(fontes).toEqual(
+          expect.arrayContaining([
+            "public.TB_SELECAO_VAGA",
+            "public.TB_QUADRO_VAGA_EDITAL",
+            "public.TD_CARGO",
+            "public.TD_CARGO_APELIDO",
+          ]),
+        );
+        expect(fontes).not.toContain("public.TB_PERFIL_USUARIO");
+      });
+
+      it("vaga nova ou outro recorte mudam a marca; o perfil de outra pessoa, não", async () => {
+        const db = await comAVersao();
+        const versao = (await seMudou(db, null)).versao!;
+        await db.exec(
+          `update public."TB_PERFIL_USUARIO" set nome = 'Outro nome' where user_id = '${OUTRA_PESSOA}'`,
+        );
+        expect(await seMudou(db, versao)).toEqual({ inalterado: true, versao });
+        await db.exec(`set teste.visiveis = '{${EDITAL_6}}'`);
+        expect((await seMudou(db, versao)).inalterado).toBeUndefined();
+        await db.exec(`reset teste.visiveis`);
+        await db.exec(`
+          insert into public."TB_SELECAO_VAGA" ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "NO_CARGO")
+          values ('sede', '6/2026', 'Vaga nova', 'chave-nova', '${EDITAL_6}', 'Médico');
+        `);
+        const depois = await seMudou(db, versao);
+        expect(depois.inalterado).toBeUndefined();
+        expect(depois.versao).not.toBe(versao);
+      });
+
+      it("sem sessão ou sem permissão, recusa antes de qualquer inalterado", async () => {
+        const db = await comAVersao();
+        const versao = (await seMudou(db, null)).versao!;
+        const codigo = (promessa: Promise<unknown>) =>
+          promessa.then(
+            () => "",
+            (e: { code?: string }) => e.code ?? "sem código",
+          );
+        await db.exec(`set teste.uid = ''`);
+        expect(await codigo(seMudou(db, versao))).toBe("28000");
+        await db.exec(`set teste.uid = '${OUTRA_PESSOA}'`);
+        await db.exec(
+          `update public."TB_PERFIL_USUARIO" set ativo = false where user_id = '${OUTRA_PESSOA}'`,
+        );
+        expect(await codigo(seMudou(db, versao))).toBe("42501");
+      });
+    });
   });
 
   describe("marca das leituras sem o perfil dos outros", () => {

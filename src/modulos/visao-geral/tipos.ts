@@ -208,6 +208,14 @@ export type ClienteDoAcompanhamento = {
       nome: "listar_vagas_por_cargo_da_visao_geral",
       parametros: { p_area: string; p_editais: string[] },
     ): PromiseLike<{ data: unknown; error: unknown }>;
+    (
+      nome: "listar_vagas_por_cargo_da_visao_geral_se_mudou",
+      parametros: {
+        p_area: string;
+        p_editais: string[];
+        p_versao: string | null;
+      },
+    ): PromiseLike<{ data: unknown; error: unknown }>;
   };
 };
 export type ClienteDosMarcos = {
