@@ -66,7 +66,13 @@ Em ordem de ganho:
    `FC_NORMALIZAR_GRAFIA_CARGO` uma vez por nome: o `EXPLAIN` do ensaio mede o ganho. Se o piso
    ficar alto, o próximo passo é guardar o `CO_CARGO` resolvido na vaga (gatilho ou robô da
    carga).
-4. (5) Projetos: [Próximos passos](#próximos-passos).
+4. **`20261202120000_selecao_sem_funcao_por_candidato`** (2, escrita em 02/12/2026, **não
+   aplicada**): `get_selecao_da_area` passa por um CTE `cand` com uma só varredura dos
+   candidatos e "está em outra lista" por duas junções pela chave de `TB_CONTRATACAO_APROVADO`
+   (a regra de `FC_EM_OUTRA_LISTA`); o nome normalizado por cargo só nos editais com vaga sem
+   código; `tem_lista` por `IN` com hash. Mesma saída. O ensaio confere a regra em todo
+   candidato das listas vigentes e traz o `EXPLAIN` para comparar com os 429 ms de hoje.
+5. (5) Projetos: [Próximos passos](#próximos-passos).
 
 ## Próximos passos
 
