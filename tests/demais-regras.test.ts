@@ -8206,11 +8206,63 @@ bloco("lib/lista-curta", () => {
     ],
   };
 
-  it('o código da vaga sem ".0" de planilha nem espaço', () => {
+  it('o código da vaga sem ".0" de planilha, sem o cargo colado e, sem código, a descrição', () => {
     expect(codigoDaVaga(" 183826.0 ")).toBe("183826");
     expect(codigoDaVaga("183826.000")).toBe("183826");
+    // SEDE 31/2025: a lista trouxe o código com o cargo.
+    expect(codigoDaVaga("128074 ASSISTENTE DE PROJETOS")).toBe("128074");
     expect(codigoDaVaga("VG-01.0")).toBe("VG-01.0");
+    // Banca externa: a descrição da vaga, sem diferença de caixa nem de espaços.
+    expect(codigoDaVaga("Cargo 1:  Médico ‐ UBS Móvel")).toBe(
+      codigoDaVaga("CARGO 1: MÉDICO ‐ UBS MÓVEL"),
+    );
     expect(codigoDaVaga(null)).toBe("");
+  });
+
+  it("vaga sem código (banca externa): a lista casa pela descrição da vaga", () => {
+    const porEdital = listasCurtasDosCargos({
+      quadro: [
+        { monitoramento_id: "P", cargo: "Médico", co_cargo: null, vagas: 2 },
+        {
+          monitoramento_id: "P",
+          cargo: "Enfermeiro",
+          co_cargo: null,
+          vagas: 1,
+        },
+      ],
+      vagas: [
+        {
+          monitoramento_id: "P",
+          codigo: null,
+          vaga: "CARGO 1: MÉDICO ‐ UBS MÓVEL ITATIAIA/RJ",
+          cargo: "CARGO 1: MÉDICO ‐ UBS MÓVEL ITATIAIA/RJ",
+        },
+        {
+          monitoramento_id: "P",
+          codigo: null,
+          vaga: "CARGO 2: ENFERMEIRO - UBS",
+          cargo: "CARGO 2: ENFERMEIRO - UBS",
+        },
+      ],
+      lista: [
+        // O cargo da lista não casa pelo texto ("Médico Itinerante"): só a descrição casa.
+        {
+          monitoramento_id: "P",
+          codigo_vaga: "Cargo 1: Médico ‐ UBS Móvel Itatiaia/RJ",
+          cargo: "Médico Itinerante",
+          aprovados: 2,
+        },
+        {
+          monitoramento_id: "P",
+          codigo_vaga: "CARGO 2: ENFERMEIRO - UBS",
+          cargo: "Outro nome",
+          aprovados: 0,
+        },
+      ],
+    });
+    expect(porEdital.get("P")?.cargos).toEqual([
+      { cargo: "Enfermeiro", vagas: 1, aprovados: 0, faltam: 1 },
+    ]);
   });
 
   it("com lista: os cargos com menos aprovados que vagas imediatas e quanto falta", () => {

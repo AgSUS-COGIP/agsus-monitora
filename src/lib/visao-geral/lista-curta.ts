@@ -43,9 +43,19 @@ const registros = (valor: unknown): Record<string, unknown>[] =>
       )
     : [];
 
-/** O código da vaga como a Seleção o grava: sem espaço nas pontas e sem ".0" de planilha. */
+/**
+ * A chave para casar a vaga da lista com a da Seleção (conferido em 02/12/2026):
+ * - código numérico: só o número, sem ".0" de planilha ("183826.0") e sem o
+ *   cargo colado depois ("128074 ASSISTENTE DE PROJETOS", SEDE 31/2025);
+ * - edital de banca externa (FGV, FCC, Projetos 04/2026...) não tem código: a
+ *   Seleção e a lista usam a descrição da vaga ("CARGO 1: MÉDICO ‐ UBS MÓVEL
+ *   ITATIAIA/RJ"), comparada sem diferença de caixa nem de espaços.
+ */
 export function codigoDaVaga(valor: unknown): string {
-  return txt(valor).replace(/^(\d+)\.0+$/, "$1");
+  const texto = txt(valor);
+  const numero = texto.match(/^(\d+)(?:\.0+)?(?:\s+\D.*)?$/);
+  if (numero) return numero[1]!;
+  return texto.replace(/\s+/g, " ").toLocaleUpperCase("pt-BR");
 }
 
 /* O nome do cargo para a tela: a parte antes do primeiro " - " ("Enfermeiro - Cadastro Reserva"). */
@@ -117,8 +127,9 @@ export function listasCurtasDosCargos(
       casa(c, { codigo: codigoDoCargo(v.co_cargo), texto }),
     );
     if (!cargo) continue;
-    const codigo = codigoDaVaga(v.codigo);
-    if (codigo) cargoDoCodigo.set(`${id}|${codigo}`, cargo);
+    // O código e, para a vaga sem código (banca externa), a descrição dela.
+    for (const chave of new Set([codigoDaVaga(v.codigo), codigoDaVaga(v.vaga)]))
+      if (chave) cargoDoCodigo.set(`${id}|${chave}`, cargo);
     if (v.aptos !== null && v.aptos !== undefined && v.aptos !== "") {
       cargo.aptos += num(v.aptos);
       cargo.comAptos = true;
