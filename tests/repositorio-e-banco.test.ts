@@ -32,6 +32,13 @@ import {
   OUTRA_PESSOA,
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
+  bancoAntesDoRelatorio,
+  ensaioDoRelatorio,
+  md5DaFuncaoDoRelatorio,
+  migracaoDoRelatorio,
+  rollbackDoRelatorio,
+} from "./apoio/banco-do-relatorio-por-cargo.ts";
+import {
   conferirBiblioteca,
   extrairLinks,
   lerCabecalho,
@@ -3194,5 +3201,174 @@ bloco("cadastrar-cargo-no-banco", () => {
       `select count(*)::int n from public."TD_CARGO"`,
     );
     expect(cargos.rows[0]!.n).toBe(2);
+  });
+});
+
+bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
+  /*
+    A migration 20261202180000 num Postgres de verdade (PGlite), com as funções de produção
+    copiadas do retrato: hoje × migrada × migrada + rollback. A ligação de cada nome de vaga com
+    a linha do quadro (FC_QUADRO_DA_VAGA) e o relatório "editais por cargo" ficam iguais; os nomes
+    passam por cada ramo da regra: lotação no nome, cargo mais específico, duas linhas do mesmo
+    cargo sem lotação, resto do nome que contradiz a lotação, nome sem cargo, edital sem quadro.
+  */
+  const QUADRO_DE_HOJE = "3e99e62185118b7378fde0c9ec0166ff";
+  const RELATORIO_DE_HOJE = "31311e61be894b561517e2f760a33a34";
+  const E1 = "aaaaaaaa-1000-4000-8000-000000000001";
+  const E2 = "aaaaaaaa-1000-4000-8000-000000000002";
+  const Q = (n: number) => `bbbbbbbb-1000-4000-8000-00000000000${n}`;
+  const NOMES = [
+    "Enfermeiro - Polo Base Bauru",
+    "Enfermeiro",
+    "Enfermeiro Polo Base Lins",
+    "Técnico de Enfermagem 40h",
+    "Médico Clínico Geral",
+    "Médico",
+    "Nutricionista",
+    "Nutricionista Marília",
+    "Dentista",
+  ];
+
+  async function comQuadro() {
+    const db = await bancoAntesDoRelatorio();
+    await db.exec(`
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA", inscritos) values
+        ('${E1}', '1/2026', 'DSEI A', 'saude-indigena', 100),
+        ('${E2}', '2/2026', 'DSEI B', 'saude-indigena', 50);
+      insert into public."TB_QUADRO_VAGA_EDITAL"
+        ("CO_QUADRO_VAGA", "CO_MONITORAMENTO", "NU_ORDEM", "NO_CARGO", "NO_LOTACAO", "QT_VAGA_IMEDIATA") values
+        ('${Q(1)}', '${E1}', 1, 'Enfermeiro', 'Polo Base Bauru', 11),
+        ('${Q(2)}', '${E1}', 2, 'Enfermeiro', 'Polo Base Marília', 12),
+        ('${Q(3)}', '${E1}', 3, 'Técnico de Enfermagem', null, 13),
+        ('${Q(4)}', '${E1}', 4, 'Médico', null, 14),
+        ('${Q(5)}', '${E1}', 5, 'Médico Clínico', null, 15),
+        ('${Q(6)}', '${E1}', 6, 'Nutricionista', 'Polo Base Bauru', 16);
+      insert into public."TB_SELECAO_VAGA"
+        ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "CO_VAGA", "NO_CARGO", "QT_INSCRITO")
+      select 'saude-indigena', '1/2026', n.nome, 'e1-' || n.i, '${E1}', (100 + n.i)::text, n.nome, 10 + n.i
+        from unnest(array[${NOMES.map((n) => `'${n}'`).join(", ")}]) with ordinality n(nome, i);
+      insert into public."TB_SELECAO_VAGA"
+        ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "CO_VAGA", "NO_CARGO", "QT_INSCRITO")
+      values ('saude-indigena', '2/2026', 'Enfermeiro', 'e2-1', '${E2}', '201', 'Enfermeiro', 5);
+    `);
+    return db;
+  }
+
+  const ligacoes = async (db: Awaited<ReturnType<typeof comQuadro>>) =>
+    (
+      await db.query<{ nome: string; e1: string | null; e2: string | null }>(
+        `select n.nome, private."FC_QUADRO_DA_VAGA"($1, n.nome) as e1, private."FC_QUADRO_DA_VAGA"($2, n.nome) as e2
+           from unnest($3::text[]) n(nome)
+         union all
+         select '(nulos)', private."FC_QUADRO_DA_VAGA"($1, null), private."FC_QUADRO_DA_VAGA"(null, 'Enfermeiro')
+         order by 1`,
+        [E1, E2, NOMES],
+      )
+    ).rows;
+  /* As linhas do relatório como conjunto (a ordem empata em linhas iguais). */
+  const relatorio = async (db: Awaited<ReturnType<typeof comQuadro>>) =>
+    (
+      await db.query<{ r: string }>(
+        `select jsonb_agg(l order by l::text)::text as r
+           from jsonb_array_elements(private."FC_LINHAS_POR_CARGO_DO_PAINEL"('saude-indigena') -> 'linhas') l`,
+      )
+    ).rows[0]?.r;
+
+  it("hoje: cada ramo da regra liga (ou não) o nome à linha do quadro", async () => {
+    const db = await comQuadro();
+    const porNome = Object.fromEntries(
+      (await ligacoes(db)).map((l) => [l.nome, l.e1]),
+    );
+    expect(porNome).toEqual({
+      "(nulos)": null,
+      "Enfermeiro - Polo Base Bauru": Q(1),
+      Enfermeiro: null,
+      "Enfermeiro Polo Base Lins": null,
+      "Técnico de Enfermagem 40h": Q(3),
+      "Médico Clínico Geral": Q(5),
+      Médico: Q(4),
+      Nutricionista: Q(6),
+      "Nutricionista Marília": null,
+      Dentista: null,
+    });
+    // Sem quadro no edital, nada liga.
+    expect((await ligacoes(db)).every((l) => l.e2 === null)).toBe(true);
+    // O relatório leva as vagas do quadro às linhas ligadas.
+    const linhas = JSON.parse((await relatorio(db)) ?? "[]") as {
+      cargo: string;
+      vagas_imediatas: number | null;
+    }[];
+    expect(
+      linhas.find((l) => l.cargo === "Médico Clínico Geral")?.vagas_imediatas,
+    ).toBe(15);
+    expect(
+      linhas.find((l) => l.cargo === "Enfermeiro - Polo Base Bauru")
+        ?.vagas_imediatas,
+    ).toBe(11);
+  });
+
+  it("migrada e depois do rollback: as mesmas ligações e o mesmo relatório; os corpos voltam", async () => {
+    const db = await comQuadro();
+    const ligacoesDeHoje = await ligacoes(db);
+    const relatorioDeHoje = await relatorio(db);
+
+    await db.exec(migracaoDoRelatorio());
+    expect(await ligacoes(db)).toEqual(ligacoesDeHoje);
+    expect(await relatorio(db)).toBe(relatorioDeHoje);
+    // A função nova responde todos os pares de uma vez, como um por um.
+    const { rows } = await db.query<{ nome: string; quadro: string | null }>(
+      `select v.nome, v.quadro from private."FC_QUADRO_DAS_VAGAS"(
+         array_fill($1::uuid, array[cardinality($2::text[])]), $2::text[]) v order by 1`,
+      [E1, NOMES],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.nome, r.quadro]))).toEqual(
+      Object.fromEntries(
+        ligacoesDeHoje
+          .filter((l) => l.nome !== "(nulos)")
+          .map((l) => [l.nome, l.e1]),
+      ),
+    );
+
+    await db.exec(rollbackDoRelatorio());
+    expect(
+      await md5DaFuncaoDoRelatorio(
+        db,
+        'private."FC_QUADRO_DA_VAGA"(uuid, text)',
+      ),
+    ).toBe(QUADRO_DE_HOJE);
+    expect(
+      await md5DaFuncaoDoRelatorio(
+        db,
+        'private."FC_LINHAS_POR_CARGO_DO_PAINEL"(text)',
+      ),
+    ).toBe(RELATORIO_DE_HOJE);
+    expect(
+      await md5DaFuncaoDoRelatorio(
+        db,
+        'private."FC_QUADRO_DAS_VAGAS"(uuid[], text[])',
+      ),
+    ).toBeNull();
+    expect(await ligacoes(db)).toEqual(ligacoesDeHoje);
+  });
+
+  it("o ensaio confere ligações e relatório, roda e não muda nada; a guarda recusa repetir", async () => {
+    const db = await comQuadro();
+    await db.exec(ensaioDoRelatorio());
+    expect(
+      await md5DaFuncaoDoRelatorio(
+        db,
+        'private."FC_QUADRO_DA_VAGA"(uuid, text)',
+      ),
+    ).toBe(QUADRO_DE_HOJE);
+    expect(
+      await md5DaFuncaoDoRelatorio(
+        db,
+        'private."FC_QUADRO_DAS_VAGAS"(uuid[], text[])',
+      ),
+    ).toBeNull();
+    await db.exec(migracaoDoRelatorio());
+    await expect(db.exec(migracaoDoRelatorio())).rejects.toThrow(
+      /mudou desde 02\/12\/2026/,
+    );
   });
 });
