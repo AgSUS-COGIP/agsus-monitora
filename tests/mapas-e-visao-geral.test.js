@@ -2800,6 +2800,45 @@ bloco("fronteiras-da-visao-geral", () => {
       expect(buscar).toHaveBeenCalledTimes(2);
     });
 
+    it("a cópia e a rede com os mesmos editais fazem um pedido só; editais outros pedem de novo", async () => {
+      // Ao abrir, as linhas chegam da cópia da sessão e logo depois da rede (02/12/2026).
+      let snapshot = { linhas: [linha], areaAtual: "sede", carregado: true };
+      let avisar;
+      const pendentes = [];
+      const buscar = vi.fn(
+        () => new Promise((resolve) => pendentes.push(resolve)),
+      );
+      const estado = criarEstadoDaVisaoGeral({
+        dados: {
+          obter: () => snapshot,
+          assinar: (fn) => {
+            avisar = fn;
+            return () => {};
+          },
+        },
+        armazenamento: null,
+      });
+      estado.definirBuscaDoAcompanhamento(buscar);
+      await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(1));
+      // A rede: linhas novas (outro array), os mesmos editais, com o pedido a caminho.
+      snapshot = { ...snapshot, linhas: [{ ...linha }] };
+      avisar();
+      await Promise.resolve();
+      expect(buscar).toHaveBeenCalledTimes(1);
+      pendentes[0]({ etapas: [{ monitoramento_id: "da-rede" }], listas: [] });
+      await vi.waitFor(() =>
+        expect(estado.obter().etapasPorEdital?.has("da-rede")).toBe(true),
+      );
+      expect(estado.obter().aguardandoVagas).toBe(false);
+      // Outra carga com outro edital: pedido novo.
+      snapshot = {
+        ...snapshot,
+        linhas: [{ ...linha }, { ...linha, id: "outro-edital" }],
+      };
+      avisar();
+      await vi.waitFor(() => expect(buscar).toHaveBeenCalledTimes(2));
+    });
+
     it("com os cargos na resposta, o estado carrega a conta e desconta a vaga reaberta", async () => {
       const velho = {
         ...linha,

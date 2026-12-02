@@ -310,6 +310,13 @@ export function criarEstadoDaVisaoGeral({
     linhas: LinhaDaVisaoGeral[];
   } = { chave: null, linhas: [] };
   let pedido: { linhas: readonly unknown[]; area: string } | null = null;
+  /* A leitura a caminho (área e editais): outra carga com os mesmos a espera. */
+  let emVoo: {
+    buscar: BuscaDoAcompanhamento;
+    area: string;
+    editais: string;
+    promessa: Promise<ReturnType<typeof acompanhamentoDaResposta>>;
+  } | null = null;
   /* O pedido desta carga falhou ou passou do tempo: as vagas saem sem o desconto. */
   let semAcompanhamento: { linhas: readonly unknown[]; area: string } | null =
     null;
@@ -493,51 +500,81 @@ export function criarEstadoDaVisaoGeral({
     const editais = linhasEnriquecidas()
       .daArea.map((linha) => txt(linha.id))
       .filter(Boolean);
-    Promise.resolve()
-      .then(() => buscar(areaAtual, editais))
-      .then(async (resposta) => {
-        const acompanhamento = acompanhamentoDaResposta(resposta);
-        /*
-          As vagas reabertas: o módulo chega sob demanda, só com os cargos na
-          resposta (fora do pacote de entrada). Sem ele, as vagas ficam como
-          cada edital publicou.
-        */
-        const cargos = (resposta as { vagas_por_cargo?: unknown } | null)
-          ?.vagas_por_cargo;
-        if (acompanhamento && cargos)
-          acompanhamento.reaberturas =
-            await import("../../lib/visao-geral/vagas-reabertas.ts").then(
-              (modulo) => modulo.reaberturasDosCargos(cargos),
-              () => undefined,
-            );
-        return acompanhamento;
-      })
-      .then(
-        (acompanhamento) => {
-          if (pedido !== este) return;
+    /*
+      As linhas chegam duas vezes ao abrir: a cópia da sessão e, logo depois,
+      a rede (src/app/carga.ts). Cada uma é uma carga nova, mas o pedido só
+      depende da área e dos editais: com os mesmos, a segunda carga espera a
+      resposta que já está a caminho em vez de pedir de novo (02/12/2026, no
+      site eram duas leituras de ~1,4 MB ao mesmo tempo, e a primeira ia
+      fora).
+    */
+    const chaveDosEditais = [...editais].sort().join(",");
+    const reaproveitado =
+      emVoo &&
+      emVoo.buscar === buscar &&
+      emVoo.area === areaAtual &&
+      emVoo.editais === chaveDosEditais
+        ? emVoo
+        : null;
+    let promessa = reaproveitado?.promessa;
+    if (!promessa) {
+      promessa = Promise.resolve()
+        .then(() => buscar(areaAtual, editais))
+        .then(async (resposta) => {
+          const acompanhamento = acompanhamentoDaResposta(resposta);
+          /*
+            As vagas reabertas: o módulo chega sob demanda, só com os cargos na
+            resposta (fora do pacote de entrada). Sem ele, as vagas ficam como
+            cada edital publicou.
+          */
+          const cargos = (resposta as { vagas_por_cargo?: unknown } | null)
+            ?.vagas_por_cargo;
+          if (acompanhamento && cargos)
+            acompanhamento.reaberturas =
+              await import("../../lib/visao-geral/vagas-reabertas.ts").then(
+                (modulo) => modulo.reaberturasDosCargos(cargos),
+                () => undefined,
+              );
+          return acompanhamento;
+        });
+      const voo = {
+        buscar,
+        area: areaAtual,
+        editais: chaveDosEditais,
+        promessa,
+      };
+      emVoo = voo;
+      const soltar = () => {
+        if (emVoo === voo) emVoo = null;
+      };
+      promessa.then(soltar, soltar);
+    }
+    promessa.then(
+      (acompanhamento) => {
+        if (pedido !== este) return;
+        pedido = null;
+        const atual = dados.obter();
+        if (atual.linhas !== linhas || atual.areaAtual !== areaAtual) return;
+        publicar({
+          acompanhamento: {
+            area: areaAtual,
+            linhas,
+            dados: acompanhamento,
+          },
+        });
+      },
+      (erro) => {
+        if (pedido === este) {
           pedido = null;
-          const atual = dados.obter();
-          if (atual.linhas !== linhas || atual.areaAtual !== areaAtual) return;
-          publicar({
-            acompanhamento: {
-              area: areaAtual,
-              linhas,
-              dados: acompanhamento,
-            },
-          });
-        },
-        (erro) => {
-          if (pedido === este) {
-            pedido = null;
-            semAcompanhamento = este;
-            avisarOuvintes();
-          }
-          console.warn(
-            "Acompanhamento da Visão geral indisponível; usando só as linhas:",
-            erro?.message || erro,
-          );
-        },
-      );
+          semAcompanhamento = este;
+          avisarOuvintes();
+        }
+        console.warn(
+          "Acompanhamento da Visão geral indisponível; usando só as linhas:",
+          erro?.message || erro,
+        );
+      },
+    );
   }
 
   /*
@@ -655,6 +692,7 @@ export function criarEstadoDaVisaoGeral({
     definirBuscaDoAcompanhamento(funcao) {
       buscarAcompanhamento = typeof funcao === "function" ? funcao : null;
       pedido = null;
+      emVoo = null;
       avisarOuvintes();
       pedirAcompanhamento();
     },
@@ -719,6 +757,7 @@ export function criarEstadoDaVisaoGeral({
     },
     esquecer() {
       pedido = null;
+      emVoo = null;
       publicar({
         filtros: filtrosVazios(),
         busca: "",
