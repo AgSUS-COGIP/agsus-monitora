@@ -812,6 +812,10 @@
   color: var(--color-status-warning-text);
   font-size: var(--text-body-sm);
 }
+.visao-geral-pendencia-reabertas {
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
 .visao-geral-pendencia-cargos {
   margin: 0;
   padding: 0;
