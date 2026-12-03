@@ -8880,14 +8880,25 @@ begin
       Saúde indígena custou ~10 s a mais por cálculo para 36 linhas (medido em 16/11/2026).
       "materialized": a ligação roda uma vez por linha (dentro do WHERE, rodaria por linha do quadro).
     */
+    /*
+      A linha do quadro de todas as linhas de uma vez (20261202180000): FC_QUADRO_DA_VAGA, uma vez
+      por linha, tokenizava todas as linhas do quadro do edital a cada chamada (vagas × linhas do
+      quadro: 181.910 vezes na Saúde Indígena, 26 s de 46 s do cálculo de hora em hora).
+      FC_QUADRO_DAS_VAGAS tokeniza cada linha do quadro uma vez, com a mesma regra. Edital sem
+      quadro e linha sem cargo: sem ligação, como antes.
+    */
+    ligacao as materialized (
+      select v.edital, v.nome, v.quadro
+        from (select array_agg(l.edital_id) as editais, array_agg(l.cargo) as nomes
+                from linhas l where l.cargo is not null) a,
+             lateral private."FC_QUADRO_DAS_VAGAS"(a.editais, a.nomes) v
+    ),
     com_texto as materialized (
       select l.*,
              btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(l.cargo), '[^a-z0-9]+', ' ', 'g')) as cargo_busca,
-             case when l.cargo is not null
-                   and exists (select 1 from public."TB_QUADRO_VAGA_EDITAL" q
-                                where q."CO_MONITORAMENTO" = l.edital_id and q."ST_REGISTRO_ATIVO" = 'S')
-                  then private."FC_QUADRO_DA_VAGA"(l.edital_id, l.cargo) end as quadro_id
+             g.quadro as quadro_id
         from linhas l
+        left join ligacao g on g.edital = l.edital_id and g.nome = l.cargo
     ),
     final as (
       select l.*,
@@ -14187,38 +14198,85 @@ $$;
 COMMENT ON FUNCTION private."FC_PUBLICAR_FICHA_ANALISE"(p_ficha uuid) IS 'Publica a ficha do edital com a avaliação no MONITORA em TB_ANALISE_CURRICULAR (a linha da ficha ou a da planilha adotada), no vocabulário da planilha; desde 20261015150000 a modalidade e a PcD pelas cotas da ficha (FC_MODALIDADES_DA_FICHA: as optadas antes da análise, as confirmadas depois; todas na linha, a Classificação escolhe a final pelo acúmulo), FC_MODALIDADES_PUBLICADAS e FC_PCD_DAS_MODALIDADES; desde 20261015151000 o nome da vaga por FC_NOME_VAGA_PUBLICADA. Só grava o que mudou.';
 
 --
+-- Name: FC_QUADRO_DAS_VAGAS(uuid[], text[]); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_QUADRO_DAS_VAGAS"(p_editais uuid[], p_nomes text[]) RETURNS TABLE(edital uuid, nome text, quadro uuid)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $_$
+  -- A linha do quadro de vagas de cada par (p_editais[i], p_nomes[i]), de uma vez: as linhas do
+  -- quadro de cada edital são tokenizadas uma vez só (20261202180000). A regra é a que era de
+  -- FC_QUADRO_DA_VAGA: das linhas ativas do quadro do edital, as de cargo inteiro contido no nome
+  -- da vaga; fica o cargo mais específico (mais tokens); havendo lotação no nome, a da lotação mais
+  -- específica; vale a linha quando é uma só (com lotação), ou quando sem lotação sobra uma linha só
+  -- e o resto do nome não contradiz a lotação dela. Sem correspondência única: nula.
+  with pares as (
+    select distinct x.edital, x.nome from unnest(p_editais, p_nomes) as x(edital, nome)
+  ),
+  nomes as materialized (
+    select p.edital, p.nome, private."FC_TOKENS_VAGA"(p.nome) as t from pares p
+  ),
+  q as materialized (
+    select c."CO_MONITORAMENTO" as edital, c."CO_QUADRO_VAGA" as id,
+           private."FC_TOKENS_VAGA"(c."NO_CARGO") as tc, private."FC_TOKENS_VAGA"(c."NO_LOTACAO") as tl
+      from public."TB_QUADRO_VAGA_EDITAL" c
+     where c."CO_MONITORAMENTO" in (select p.edital from pares p) and c."ST_REGISTRO_ATIVO" = 'S'
+  ),
+  -- Cargo inteiro contido no nome da vaga.
+  cargo as (
+    select n.edital, n.nome, q.id, cardinality(q.tc) as nc, cardinality(q.tl) as nl,
+           cardinality(q.tl) > 0 and q.tl <@ n.t as lotacao,
+           -- O que sobra do nome além do cargo ("polo base bauru") não pode contradizer a lotação da linha.
+           cardinality(q.tl) = 0 or array(
+             select t from unnest(n.t) t
+              where not t = any (q.tc) and t !~ '^\d+$' and t not in ('vaga', 'vagas', 'cadastro', 'reserva', 'cr')
+           ) <@ q.tl as compativel
+      from nomes n
+      join q on q.edital = n.edital
+     where cardinality(q.tc) > 0 and q.tc <@ n.t
+  ),
+  -- O cargo mais específico de cada par; e, entre essas linhas, a maior lotação contida no nome.
+  melhor as (
+    select c.*, max(c.nl) filter (where c.lotacao) over (partition by c.edital, c.nome) as max_nl
+      from (select c.*, max(c.nc) over (partition by c.edital, c.nome) as max_nc from cargo c) c
+     where c.nc = c.max_nc
+  ),
+  por_par as (
+    select m.edital, m.nome,
+           count(*) as n_melhor,
+           count(*) filter (where m.lotacao and m.nl = m.max_nl) as n_lotacao,
+           min(m.id::text) filter (where m.lotacao and m.nl = m.max_nl) as id_lotacao,
+           min(m.id::text) as id_melhor,
+           bool_and(m.compativel) as compativel
+      from melhor m
+     group by m.edital, m.nome
+  )
+  select n.edital, n.nome,
+         case when x.n_lotacao = 1 then x.id_lotacao::uuid
+              when x.n_lotacao = 0 and x.n_melhor = 1 and x.compativel then x.id_melhor::uuid
+         end
+    from nomes n
+    left join por_par x on x.edital = n.edital and x.nome is not distinct from n.nome;
+$_$;
+
+--
+-- Name: FUNCTION "FC_QUADRO_DAS_VAGAS"(p_editais uuid[], p_nomes text[]); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_QUADRO_DAS_VAGAS"(p_editais uuid[], p_nomes text[]) IS 'A linha do quadro de vagas de cada par (edital, nome da vaga), de uma vez (20261202180000): a regra que era de FC_QUADRO_DA_VAGA (o cargo mais específico contido no nome e, havendo mais de uma linha, a lotação no nome; nula sem correspondência única), com cada linha do quadro tokenizada (FC_TOKENS_VAGA) uma vez só. FC_QUADRO_DA_VAGA a chama com um par; FC_LINHAS_POR_CARGO_DO_PAINEL, com todas as linhas do relatório.';
+
+--
 -- Name: FC_QUADRO_DA_VAGA(uuid, text); Type: FUNCTION; Schema: private; Owner: -
 --
 
 CREATE FUNCTION private."FC_QUADRO_DA_VAGA"(p_edital uuid, p_nome_vaga text) RETURNS uuid
     LANGUAGE sql STABLE
     SET search_path TO ''
-    AS $_$
-  with n as (select private."FC_TOKENS_VAGA"(p_nome_vaga) t),
-  q as (
-    select c."CO_QUADRO_VAGA" id, private."FC_TOKENS_VAGA"(c."NO_CARGO") tc, private."FC_TOKENS_VAGA"(c."NO_LOTACAO") tl
-      from public."TB_QUADRO_VAGA_EDITAL" c
-     where c."CO_MONITORAMENTO" = p_edital and c."ST_REGISTRO_ATIVO" = 'S'
-  ),
-  -- Cargo inteiro contido no nome da vaga; fica o cargo mais específico.
-  cargo as (
-    select q.id, cardinality(q.tc) nc, cardinality(q.tl) nl, cardinality(q.tl) > 0 and q.tl <@ n.t lotacao,
-           -- O que sobra do nome além do cargo ("polo base bauru") não pode contradizer a lotação da linha.
-           cardinality(q.tl) = 0 or array(
-             select t from unnest(n.t) t
-              where not t = any (q.tc) and t !~ '^\d+$' and t not in ('vaga', 'vagas', 'cadastro', 'reserva', 'cr')
-           ) <@ q.tl compativel
-      from q, n where cardinality(q.tc) > 0 and q.tc <@ n.t
-  ),
-  melhor as (select * from cargo where nc = (select max(nc) from cargo)),
-  -- A lotação no nome decide entre as linhas do mesmo cargo.
-  com_lotacao as (select * from melhor where lotacao and nl = (select max(nl) from melhor where lotacao))
-  select case
-           when (select count(*) from com_lotacao) = 1 then (select id from com_lotacao)
-           when (select count(*) from com_lotacao) = 0 and (select count(*) from melhor) = 1
-            and (select compativel from melhor) then (select id from melhor)
-         end;
-$_$;
+    AS $$
+  -- A regra está em FC_QUADRO_DAS_VAGAS (20261202180000), que responde muitos pares de uma vez.
+  select v.quadro from private."FC_QUADRO_DAS_VAGAS"(array[p_edital], array[p_nome_vaga]) v;
+$$;
 
 --
 -- Name: FUNCTION "FC_QUADRO_DA_VAGA"(p_edital uuid, p_nome_vaga text); Type: COMMENT; Schema: private; Owner: -
@@ -27515,29 +27573,46 @@ begin
        where l.vigente is true
          and l.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_MONITORAMENTO" is not null)
     ),
-    aprovados as (
-      select l.edital_id, regexp_replace(coalesce(c.codigo_vaga, ''), '[^0-9]', '', 'g') as vaga,
-             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
-             -- conta uma vez, como já não conta nos contratados (20261110203000).
-             (count(*) filter (where c.status is distinct from 'Contratado em outra lista'
-                                 and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as total,
-             (count(*) filter (where c.status in ('Contratado', 'Migração') and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as contratados
+    /*
+      Os candidatos vivos das listas, numa passada só (20261202120000): antes eram duas
+      varreduras, com private."FC_EM_OUTRA_LISTA" (função com SET, nunca expandida) até duas
+      vezes por candidato em cada uma (429 ms para 13.887 candidatos da Saúde Indígena). A regra
+      é a da função: a contratação decidida para a própria linha diz se ela foi contratada pela
+      outra lista; sem decisão para ela, vale a da linha anterior (CO_CANDIDATO_ANTERIOR). As
+      duas junções são pela chave de TB_CONTRATACAO_APROVADO (uma linha no máximo cada), e
+      TP_SITUACAO é obrigatório.
+    */
+    cand as materialized (
+      select l.edital_id, c.codigo_vaga, c.status,
+             coalesce(x1."TP_SITUACAO" = 'OUTRA_LISTA', x2."TP_SITUACAO" = 'OUTRA_LISTA', false) as em_outra_lista
         from listas l
         join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+        left join public."TB_CONTRATACAO_APROVADO" x1 on x1."CO_CANDIDATO_APROVADO" = c.id
+        left join public."TB_CONTRATACAO_APROVADO" x2 on x2."CO_CANDIDATO_APROVADO" = c."CO_CANDIDATO_ANTERIOR"
+    ),
+    aprovados as (
+      select k.edital_id, regexp_replace(coalesce(k.codigo_vaga, ''), '[^0-9]', '', 'g') as vaga,
+             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
+             -- conta uma vez, como já não conta nos contratados (20261110203000).
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
        group by 1, 2
     ),
     -- Outras bancas (CESPE, FGV…): sem código numérico, o "id da vaga" da lista é
-    -- o nome do cargo. Chave: o texto sem acento, caixa nem pontuação.
+    -- o nome do cargo. Chave: o texto sem acento, caixa nem pontuação. Só dos editais com
+    -- vaga sem código, os únicos que o usam (a junção abaixo é por edital e por vaga sem código).
     aprovados_por_cargo as (
-      select l.edital_id,
-             btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(c.codigo_vaga), '[^a-z0-9]+', ' ', 'g')) as cargo,
+      select k.edital_id,
+             btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(k.codigo_vaga), '[^a-z0-9]+', ' ', 'g')) as cargo,
              -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
              -- conta uma vez, como já não conta nos contratados (20261110203000).
-             (count(*) filter (where c.status is distinct from 'Contratado em outra lista'
-                                 and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as total,
-             (count(*) filter (where c.status in ('Contratado', 'Migração') and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as contratados
-        from listas l
-        join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
+       where k.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_VAGA" is null)
        group by 1, 2
     ),
     linhas as (
@@ -27545,7 +27620,8 @@ begin
              m.edital as edital_cadastrado,
              (s.numero is not null and s.numero in (select x.numero from editais_com_entrevista x)) as usa_entrevistas,
              cv.qt as qt_convocado_entrevistas,
-             exists (select 1 from listas l where l.edital_id = s."CO_MONITORAMENTO"::text) as tem_lista,
+             -- IN com hash, no lugar do exists correlacionado (uma busca nas listas por vaga).
+             coalesce(s."CO_MONITORAMENTO"::text in (select l.edital_id from listas l), false) as tem_lista,
              coalesce(ap.total, apc.total) as qt_aprovado,
              coalesce(ap.contratados, apc.contratados) as qt_contratado
         from s
@@ -77567,6 +77643,12 @@ REVOKE ALL ON FUNCTION private."FC_PRE_VAGAS"(p_edital uuid) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION private."FC_PUBLICAR_FICHA_ANALISE"(p_ficha uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION "FC_QUADRO_DAS_VAGAS"(p_editais uuid[], p_nomes text[]); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_QUADRO_DAS_VAGAS"(p_editais uuid[], p_nomes text[]) FROM PUBLIC;
 
 --
 -- Name: FUNCTION "FC_QUADRO_DA_VAGA"(p_edital uuid, p_nome_vaga text); Type: ACL; Schema: private; Owner: -

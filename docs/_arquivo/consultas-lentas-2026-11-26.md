@@ -66,7 +66,15 @@ Em ordem de ganho:
    `FC_NORMALIZAR_GRAFIA_CARGO` uma vez por nome: o `EXPLAIN` do ensaio mede o ganho. Se o piso
    ficar alto, o próximo passo é guardar o `CO_CARGO` resolvido na vaga (gatilho ou robô da
    carga).
-4. (5) Projetos: [Próximos passos](#próximos-passos).
+4. **`20261202120000_selecao_sem_funcao_por_candidato`** (2; **ensaiada, aplicada e registrada
+   em 03/12/2026**, hash `ea537988e511`; ensaio: regra igual em 33.526 candidatos, a agregação
+   nova em 157 ms; `get_selecao_da_area` depois, como administrador: Saúde Indígena 2,4 s / 1,0 s
+   → 0,36 s / 0,22 s, Projetos 1,4 s → 0,73 s, SEDE 0,49 s → 0,17 s): `get_selecao_da_area` passa por um CTE `cand` com uma só varredura dos
+   candidatos e "está em outra lista" por duas junções pela chave de `TB_CONTRATACAO_APROVADO`
+   (a regra de `FC_EM_OUTRA_LISTA`); o nome normalizado por cargo só nos editais com vaga sem
+   código; `tem_lista` por `IN` com hash. Mesma saída. O ensaio confere a regra em todo
+   candidato das listas vigentes e traz o `EXPLAIN` para comparar com os 429 ms de hoje.
+5. (5) Projetos: [Próximos passos](#próximos-passos).
 
 ## Próximos passos
 
