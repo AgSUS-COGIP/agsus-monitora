@@ -196,6 +196,16 @@ arquivo em `src/lib/paineis/exportacao-do-resumo-por-cargo.ts`.
 
 ## Carta de convocação
 
+### Envios por e-mail
+
+Na Central de convocações, **Preparar e-mail** revisa o assunto, a mensagem e os destinatários por edital. Em **Para contratação**, use a seleção da tabela. Em **Para entrevistas**, escolha entre os candidatos já convocados em Conduzir. O endereço vem do vínculo da análise com o cadastro da vaga no Empregare. Endereços ausentes, divergentes ou repetidos na seleção impedem a confirmação até a revisão do lote.
+
+**Fila e histórico de e-mails** mostra os resultados individuais. _Aceito pelo servidor de e-mail_ indica aceitação pelo SMTP. _Envio incerto_ exige conferir no serviço de correio antes de uma nova convocação. O fluxo usa e-mails de texto simples, até 100 destinatários por lote, sem anexar a carta ou alterar a situação do candidato. O processador revalida o contato antes de cada tentativa.
+
+**Operação.** A migration `20261203135744_criar_fila_de_envios_de_convocacoes.sql` instala a prévia e o histórico em um schema privado. Defina `VITE_CONVOCACOES_EMAIL=true` no build depois de aplicar e conferir a migration. A fila começa pausada no banco. Em um ambiente com acesso ao relay SMTP institucional, configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CONVOCACOES_SMTP_HOST`, `CONVOCACOES_SMTP_PORT` e `CONVOCACOES_SMTP_FROM`. Se o relay exigir autenticação, configure também `CONVOCACOES_SMTP_USER` e `CONVOCACOES_SMTP_PASSWORD`. Use o armazenamento de segredos desse ambiente.
+
+Agende `python scripts/processar_envios_convocacao.py --limite 25` no ambiente autorizado. O executor usa TLS e registra apenas contagens. Depois de confirmar conectividade e remetente com um lote controlado de homologação, habilite `ST_FILA_ATIVA` no registro de `private."TB_CONFIG_ENVIO_CONVOCACAO"`. O navegador apresenta a prévia desde a publicação, e habilita a confirmação quando a fila está ativa.
+
 Modelos por área (e, se quiser, por edital), versionados — motivo a partir da 2ª versão; inativar
 com motivo, nada se apaga. Edita quem tem Editor em Aprovados. Texto, preenchimento e validação:
 `src/lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts`; documento (HTML do SEI, texto, prévia/PDF, DOCX, ZIP):

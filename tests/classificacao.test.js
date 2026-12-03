@@ -1241,7 +1241,7 @@ bloco("edital-de-treinamento", () => {
       );
       // A semana do cabeçalho conta sobre as linhas da área do estado, já sem o treinamento.
       expect(ler("src/modulos/visao-geral/paineis.tsx")).toContain(
-        "editaisComEtapaNaSemana(e.linhasDaArea, agora())",
+        "resumirEtapasDosEditais(e.linhasDaArea, agora())",
       );
       expect(ler("src/modulos/editais/nucleo.tsx")).toContain(
         "resumoDasLinhas(doResumo.resumo, semTreinamento(linhas))",

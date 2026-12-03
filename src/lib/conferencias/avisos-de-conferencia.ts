@@ -5,11 +5,13 @@ import type {
   VinculoDoCaso,
   AnaliseDoCaso,
   DestinoDoCaso,
+  DestinoDaCorrecao,
   EvidenciaDoAviso,
   GrupoDeAvisos,
   HistoricoDoAviso,
   Tratamento,
 } from "../../modulos/conferencias/tipos.ts";
+import { linkInterno } from "../navegacao/link-interno.ts";
 /*
   Avisos de conferência, sem React e sem banco: o que chega de
   `listar_avisos_conferencia_se_mudou` (20261005210000 e 20261015000000: sem
@@ -1029,6 +1031,37 @@ export function destinoDoCaso(caso: Caso | null): DestinoDoCaso | null {
   if (modulo === "classificacao")
     return caso.editalId ? { view: "classificacao", filtro: {} } : null;
   return null;
+}
+
+/** Só oferece correção em formulário existente, com identificação do registro. */
+export function destinoDaCorrecao(caso: Caso): DestinoDaCorrecao | null {
+  if (caso.resolucao !== "ok") return null;
+  if (
+    caso.conferencia === "APROVADOS_ADMITIDO_COM_STATUS_DESATUALIZADO" &&
+    caso.aprovadoId
+  )
+    return { view: "approved", candidato: caso.aprovadoId };
+
+  const campo =
+    caso.conferencia === "ENTREVISTA_SEM_NOTA_APOS_DATA"
+      ? "nota-ausente"
+      : caso.conferencia === "ENTREVISTA_NOTA_FORA_DA_ESCALA"
+        ? "nota-fora-da-escala"
+        : null;
+  if (!campo || !caso.editalId || (!caso.entrevistaId && !caso.analiseId))
+    return null;
+  const view = "conduzir-entrevistas";
+  if (!linkInterno({ view, edital: { id: caso.editalId } })) return null;
+  return {
+    view,
+    editalId: caso.editalId,
+    entrevista: caso.entrevistaId,
+    analise: caso.analiseId,
+    campo,
+    ...(typeof caso.detalhe.nota === "number"
+      ? { notaSinalizada: caso.detalhe.nota }
+      : {}),
+  };
 }
 
 /**

@@ -32,6 +32,10 @@ import {
   OUTRA_PESSOA,
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
+  bancoAntesDaSelecao,
+  migration as migracaoDaSelecao,
+} from "./apoio/banco-da-selecao.ts";
+import {
   bancoAntesDoRelatorio,
   migracaoDoRelatorio,
 } from "./apoio/banco-do-relatorio-por-cargo.ts";
@@ -3198,6 +3202,178 @@ bloco("cadastrar-cargo-no-banco", () => {
       `select count(*)::int n from public."TD_CARGO"`,
     );
     expect(cargos.rows[0]!.n).toBe(2);
+  });
+});
+
+bloco("selecao-sem-funcao-por-candidato", () => {
+  /*
+    A migration 20261202120000 (a aba Seleção sem função por candidato; aplicada em 03/12/2026)
+    num Postgres de verdade (PGlite): o banco de antes (as funções de produção copiadas do retrato
+    de 02/12) × com a migration, guardada sem mudança em tests/fixtures/sql-do-banco/. A guarda, o
+    ensaio e o rollback saíram com ela (regra do #712). Os dados
+    passam por cada ramo da regra de FC_EM_OUTRA_LISTA (decisão da própria linha, da linha
+    anterior, nenhuma), pelo status "Contratado em outra lista", pela linha removida, pela vaga
+    sem código (por cargo), pela 2ª vaga de mesmo código e pelo edital sem lista.
+  */
+  const E1 = "cccccccc-0000-4000-8000-000000000001";
+  const E2 = "cccccccc-0000-4000-8000-000000000002";
+  const E3 = "cccccccc-0000-4000-8000-000000000003";
+  const L1 = "dddddddd-0000-4000-8000-000000000001";
+  const L2 = "dddddddd-0000-4000-8000-000000000002";
+  const LANTIGA = "dddddddd-0000-4000-8000-000000000009";
+  const ANT_OUTRA = "eeeeeeee-0000-4000-8000-000000000091";
+  const ANT_CONTR = "eeeeeeee-0000-4000-8000-000000000092";
+  const C = (n: number) =>
+    `eeeeeeee-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+  const PESSOA = "11111111-1111-4111-8111-111111111111";
+  const VINCULO = "a".repeat(64);
+  const EXECUCAO = "contr-20261202T120000-abcdef12";
+
+  async function comDados() {
+    const db = await bancoAntesDaSelecao();
+    await db.exec(`
+      set teste.uid = '${PESSOA}';
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM") values
+        ('sede', 'SEDE', 'SEDE', 1);
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA") values
+        ('${E1}', '1/2026', 'Unidade A', 'sede'), ('${E2}', '2/2026', 'Unidade B', 'sede'),
+        ('${E3}', '3/2026', 'Unidade C', 'sede');
+      insert into public."TB_SELECAO_VAGA"
+        ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "CO_VAGA", "NO_CARGO", "QT_INSCRITO", "QT_CONVOCADO_PLANILHA")
+      values
+        ('sede', '1/2026', 'Vaga 101', 'e1-101', '${E1}', '101', 'Enfermeiro', 30, 4),
+        ('sede', '1/2026', 'Vaga 101 (2ª)', 'e1-101#2', '${E1}', '101', 'Enfermeiro', 5, 1),
+        ('sede', '1/2026', 'Vaga 102', 'e1-102', '${E1}', '102', 'Médico', 20, 2),
+        ('sede', '2/2026', 'Enfermeiro(a) 40h', 'e2-enf', '${E2}', null, 'Enfermeiro', 12, 3),
+        ('sede', '2/2026', 'Enfermeiro(a) 40h', 'e2-enf#2', '${E2}', null, 'Enfermeiro', 2, 0),
+        ('sede', '3/2026', 'Vaga 301', 'e3-301', '${E3}', '301', 'Dentista', 8, 1),
+        ('sede', '9/2026', 'Sem edital', 'sem-edital', null, '901', 'Nutricionista', 3, 0);
+      insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por, vigente) values
+        ('${L1}', '${E1}', 'l1.xlsx', 'l1', '${PESSOA}', true),
+        ('${L2}', '${E2}', 'l2.xlsx', 'l2', '${PESSOA}', true),
+        ('${LANTIGA}', '${E1}', 'antiga.xlsx', 'antiga', '${PESSOA}', false);
+      insert into public."TB_CANDIDATO_APROVADO"
+        (id, lista_id, cargo, nota, nome, created_by, updated_by, codigo_vaga, classificacao, modalidade, status, matricula, removido_em, "CO_CANDIDATO_ANTERIOR")
+      values
+        -- Da lista antiga: as linhas anteriores das de hoje.
+        ('${ANT_OUTRA}', '${LANTIGA}', 'Enfermeiro', 9, 'Pessoa A0', '${PESSOA}', '${PESSOA}', '101', 1, 'Ampla', null, null, null, null),
+        ('${ANT_CONTR}', '${LANTIGA}', 'Enfermeiro', 9, 'Pessoa B0', '${PESSOA}', '${PESSOA}', '101', 2, 'Ampla', null, null, null, null),
+        -- Edital 1, por código.
+        ('${C(1)}', '${L1}', 'Enfermeiro', 9, 'Pessoa 1', '${PESSOA}', '${PESSOA}', '101', 1, 'Ampla', 'Contratado', 'M1', null, null),
+        ('${C(2)}', '${L1}', 'Enfermeiro', 8, 'Pessoa 2', '${PESSOA}', '${PESSOA}', '101', 2, 'Cota', 'Contratado', 'M2', null, null),
+        ('${C(3)}', '${L1}', 'Enfermeiro', 7, 'Pessoa 3', '${PESSOA}', '${PESSOA}', '101', 3, 'Ampla', 'Migração', 'M3', null, '${ANT_OUTRA}'),
+        ('${C(4)}', '${L1}', 'Enfermeiro', 6, 'Pessoa 4', '${PESSOA}', '${PESSOA}', '101', 4, 'Ampla', 'Contratado', 'M4', null, '${ANT_OUTRA}'),
+        ('${C(5)}', '${L1}', 'Médico', 9, 'Pessoa 5', '${PESSOA}', '${PESSOA}', '102', 1, 'Ampla', null, null, null, '${ANT_OUTRA}'),
+        ('${C(6)}', '${L1}', 'Médico', 8, 'Pessoa 6', '${PESSOA}', '${PESSOA}', '102', 2, 'Ampla', 'Contratado em outra lista', null, null, null),
+        ('${C(7)}', '${L1}', 'Médico', 7, 'Pessoa 7', '${PESSOA}', '${PESSOA}', '102', 3, 'Ampla', 'Contratado', 'M7', now(), null),
+        ('${C(8)}', '${L1}', 'Médico', 6, 'Pessoa 8', '${PESSOA}', '${PESSOA}', '102', 4, 'Ampla', null, null, null, '${ANT_CONTR}'),
+        -- Edital 2, outra banca: o código da lista é o nome do cargo.
+        ('${C(11)}', '${L2}', 'Enfermeiro', 9, 'Pessoa 11', '${PESSOA}', '${PESSOA}', 'ENFERMEIRO(A) 40H', 1, 'Ampla', 'Contratado', 'M11', null, null),
+        ('${C(12)}', '${L2}', 'Enfermeiro', 8, 'Pessoa 12', '${PESSOA}', '${PESSOA}', 'Enfermeiro(a)  40h', 2, 'Ampla', 'Contratado', 'M12', null, null),
+        ('${C(13)}', '${L2}', 'Enfermeiro', 7, 'Pessoa 13', '${PESSOA}', '${PESSOA}', 'Enfermeiro(a) 40h', 3, 'Ampla', null, null, null, null);
+      insert into public."TB_CONTRATACAO_APROVADO"
+        ("CO_CANDIDATO_APROVADO", "CO_MONITORAMENTO", "DS_VINCULO", "TP_SITUACAO", "CO_CANDIDATO_CONTRATACAO", "TP_MOTIVO", "DS_MOTIVO", "DS_BASE", "NU_VERSAO_REGRA", "CO_EXECUCAO")
+      values
+        -- A própria linha: contratada por ela, pela outra lista, ambígua.
+        ('${C(1)}', '${E1}', '${VINCULO}', 'CONTRATACAO', '${C(1)}', 'UNICA_ALCANCADA', 'Teste', 'Teste', 1, '${EXECUCAO}'),
+        ('${C(2)}', '${E1}', '${VINCULO}', 'OUTRA_LISTA', '${C(1)}', 'AMPLA_ALCANCADA', 'Teste', 'Teste', 1, '${EXECUCAO}'),
+        ('${C(4)}', '${E1}', '${VINCULO}', 'AMBIGUO', null, 'NENHUMA_AMPLA', 'Teste', 'Teste', 1, '${EXECUCAO}'),
+        ('${C(12)}', '${E2}', '${VINCULO}', 'OUTRA_LISTA', '${C(11)}', 'AMPLA_ALCANCADA', 'Teste', 'Teste', 1, '${EXECUCAO}'),
+        -- As linhas anteriores: uma pela outra lista, outra contratada por ela.
+        ('${ANT_OUTRA}', '${E1}', '${VINCULO}', 'OUTRA_LISTA', '${ANT_CONTR}', 'HERDADA', 'Teste', 'Teste', 1, '${EXECUCAO}'),
+        ('${ANT_CONTR}', '${E1}', '${VINCULO}', 'CONTRATACAO', '${ANT_CONTR}', 'HERDADA', 'Teste', 'Teste', 1, '${EXECUCAO}');
+      insert into public."TB_ENTREVISTA" ("CO_AREA", "NO_UNIDADE", "DS_EDITAL", "CO_VAGA", "NO_CANDIDATO", "DS_CHAVE_ORIGEM", "CO_CANDIDATO", "ST_ATIVO") values
+        ('sede', 'Unidade A', '1/2026', '101', 'Pessoa 1', 'ent-1', 'c1', 'S'),
+        ('sede', 'Unidade A', '1/2026', '101', 'Pessoa 2', 'ent-2', 'c2', 'S');
+      insert into public."TL_SYNC_SELECAO" ("CO_SYNC", "DT_FIM", "QT_LINHA", "TP_SITUACAO") values
+        ('carga-teste-1', '2026-12-01T10:00:00Z', 7, 'CONCLUIDA');
+    `);
+    return db;
+  }
+
+  /*
+    A resposta sem o instante da leitura (gerado_em muda a cada chamada), com as vagas pelo id:
+    vagas que empatam na ordem da função (mesmo edital, unidade, cargo e código) saem em
+    qualquer ordem, hoje e depois.
+  */
+  const selecao = async (db: Awaited<ReturnType<typeof comDados>>) =>
+    (
+      await db.query<{ r: string }>(
+        `select (public.get_selecao_da_area('sede')::jsonb - 'gerado_em' - 'vagas'
+                 || jsonb_build_object('vagas', (select jsonb_agg(v order by v ->> 'id')
+                    from jsonb_array_elements(public.get_selecao_da_area('sede')::jsonb -> 'vagas') v)))::text as r`,
+      )
+    ).rows[0]?.r;
+
+  it("hoje: aprovados e contratados por vaga, cada ramo da regra", async () => {
+    const db = await comDados();
+    const vagas = (
+      JSON.parse((await selecao(db)) ?? "{}") as {
+        vagas: {
+          vaga_planilha: string;
+          aprovados: number | null;
+          contratados: number | null;
+          convocados: number | null;
+          origem_convocados: string;
+        }[];
+      }
+    ).vagas;
+    const por = Object.fromEntries(
+      vagas.map((v) => [
+        v.vaga_planilha + "|" + v.aprovados,
+        [v.aprovados, v.contratados],
+      ]),
+    );
+    expect(vagas.find((v) => v.vaga_planilha === "Vaga 101")).toMatchObject({
+      // 1 (contratada por ela) fica; 2 (ela própria pela outra lista) sai; 3 (sem decisão
+      // própria, a anterior pela outra lista) sai; 4 (decisão própria ambígua) fica: a
+      // decisão da própria linha vale antes da anterior.
+      aprovados: 2,
+      contratados: 2,
+      convocados: 2,
+      origem_convocados: "entrevistas",
+    });
+    // A 2ª vaga de mesmo código não repete os aprovados.
+    expect(
+      vagas.find((v) => v.vaga_planilha === "Vaga 101 (2ª)"),
+    ).toMatchObject({
+      aprovados: 0,
+      contratados: 0,
+    });
+    // 5 (anterior pela outra lista) sai; 6 (status) sai; 7 removida; 8 (anterior contratada) fica.
+    expect(vagas.find((v) => v.vaga_planilha === "Vaga 102")).toMatchObject({
+      aprovados: 1,
+      contratados: 0,
+    });
+    // Por cargo: 11 contratado, 12 pela outra lista (sai), 13 fica.
+    const porCargo = vagas.filter(
+      (v) => v.vaga_planilha === "Enfermeiro(a) 40h",
+    );
+    expect(porCargo.map((v) => [v.aprovados, v.contratados]).sort()).toEqual([
+      [0, 0],
+      [2, 1],
+    ]);
+    // Sem lista: aprovados e contratados nulos.
+    expect(
+      vagas.find((v) => v.vaga_planilha === "Vaga 301")?.aprovados,
+    ).toBeNull();
+    expect(
+      vagas.find((v) => v.vaga_planilha === "Sem edital")?.aprovados,
+    ).toBeNull();
+    expect(Object.keys(por)).toHaveLength(7);
+  });
+
+  it("com a migration, a mesma resposta, com e sem o recorte da coordenação", async () => {
+    const db = await comDados();
+    const antes = await selecao(db);
+    await db.exec(`set teste.visiveis = '{${E1}}'`);
+    const antesComRecorte = await selecao(db);
+    await db.exec(`reset teste.visiveis`);
+
+    await db.exec(migracaoDaSelecao());
+    expect(await selecao(db)).toBe(antes);
+    await db.exec(`set teste.visiveis = '{${E1}}'`);
+    expect(await selecao(db)).toBe(antesComRecorte);
   });
 });
 

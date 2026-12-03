@@ -6,6 +6,7 @@
 */
 
 import { hojeEmBrasilia } from "../cronograma/cronograma-do-edital.ts";
+import { dataPlausivel } from "../cronograma/datas-do-cronograma.ts";
 
 const texto = (valor: unknown): string => String(valor ?? "").trim();
 
@@ -39,28 +40,41 @@ export function chaveDoDia(data: Date = new Date()): string {
 }
 
 /**
- * Editais cuja próxima etapa cai nos `dias` dias contando hoje (7: de hoje a
+ * Próxima etapa da área e total de editais com etapa nos `dias` dias (7: de hoje a
  * hoje + 6, decisão de 11/11/2026; antes contava 8), com o dia
  * de Brasília (como a tabela e o cronograma, não o relógio do computador) e
  * sem os editais cancelados (a etapa deles não vai acontecer).
  */
-export function editaisComEtapaNaSemana(
+export function resumirEtapasDosEditais(
   linhas: unknown,
   hoje: Date = new Date(),
   dias = 7,
-): number {
+) {
   const inicio = hojeEmBrasilia(hoje);
   const fim = somarDias(inicio, dias - 1);
-  return (
-    (Array.isArray(linhas) ? linhas : []) as ({
-      cronograma_proxima_data?: unknown;
-      status?: unknown;
-    } | null)[]
-  ).filter((linha) => {
-    if (/^cancelad/i.test(texto(linha?.status))) return false;
-    const data = texto(linha?.cronograma_proxima_data).slice(0, 10);
-    return data && data >= inicio && data <= fim;
-  }).length;
+  const editais = (Array.isArray(linhas) ? linhas : []) as ({
+    cronograma_proxima_data?: unknown;
+    cronograma_proxima_atividade?: unknown;
+    edital?: unknown;
+    status?: unknown;
+  } | null)[];
+  let naSemana = 0;
+  let proxima: { data: string; atividade: string; edital: string } | null =
+    null;
+  for (const linha of editais) {
+    if (!linha || /^cancelad/i.test(texto(linha.status))) continue;
+    const data = texto(linha.cronograma_proxima_data).slice(0, 10);
+    if (!dataPlausivel(data) || data < inicio) continue;
+    if (data <= fim) naSemana++;
+    if (!proxima || data < proxima.data) {
+      proxima = {
+        data,
+        atividade: texto(linha.cronograma_proxima_atividade),
+        edital: texto(linha.edital),
+      };
+    }
+  }
+  return { naSemana, proxima };
 }
 
 export function resumoDoDia(quantidade: number): string {

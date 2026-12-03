@@ -876,7 +876,7 @@ export function criarEstadoDaListaDeAprovados({
     if (estado.modal) publicar({ modal: null });
   }
 
-  function abrirStatus(candidatoId: string) {
+  function abrirStatus(candidatoId: string, aoCorrigir?: () => void) {
     const candidato = candidatoPorId(candidatoId);
     if (!candidato || !canEditCandidateStatus(perfil(), candidato)) {
       toast(
@@ -889,7 +889,11 @@ export function criarEstadoDaListaDeAprovados({
       );
       return;
     }
-    abrir({ tipo: "status", candidatoId: String(candidatoId) });
+    abrir({
+      tipo: "status",
+      candidatoId: String(candidatoId),
+      ...(aoCorrigir ? { aoCorrigir } : {}),
+    });
   }
 
   /* A gaveta do candidato: os dados, o status e as cartas emitidas. */

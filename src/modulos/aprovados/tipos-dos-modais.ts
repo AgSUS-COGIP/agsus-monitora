@@ -28,6 +28,7 @@ export interface PropsDoModalDeStatus {
   candidatos?: readonly CandidatoAprovado[];
   jaAnexados?: number;
   dataConvocacao?: string;
+  aoCorrigir?: (() => void) | undefined;
 }
 export interface PropsDoModalDeAnexos {
   estado: EstadoDosAprovados;

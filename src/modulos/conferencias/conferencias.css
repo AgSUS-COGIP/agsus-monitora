@@ -387,3 +387,7 @@
   padding: var(--space-3) var(--space-4);
   overflow-y: auto;
 }
+.conf-campo-da-pendencia {
+  outline: 2px solid var(--state-warning);
+  outline-offset: 2px;
+}

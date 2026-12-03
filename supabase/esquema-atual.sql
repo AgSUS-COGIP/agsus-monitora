@@ -27573,29 +27573,46 @@ begin
        where l.vigente is true
          and l.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_MONITORAMENTO" is not null)
     ),
-    aprovados as (
-      select l.edital_id, regexp_replace(coalesce(c.codigo_vaga, ''), '[^0-9]', '', 'g') as vaga,
-             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
-             -- conta uma vez, como já não conta nos contratados (20261110203000).
-             (count(*) filter (where c.status is distinct from 'Contratado em outra lista'
-                                 and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as total,
-             (count(*) filter (where c.status in ('Contratado', 'Migração') and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as contratados
+    /*
+      Os candidatos vivos das listas, numa passada só (20261202120000): antes eram duas
+      varreduras, com private."FC_EM_OUTRA_LISTA" (função com SET, nunca expandida) até duas
+      vezes por candidato em cada uma (429 ms para 13.887 candidatos da Saúde Indígena). A regra
+      é a da função: a contratação decidida para a própria linha diz se ela foi contratada pela
+      outra lista; sem decisão para ela, vale a da linha anterior (CO_CANDIDATO_ANTERIOR). As
+      duas junções são pela chave de TB_CONTRATACAO_APROVADO (uma linha no máximo cada), e
+      TP_SITUACAO é obrigatório.
+    */
+    cand as materialized (
+      select l.edital_id, c.codigo_vaga, c.status,
+             coalesce(x1."TP_SITUACAO" = 'OUTRA_LISTA', x2."TP_SITUACAO" = 'OUTRA_LISTA', false) as em_outra_lista
         from listas l
         join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+        left join public."TB_CONTRATACAO_APROVADO" x1 on x1."CO_CANDIDATO_APROVADO" = c.id
+        left join public."TB_CONTRATACAO_APROVADO" x2 on x2."CO_CANDIDATO_APROVADO" = c."CO_CANDIDATO_ANTERIOR"
+    ),
+    aprovados as (
+      select k.edital_id, regexp_replace(coalesce(k.codigo_vaga, ''), '[^0-9]', '', 'g') as vaga,
+             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
+             -- conta uma vez, como já não conta nos contratados (20261110203000).
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
        group by 1, 2
     ),
     -- Outras bancas (CESPE, FGV…): sem código numérico, o "id da vaga" da lista é
-    -- o nome do cargo. Chave: o texto sem acento, caixa nem pontuação.
+    -- o nome do cargo. Chave: o texto sem acento, caixa nem pontuação. Só dos editais com
+    -- vaga sem código, os únicos que o usam (a junção abaixo é por edital e por vaga sem código).
     aprovados_por_cargo as (
-      select l.edital_id,
-             btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(c.codigo_vaga), '[^a-z0-9]+', ' ', 'g')) as cargo,
+      select k.edital_id,
+             btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(k.codigo_vaga), '[^a-z0-9]+', ' ', 'g')) as cargo,
              -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
              -- conta uma vez, como já não conta nos contratados (20261110203000).
-             (count(*) filter (where c.status is distinct from 'Contratado em outra lista'
-                                 and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as total,
-             (count(*) filter (where c.status in ('Contratado', 'Migração') and not private."FC_EM_OUTRA_LISTA"(c.id)))::integer as contratados
-        from listas l
-        join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
+       where k.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_VAGA" is null)
        group by 1, 2
     ),
     linhas as (
@@ -27603,7 +27620,8 @@ begin
              m.edital as edital_cadastrado,
              (s.numero is not null and s.numero in (select x.numero from editais_com_entrevista x)) as usa_entrevistas,
              cv.qt as qt_convocado_entrevistas,
-             exists (select 1 from listas l where l.edital_id = s."CO_MONITORAMENTO"::text) as tem_lista,
+             -- IN com hash, no lugar do exists correlacionado (uma busca nas listas por vaga).
+             coalesce(s."CO_MONITORAMENTO"::text in (select l.edital_id from listas l), false) as tem_lista,
              coalesce(ap.total, apc.total) as qt_aprovado,
              coalesce(ap.contratados, apc.contratados) as qt_contratado
         from s

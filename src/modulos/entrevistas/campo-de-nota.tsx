@@ -41,6 +41,7 @@ export type PropriedadesDaCelula = {
   aoRecusar: (texto: string) => void;
   aoTeclar: (evento: KeyboardEvent<HTMLInputElement>) => void;
   aoFocar?: () => void;
+  pendencia?: boolean;
 };
 
 const numeroBR = (valor: string) =>
@@ -79,6 +80,7 @@ export function CelulaDeNota({
   escala,
   desabilitado = false,
   invalida = false,
+  pendencia = false,
   decimal = false,
   linha,
   coluna,
@@ -139,9 +141,12 @@ export function CelulaDeNota({
         enterKeyHint="next"
         autoComplete="off"
         maxLength={5}
-        className="entrevistas-nota"
+        className={classes(
+          "entrevistas-nota",
+          pendencia && "conf-campo-da-pendencia",
+        )}
         value={valor}
-        aria-label={rotulo}
+        aria-label={pendencia ? `${rotulo} · Pendência` : rotulo}
         aria-invalid={invalida || undefined}
         title={nivel?.rotulo || undefined}
         data-chave={chave}
