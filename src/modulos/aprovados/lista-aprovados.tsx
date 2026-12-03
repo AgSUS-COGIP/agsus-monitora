@@ -241,6 +241,7 @@ function ModalAberto({
         candidato={candidato}
         candidatos={dados.candidatos}
         jaAnexados={anexos.length}
+        aoCorrigir={modal.aoCorrigir}
         dataConvocacao={
           dados.convocacoes.get(String(candidato.candidato_id))?.data
         }
@@ -503,6 +504,20 @@ export function ListaAprovados({
     "approved",
     carregado,
     (pedido) => {
+      const correcao = pedido.correcaoDeConferencia;
+      if (correcao?.view === "approved") {
+        if (
+          candidatos.some((c) => String(c.candidato_id) === correcao.candidato)
+        ) {
+          estado.abrirStatus(correcao.candidato, correcao.aoSalvar);
+        } else {
+          estado.toast(
+            "O candidato deste aviso não está disponível neste recorte.",
+            "warn",
+          );
+        }
+        return;
+      }
       if (pedido?.pendencias) {
         mudarAbaNaUrl({ aba: "pendencias" }, { substituir: true });
         setEditalDaPendencia(String(pedido.edital || ""));

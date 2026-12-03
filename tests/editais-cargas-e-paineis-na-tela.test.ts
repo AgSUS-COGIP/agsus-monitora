@@ -176,7 +176,10 @@ bloco("componentes/avisos-de-conferencia", async () => {
     [parametro: string]: unknown;
   };
 
-  function supabaseFalso(avisos: () => unknown[]) {
+  function supabaseFalso(
+    avisos: () => unknown[],
+    caso: Record<string, unknown> = {},
+  ) {
     return {
       rpc: vi.fn(async (nome: string, _argumentos?: ParametrosDosAvisos) => {
         if (nome === "listar_avisos_conferencia_se_mudou")
@@ -198,6 +201,7 @@ bloco("componentes/avisos-de-conferencia", async () => {
                   analise_id: "an1",
                   codigo: "4512",
                   nome: "Pessoa Fictícia",
+                  ...caso,
                 },
               ],
             },
@@ -259,6 +263,57 @@ bloco("componentes/avisos-de-conferencia", async () => {
   });
 
   describe("selo de avisos no topo da tela", () => {
+    it("Corrigir encaminha o candidato exato e reabre a lista do aviso ao retornar", async () => {
+      const conferencia = "APROVADOS_ADMITIDO_COM_STATUS_DESATUALIZADO";
+      const supabase = supabaseFalso(
+        () => [aviso({ conferencia, modulo: "aprovados", quantidade: 1 })],
+        {
+          conferencia,
+          analise_id: null,
+          aprovado_id: "c1",
+        },
+      );
+      const navegar = vi.fn();
+      const navegacao: LeituraDaNavegacao = {
+        obter: () => ({
+          ...ESTADO_INICIAL_DA_NAVEGACAO,
+          view: "approved",
+          area: "saude-indigena",
+        }),
+        assinar: () => () => {},
+        esquecerEditalEVisao: () => {},
+        abrirRegrasDoEdital: () => false,
+        fecharRegrasDoEdital: () => {},
+        voltarDaPaginaDoEdital: () => false,
+        irParaInicio: () => {},
+      };
+      vi.stubGlobal("navigate", navegar);
+      try {
+        await montar(
+          createElement(
+            ContextoDoApp.Provider,
+            { value: { navegacao, avisar, pecas: null } },
+            createElement(SeloDeAvisos, { modulo: "aprovados", supabase }),
+          ),
+        );
+        await clicar(definido(document.querySelector(".conf-selo-do-modulo")));
+        await clicar(definido(botao(document.body, "1 caso")));
+        await clicar(definido(botao(document.body, "Corrigir")));
+        expect(document.querySelector(".conf-gaveta")).toBeNull();
+        const correcao =
+          consumirPedidoDeFiltro("approved")?.correcaoDeConferencia;
+        expect(correcao).toMatchObject({ view: "approved", candidato: "c1" });
+        await act(async () => definido(correcao).aoSalvar());
+        expect(navegar).not.toHaveBeenCalled();
+        expect(
+          botao(document.body, "1 caso")?.getAttribute("aria-expanded"),
+        ).toBe("true");
+        expect(botao(document.body, "Corrigir")).toBeDefined();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("pede os avisos do módulo na área atual e abre a gaveta", async () => {
       const supabase = supabaseFalso(() => [aviso()]);
       await montar(

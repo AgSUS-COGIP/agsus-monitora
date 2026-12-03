@@ -43,6 +43,7 @@ import {
   maximoDaCompetencia,
   minimoEmPontos,
   notaAceita,
+  notaNaEscala,
   opcoesDaEscala,
   pontuacaoMaxima,
   rotuloDoPeso,
@@ -261,6 +262,9 @@ export function FichaDoCandidato({
   convocados,
   salvando,
   aoSalvar,
+  campoDaConferencia,
+  notaSinalizada,
+  aoCorrigir,
   aoConcluir = undefined,
   aoReabrir = undefined,
   aoAbrir,
@@ -415,6 +419,31 @@ export function FichaDoCandidato({
   const valida = (c: CompetenciaDaFicha, chave: string) =>
     !vazio(f.mapa[chave]) &&
     notaAceita(roteiro, c, f.mapa[chave], f.original[chave]);
+  const [campoDestacado] = useState(() => {
+    if (!campoDaConferencia || faltou || !roteiro) return null;
+    for (const avaliador of avaliadores) {
+      if (!podeLancarPor(dados, avaliador)) continue;
+      for (const competencia of competencias) {
+        if (!avalia(avaliador, competencia)) continue;
+        const alvo = chavesDe(competencia, avaliador).find(({ chave }) => {
+          const valor = f.mapa[chave];
+          return campoDaConferencia === "nota-ausente"
+            ? vazio(valor)
+            : !vazio(valor) &&
+                (notaSinalizada === undefined ||
+                  lerNumero(valor) === notaSinalizada) &&
+                !notaNaEscala(roteiro, competencia, valor);
+        });
+        if (alvo)
+          return {
+            chave: alvo.chave,
+            avaliador: avaliador.id,
+            competencia: competencia.id,
+          };
+      }
+    }
+    return null;
+  });
   const escalaDe = useMemo(() => {
     const porMaximo = new Map<
       string,
@@ -474,6 +503,7 @@ export function FichaDoCandidato({
           ),
         }));
   const abaPadrao =
+    abas.find((x) => x.id === campoDestacado?.[modo]) ||
     abas.find((x) => x.editavel && x.preenchidas < x.total) ||
     abas.find((x) => x.editavel) ||
     abas[0];
@@ -722,6 +752,10 @@ export function FichaDoCandidato({
       return;
     }
     setSalvoEm(new Date());
+    if (resposta?.ok && aoCorrigir) {
+      aoCorrigir();
+      return;
+    }
     if (abrirProximo && proximo) aoAbrir(proximo.id);
   }
 
@@ -927,6 +961,7 @@ export function FichaDoCandidato({
                     mostrarMedia={aspectos.length > 0}
                     desabilitado={salvando}
                     focarAoMontar={Boolean(ativa && focarNaAba === ativa.id)}
+                    chaveEmDestaque={campoDestacado?.chave}
                     aoMudar={mudarNota}
                     aoFim={() => setPedidoDeAvanco((n) => n + 1)}
                     aoFocar={setEmFoco}
