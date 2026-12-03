@@ -191,6 +191,7 @@ export function ModalDeStatus({
   candidatos = [],
   jaAnexados = 0,
   dataConvocacao = "",
+  aoCorrigir,
 }: PropsDoModalDeStatus) {
   // Anexar é só do admin do módulo; para os demais, o campo não aparece.
   const podeAnexar = canEditCandidateAttachments(perfil, candidato);
@@ -271,11 +272,14 @@ export function ModalDeStatus({
       <div className="modal-body">
         <div className="form-grid">
           <div className="form-row full">
-            <label htmlFor="approvedStatusSelect">Status</label>
+            <label htmlFor="approvedStatusSelect">
+              Status{aoCorrigir ? " · Pendência" : ""}
+            </label>
             <select
               id="approvedStatusSelect"
               data-tour="aprovados-status-escolha"
               data-foco-inicial
+              className={aoCorrigir ? "conf-campo-da-pendencia" : undefined}
               value={status}
               onChange={(evento) => setStatus(evento.target.value)}
             >
@@ -436,18 +440,22 @@ export function ModalDeStatus({
             className="btn green"
             disabled={anexosInvalidos || !observacaoCarregada}
             onClick={() =>
-              void estado.salvarStatus(candidato.candidato_id, {
-                status,
-                processo,
-                matricula,
-                observacao,
-                anexos,
-                dataConvocacao: data,
-                emOutraLista:
-                  marcarOutras && podeMarcarOutras
-                    ? outras.map((outra) => outra.candidato_id)
-                    : [],
-              })
+              void estado
+                .salvarStatus(candidato.candidato_id, {
+                  status,
+                  processo,
+                  matricula,
+                  observacao,
+                  anexos,
+                  dataConvocacao: data,
+                  emOutraLista:
+                    marcarOutras && podeMarcarOutras
+                      ? outras.map((outra) => outra.candidato_id)
+                      : [],
+                })
+                .then((salvou) => {
+                  if (salvou) aoCorrigir?.();
+                })
             }
           >
             <i className="fa-solid fa-floppy-disk" aria-hidden="true" /> Salvar

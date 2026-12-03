@@ -19,7 +19,8 @@ import type {
   ConvocacaoDoAprovado,
 } from "../../lib/aprovados/tipos-do-estado-de-aprovados.ts";
 export type ModalDosAprovados =
-  | { tipo: "status" | "anexos" | "candidato"; candidatoId: string }
+  | { tipo: "status"; candidatoId: string; aoCorrigir?: () => void }
+  | { tipo: "anexos" | "candidato"; candidatoId: string }
   | { tipo: "sub-judice"; aba?: "novo" | "aprovado"; candidatoId?: string }
   | { tipo: "carta"; candidatoIds: string[] }
   | { tipo: "modelos-carta" }

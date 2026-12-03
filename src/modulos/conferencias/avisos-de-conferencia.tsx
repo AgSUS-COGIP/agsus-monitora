@@ -15,7 +15,9 @@ import type {
   Tratamento,
 } from "./tipos.ts";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -23,7 +25,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { pedirFiltro } from "../../app/pedido-de-filtro.ts";
+import {
+  consumirPedidoDeFiltro,
+  pedirFiltro,
+  usarPedidoDeFiltro,
+} from "../../app/pedido-de-filtro.ts";
+import { usarNavegacao } from "../../app/contexto-do-app.ts";
+import type { ExtrasDaNavegacao } from "../../app/navegacao.ts";
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import { Icone } from "../../componentes/icone.tsx";
 import {
@@ -31,6 +39,8 @@ import {
   casosRestantes,
   chaveDoCaso,
   contagemPorModulo,
+  CONFERENCIAS,
+  destinoDaCorrecao,
   destinoDoCaso,
   diaDoAviso,
   diaDoCaso,
@@ -121,6 +131,55 @@ const erroDaConsulta = (falha: unknown): string => {
 */
 
 const ESPERA_DA_BUSCA_MS = 300;
+
+const ContextoDaCorrecao = createContext<{
+  corrigir?: (caso: Caso) => void;
+  avisoAoVoltar?: string;
+}>({});
+
+function usarCorrecaoDosAvisos(origem: string | undefined) {
+  const navegacao = usarNavegacao();
+  if (!origem) return undefined;
+  return (caso: Caso) => {
+    const destino = destinoDaCorrecao(caso);
+    if (!destino) return;
+    const de = navegacao.obter();
+    const navegar = globalThis.window?.navigate as
+      ((view: string, extras?: ExtrasDaNavegacao) => unknown) | undefined;
+    if (!de.view || !navegar) return;
+    const aoSalvar = () => {
+      const atual = navegacao.obter();
+      if (atual.view !== destino.view || atual.area !== de.area) return;
+      pedirFiltro(origem, {
+        avisoDeConferencia: {
+          id: caso.avisoId,
+          modulo: CONFERENCIAS[caso.conferencia]?.modulo || "todos",
+        },
+      });
+      if (
+        de.view !== atual.view ||
+        de.edital !== atual.edital ||
+        de.secao !== atual.secao
+      )
+        navegar(de.view, {
+          edital: de.edital,
+          visao: de.visao,
+          secao: de.secao,
+        });
+    };
+    const editalId =
+      destino.view === "conduzir-entrevistas" ? destino.editalId : undefined;
+    pedirFiltro(destino.view, {
+      editalId,
+      correcaoDeConferencia: { ...destino, aoSalvar },
+    });
+    if (
+      (de.view !== destino.view || (editalId && de.edital !== editalId)) &&
+      navegar(destino.view, { edital: editalId }) === false
+    )
+      consumirPedidoDeFiltro(destino.view);
+  };
+}
 
 function usarEstado(estado: EstadoDosAvisos) {
   return useSyncExternalStore(estado.assinar, estado.obter);
@@ -237,6 +296,7 @@ function ItemDoCaso({
   aoJuntarEvidencia?: ((caso: Caso) => void) | undefined;
 }) {
   const destino = aoAbrir ? destinoDoCaso(caso) : null;
+  const { corrigir } = useContext(ContextoDaCorrecao);
   const onde = ondeDoCaso(caso);
   const conteudo = (
     <>
@@ -293,6 +353,15 @@ function ItemDoCaso({
       ) : (
         <div className="conf-caso">{conteudo}</div>
       )}
+      {corrigir && destinoDaCorrecao(caso) ? (
+        <button
+          type="button"
+          className="btn secondary conf-botao conf-caso__evidencia"
+          onClick={() => corrigir(caso)}
+        >
+          Corrigir<span className="sr-only"> · {quemDoCaso(caso)}</span>
+        </button>
+      ) : null}
       {aoJuntarEvidencia && chaveDoCaso(caso) ? (
         <button
           type="button"
@@ -981,7 +1050,14 @@ function ItemDoAviso({
   mostrarModulo?: boolean;
   mostrarOnde?: boolean;
 }) {
+  const { avisoAoVoltar } = useContext(ContextoDaCorrecao);
   const [painel, setPainel] = useState<Painel>(null);
+  const botaoDosCasos = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (avisoAoVoltar !== aviso.id) return;
+    setPainel("casos");
+    botaoDosCasos.current?.focus();
+  }, [avisoAoVoltar, aviso.id]);
   const [casoDaEvidencia, setCasoDaEvidencia] = useState<{
     chave: string;
     rotulo: string;
@@ -1024,6 +1100,7 @@ function ItemDoAviso({
       <div className="conf-aviso__rodape">
         <DetalhesDoAviso aviso={aviso} />
         <button
+          ref={botaoDosCasos}
           type="button"
           className="btn secondary conf-botao"
           aria-expanded={painel === "casos"}
@@ -1156,11 +1233,18 @@ export function ListaDeAvisos({
   lista,
   mostrarModulo = false,
   aoAbrirCaso = abrirCaso,
+  origemDaCorrecao,
+  avisoAoVoltar,
+  aoCorrigir,
 }: PropsDoEstado & {
   lista: ListaDeAvisosNormalizada | null;
   mostrarModulo?: boolean;
+  origemDaCorrecao?: string;
+  avisoAoVoltar?: string;
+  aoCorrigir?: () => void;
 }) {
   const atual = usarEstado(estado);
+  const corrigir = usarCorrecaoDosAvisos(origemDaCorrecao);
   const [digitado, setDigitado] = useState("");
   const busca = termoDeBusca(usarComEspera(digitado, ESPERA_DA_BUSCA_MS));
   if (atual.status === "error")
@@ -1182,7 +1266,17 @@ export function ListaDeAvisos({
     0;
   const comuns: PropsDosItens = { estado, atual, mostrarModulo, aoAbrirCaso };
   return (
-    <>
+    <ContextoDaCorrecao.Provider
+      value={{
+        avisoAoVoltar,
+        corrigir: corrigir
+          ? (caso) => {
+              aoCorrigir?.();
+              corrigir(caso);
+            }
+          : undefined,
+      }}
+    >
       {temAvisos ? (
         <BuscaNosAvisos valor={digitado} aoMudar={setDigitado} />
       ) : null}
@@ -1244,7 +1338,7 @@ export function ListaDeAvisos({
           />
         </>
       )}
-    </>
+    </ContextoDaCorrecao.Provider>
   );
 }
 
@@ -1265,6 +1359,17 @@ export function CartaoDeAvisos({
   );
   const atual = usarEstado(estado);
   const [modulo, setModulo] = useState("todos");
+  const [avisoAoVoltar, setAvisoAoVoltar] = useState("");
+  const origemDaCorrecao = "conferencias:cargas";
+  usarPedidoDeFiltro(
+    origemDaCorrecao,
+    Boolean(atual.lista),
+    ({ avisoDeConferencia }) => {
+      if (!avisoDeConferencia) return;
+      setModulo(avisoDeConferencia.modulo);
+      setAvisoAoVoltar(avisoDeConferencia.id);
+    },
+  );
   useEffect(() => {
     void estado.carregar();
   }, [estado, marca]);
@@ -1300,6 +1405,8 @@ export function CartaoDeAvisos({
         estado={estado}
         lista={filtrarPorModulo(atual.lista, modulo)}
         mostrarModulo={modulo === "todos"}
+        origemDaCorrecao={origemDaCorrecao}
+        avisoAoVoltar={avisoAoVoltar}
         {...(aoAbrirCaso ? { aoAbrirCaso } : {})}
       />
     </section>
@@ -1324,7 +1431,18 @@ export function SeloDeAvisos({
   );
   const atual = usarEstado(estado);
   const [aberta, setAberta] = useState(false);
+  const [avisoAoVoltar, setAvisoAoVoltar] = useState("");
+  const origemDaCorrecao = `conferencias:${modulo}`;
   const tituloId = useId();
+  usarPedidoDeFiltro(
+    origemDaCorrecao,
+    Boolean(atual.lista),
+    ({ avisoDeConferencia }) => {
+      if (!avisoDeConferencia) return;
+      setAvisoAoVoltar(avisoDeConferencia.id);
+      setAberta(true);
+    },
+  );
   useEffect(() => {
     if (area) void estado.carregar({ area, modulo });
   }, [estado, area, modulo]);
@@ -1355,7 +1473,10 @@ export function SeloDeAvisos({
           sobretitulo={NOMES_DOS_MODULOS[modulo]}
           titulo="Avisos de conferência"
           rotuloDoFechar="Fechar os avisos"
-          aoFechar={() => setAberta(false)}
+          aoFechar={() => {
+            setAberta(false);
+            setAvisoAoVoltar("");
+          }}
           cartaoClassName="conf-gaveta"
         >
           <div className="conf-gaveta__corpo">
@@ -1363,6 +1484,12 @@ export function SeloDeAvisos({
               estado={estado}
               lista={atual.lista}
               aoAbrirCaso={abrirNoModulo}
+              origemDaCorrecao={origemDaCorrecao}
+              avisoAoVoltar={avisoAoVoltar}
+              aoCorrigir={() => {
+                setAberta(false);
+                setAvisoAoVoltar("");
+              }}
             />
           </div>
         </Gaveta>

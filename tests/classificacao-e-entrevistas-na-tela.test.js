@@ -4505,6 +4505,64 @@ bloco("modulos/conduzir-entrevistas", async () => {
   const todasAsNotas = ["c1", "c2"].flatMap((c) =>
     ["a1", "a2"].map((a) => ({ competencia: c, avaliador: a, nota: 4 })),
   );
+  it("abre a ficha da nota sinalizada e retorna só após o banco salvar a correção", async () => {
+    const dados = {
+      ...EDITAL,
+      convocados: [
+        convocado(1),
+        convocado(2, {
+          compareceu: "S",
+          avaliacoes: todasAsNotas.map((nota) =>
+            nota.competencia === "c2" && nota.avaliador === "a2"
+              ? { ...nota, nota: 3.33 }
+              : nota,
+          ),
+        }),
+      ],
+    };
+    let falhar = true;
+    const supabase = supabaseDaConducao({
+      edital: dados,
+      respostas: {
+        lancar_notas_entrevista: () =>
+          falhar
+            ? { data: null, error: { message: "Gravação indisponível" } }
+            : { data: dados, error: null },
+      },
+    });
+    const aoSalvar = vi.fn();
+    await montar(supabase);
+    await act(async () =>
+      pedirFiltro("conduzir-entrevistas", {
+        editalId: "m1",
+        correcaoDeConferencia: {
+          view: "conduzir-entrevistas",
+          editalId: "m1",
+          entrevista: "e2",
+          analise: "an2",
+          campo: "nota-fora-da-escala",
+          notaSinalizada: 3.33,
+          aoSalvar,
+        },
+      }),
+    );
+    const ficha = document.getElementById("entrevistasFichaDoCandidato");
+    expect(ficha.textContent).toContain("Candidato 2");
+    const nota = ficha.querySelector("input.conf-campo-da-pendencia");
+    expect(document.activeElement).toBe(nota);
+    expect(nota.value.replace(",", ".")).toBe("3.33");
+    await digitar(nota, "4");
+    await clicar(ficha.querySelector('button[type="submit"]'));
+    expect(aoSalvar).not.toHaveBeenCalled();
+    expect(ficha.isConnected).toBe(true);
+    falhar = false;
+    await clicar(ficha.querySelector('button[type="submit"]'));
+    expect(
+      chamadas(supabase, "lancar_notas_entrevista").at(-1)[1],
+    ).toMatchObject({ p_entrevista: "e2" });
+    expect(aoSalvar).toHaveBeenCalledOnce();
+    expect(ficha.isConnected).toBe(false);
+  });
   const EDITAL_DO_DIA = {
     ...EDITAL,
     convocados: [

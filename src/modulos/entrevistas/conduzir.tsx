@@ -61,6 +61,7 @@ import { FilaDoDia, MINHA_BANCA } from "./fila-do-dia.tsx";
 import type { FiltrosDaFila } from "./fila-do-dia.tsx";
 import { usarSeletorDoEdital } from "./seletor-do-edital.tsx";
 import { usarPedidoDeFiltro } from "../../app/pedido-de-filtro.ts";
+import type { CorrecaoDeConferencia } from "../conferencias/tipos.ts";
 import { FluxoDasEtapas } from "../../componentes/fluxo-das-etapas.tsx";
 import "./entrevistas.css";
 import { CarregandoConteudo } from "../../ui/index.ts";
@@ -192,6 +193,10 @@ function TelaDeConducao({
   );
   const contador = useMemo(() => contadorDoDia(fila, hoje), [fila, hoje]);
   const editalId = dados?.edital?.id || "";
+  const [correcao, setCorrecao] = useState<{
+    id: string;
+    pedido: Extract<CorrecaoDeConferencia, { view: "conduzir-entrevistas" }>;
+  } | null>(null);
   /*
     O edital na URL (?edital=), como na Classificação e na Triagem: o link
     copiado e o F5 abrem o mesmo edital, sem depender do último aberto
@@ -235,6 +240,25 @@ function TelaDeConducao({
     "conduzir-entrevistas",
     Boolean(editalId),
     (pedido) => {
+      const correcao = pedido.correcaoDeConferencia;
+      if (correcao?.view === "conduzir-entrevistas") {
+        const registros = dados?.convocados.filter((candidato) =>
+          correcao.entrevista
+            ? candidato.id === correcao.entrevista
+            : candidato.analise_id === correcao.analise,
+        );
+        if (registros?.length !== 1) {
+          avisar(
+            "Não foi possível identificar uma única ficha para este aviso.",
+            "warn",
+          );
+          return;
+        }
+        const id = registros[0]!.id;
+        setCorrecao({ id, pedido: correcao });
+        conducao.abrirFicha(id);
+        return;
+      }
       if (pedido.vaga) mudarValores({ vaga: pedido.vaga });
     },
     (pedido) => !pedido.editalId || pedido.editalId === editalId,
@@ -385,6 +409,10 @@ function TelaDeConducao({
     ? dados?.convocados.find((c) => c.id === e.fichaAberta) || null
     : null;
   if (dados && convocado) {
+    const correcaoDaFicha =
+      correcao?.id === convocado.id && correcao.pedido.editalId === editalId
+        ? correcao.pedido
+        : null;
     // A ordem do "próximo": a da fila quando a ficha abriu (sem ela, a do edital).
     const porId = new Map(dados.convocados.map((c) => [c.id, c]));
     const daFila = (ordemDaFicha || [])
@@ -409,12 +437,30 @@ function TelaDeConducao({
             convocados={lista}
             salvando={e.acao?.tipo === "notas" || e.acao?.tipo === "conclusao"}
             aoSalvar={(p) => conducao.lancarNotas(convocado.id, p)}
+            campoDaConferencia={correcaoDaFicha?.campo}
+            notaSinalizada={correcaoDaFicha?.notaSinalizada}
+            aoCorrigir={
+              correcaoDaFicha
+                ? () => {
+                    if (conducao.obter().fichaAberta !== convocado.id) return;
+                    setCorrecao(null);
+                    conducao.abrirFicha(null);
+                    correcaoDaFicha.aoSalvar();
+                  }
+                : undefined
+            }
             aoConcluir={() => conducao.concluirEntrevista(convocado.id)}
             aoReabrir={(motivo, complemento) =>
               conducao.reabrirEntrevista(convocado.id, motivo, complemento)
             }
-            aoAbrir={(id: string) => conducao.abrirFicha(id)}
-            aoFechar={() => conducao.abrirFicha(null)}
+            aoAbrir={(id: string) => {
+              setCorrecao(null);
+              conducao.abrirFicha(id);
+            }}
+            aoFechar={() => {
+              setCorrecao(null);
+              conducao.abrirFicha(null);
+            }}
           />
         </div>
       </div>

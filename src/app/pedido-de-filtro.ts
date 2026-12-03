@@ -12,12 +12,15 @@
   `filtro`: `{ edital?: "93/2026", metrica?: "pendente" | "aguardandoParecer"… }`.
 */
 import { useEffect, useSyncExternalStore } from "react";
+import type { CorrecaoDeConferencia } from "../modulos/conferencias/tipos.ts";
 
 /** O que quem pede manda (a Aya, um aviso de conferência, outra tela): qualquer objeto, copiado raso. */
 export type FiltroPedido = object;
 
 /** O filtro que a tela recebe ao consumir o pedido. */
 export type FiltroDoPedido = {
+  correcaoDeConferencia?: CorrecaoDeConferencia;
+  avisoDeConferencia?: { id: string; modulo: string };
   edital?: string;
   /** O id do edital (monitoramento), quando quem pede tem: a Visão geral. */
   editalId?: string;

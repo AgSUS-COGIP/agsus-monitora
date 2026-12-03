@@ -69,6 +69,7 @@ export type PropriedadesDaMatriz = {
   mostrarMedia: boolean;
   desabilitado: boolean;
   focarAoMontar?: boolean;
+  chaveEmDestaque?: string | undefined;
   aoMudar: (chave: string, valor: string) => void;
   aoFim?: () => void;
   /** A chave da célula em foco (null quando o foco sai da matriz). */
@@ -87,6 +88,7 @@ export function MatrizDeNotas({
   mostrarMedia,
   desabilitado,
   focarAoMontar = false,
+  chaveEmDestaque,
   aoMudar,
   aoFim,
   aoFocar,
@@ -150,11 +152,20 @@ export function MatrizDeNotas({
   }
 
   useEffect(() => {
+    if (chaveEmDestaque) {
+      for (const [posicao, el] of campos.current) {
+        if (el.dataset.chave !== chaveEmDestaque) continue;
+        const [linha, coluna] = posicao.split(":").map(Number);
+        if (linha !== undefined && coluna !== undefined)
+          focar({ linha, coluna });
+        return;
+      }
+    }
     if (!focarAoMontar) return;
     const vazia = primeiraVazia();
     if (vazia) focar(vazia);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- foca só quando pedem (ao montar), não a cada nota digitada.
-  }, [focarAoMontar]);
+  }, [focarAoMontar, chaveEmDestaque]);
 
   useEffect(() => {
     if (!aviso) return undefined;
@@ -218,6 +229,7 @@ export function MatrizDeNotas({
               rotulo={celula.rotulo}
               editavel={celula.editavel}
               invalida={celula.invalida}
+              pendencia={celula.chave === chaveEmDestaque}
               opcoes={linha.opcoes}
               escala={linha.escala}
               decimal={linha.decimal}

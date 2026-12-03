@@ -1884,6 +1884,39 @@ bloco("componentes/lista-aprovados", () => {
   });
 
   describe("modal de status", () => {
+    it("abre o status da pendência em foco e só retorna com a gravação aceita", async () => {
+      const { supabase } = await montar();
+      const aoSalvar = vi.fn();
+      await act(async () =>
+        pedirFiltro("approved", {
+          correcaoDeConferencia: {
+            view: "approved",
+            candidato: "bruno",
+            aoSalvar,
+          },
+        }),
+      );
+      expect($("approvedStatusCandidate").textContent).toContain("Bruno Lima");
+      const status = $("approvedStatusSelect");
+      expect(status.classList.contains("conf-campo-da-pendencia")).toBe(true);
+      expect(document.activeElement).toBe(status);
+      await escolher(status, "Contratado");
+      await clicar($("approvedStatusSave"));
+      expect(aoSalvar).not.toHaveBeenCalled();
+      expect(talvez("approvedStatusModal")).not.toBeNull();
+      await digitar($("approvedStatusMatricula"), "12345");
+      await clicar($("approvedStatusSave"));
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        "alterar_status_aprovado_com_observacao",
+        expect.objectContaining({
+          p_candidato_id: "bruno",
+          p_status: "Contratado",
+        }),
+      );
+      expect(aoSalvar).toHaveBeenCalledOnce();
+      expect(talvez("approvedStatusModal")).toBeNull();
+    });
+
     it("abre com os dados do candidato e exige matrícula para Contratado", async () => {
       const { supabase, toast } = await montar();
       await clicar(

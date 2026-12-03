@@ -167,6 +167,19 @@ export type DestinoDoCaso =
       filtro: { busca: string; entrevista: string | null };
     }
   | { view: "classificacao"; filtro: Record<string, never> };
+export type DestinoDaCorrecao =
+  | { view: "approved"; candidato: string }
+  | {
+      view: "conduzir-entrevistas";
+      editalId: string;
+      entrevista: string | null;
+      analise: string | null;
+      campo: "nota-ausente" | "nota-fora-da-escala";
+      notaSinalizada?: number;
+    };
+export type CorrecaoDeConferencia = DestinoDaCorrecao & {
+  aoSalvar: () => void;
+};
 export interface OpcoesDeAbrirCaso {
   navegar?: boolean;
   pedir?: (

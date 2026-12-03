@@ -71,6 +71,9 @@ export type PropriedadesDaFicha = {
   convocados?: readonly Convocado[] | null;
   salvando: boolean;
   aoSalvar: (dados: PayloadDasNotas) => Promise<Resultado | void>;
+  campoDaConferencia?: "nota-ausente" | "nota-fora-da-escala" | undefined;
+  notaSinalizada?: number | undefined;
+  aoCorrigir?: (() => void) | undefined;
   /** Concluir (só leitura) e reabrir (coordenação, com motivo); 20261117050000. */
   aoConcluir?: () => Promise<Resultado | void>;
   aoReabrir?: (
