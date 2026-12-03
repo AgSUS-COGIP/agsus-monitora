@@ -57,8 +57,8 @@ import {
 } from "../src/lib/base/contraste.ts";
 import {
   chaveDoDia,
-  editaisComEtapaNaSemana,
   primeiroNome,
+  resumirEtapasDosEditais,
   resumoDoDia,
   saudacao,
 } from "../src/lib/entrada/boas-vindas.ts";
@@ -997,7 +997,7 @@ bloco("boas-vindas", () => {
         { cronograma_proxima_data: "2026-09-27" },
         { cronograma_proxima_data: null },
       ];
-      expect(editaisComEtapaNaSemana(linhas, hoje)).toBe(2);
+      expect(resumirEtapasDosEditais(linhas, hoje).naSemana).toBe(2);
     });
 
     it("usa o dia de Brasília e não conta edital cancelado (auditoria de 10/11/2026)", () => {
@@ -1009,7 +1009,29 @@ bloco("boas-vindas", () => {
         { cronograma_proxima_data: "2026-10-04" },
         { cronograma_proxima_data: "2026-09-30", status: "Cancelado" },
       ];
-      expect(editaisComEtapaNaSemana(linhas, noiteEmBrasilia)).toBe(2);
+      expect(resumirEtapasDosEditais(linhas, noiteEmBrasilia).naSemana).toBe(2);
+    });
+
+    it("destaca a próxima etapa mesmo fora dos sete dias", () => {
+      const hoje = new Date("2026-12-03T12:00:00Z");
+      const linhas = [
+        { cronograma_proxima_data: "2027-01-26" },
+        { cronograma_proxima_data: "2026-12-07", status: "Cancelado" },
+        { cronograma_proxima_data: "2026-11-27" },
+        {
+          cronograma_proxima_data: "2026-12-12",
+          cronograma_proxima_atividade: "Entrevistas",
+          edital: "42/2026",
+        },
+      ];
+      expect(resumirEtapasDosEditais(linhas, hoje)).toEqual({
+        naSemana: 0,
+        proxima: {
+          data: "2026-12-12",
+          atividade: "Entrevistas",
+          edital: "42/2026",
+        },
+      });
     });
 
     it("chaveDoDia segue o dia local do Date", () => {
