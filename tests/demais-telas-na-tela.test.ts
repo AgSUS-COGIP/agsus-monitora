@@ -3621,6 +3621,14 @@ bloco("modulos/visao-geral-pede-acao", () => {
     expect(aoFiltrar).toHaveBeenCalledTimes(1);
   });
 
+  it("a lista fica no corpo padrão da gaveta (o recuo lateral)", async () => {
+    await montar();
+    expect(
+      document.querySelector(".ui-gaveta-corpo .visao-geral-pendencia-editais"),
+    ).not.toBeNull();
+    expect(document.querySelector(".ui-gaveta-corpo .ui-acoes")).not.toBeNull();
+  });
+
   it("quem não pode agir vê só a lista", async () => {
     await montar({ podeAgir: false });
     expect(editais()).toEqual(["e1", "e2"]);
