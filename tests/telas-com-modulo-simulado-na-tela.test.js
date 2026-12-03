@@ -7385,6 +7385,15 @@ bloco("modulos/visao-geral", async () => {
       const saudacao = secao.querySelector(".visao-geral-saudacao");
       expect(saudacao.textContent).toContain("Bom dia, Ana");
       expect(saudacao.textContent).toMatch(/próximos 7 dias/);
+      expect(
+        saudacao.querySelector('time[datetime="2026-10-03"]')?.textContent,
+      ).toBe("03/10/2026");
+      expect(saudacao.textContent).toContain(
+        "Resultado preliminar das entrevistas · 03/2026",
+      );
+      expect(saudacao.querySelector("button").textContent).toBe(
+        "Ver cronograma",
+      );
       // O card antigo de boas-vindas saiu (o dos marcos do ano usa a mesma classe).
       expect(
         secao.querySelector(".boas-vindas:not(.marcos-do-ano)"),
