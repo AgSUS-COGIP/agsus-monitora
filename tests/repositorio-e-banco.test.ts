@@ -33,10 +33,7 @@ import {
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
   bancoAntesDoRelatorio,
-  ensaioDoRelatorio,
-  md5DaFuncaoDoRelatorio,
   migracaoDoRelatorio,
-  rollbackDoRelatorio,
 } from "./apoio/banco-do-relatorio-por-cargo.ts";
 import {
   conferirBiblioteca,
@@ -3206,14 +3203,14 @@ bloco("cadastrar-cargo-no-banco", () => {
 
 bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
   /*
-    A migration 20261202180000 num Postgres de verdade (PGlite), com as funções de produção
-    copiadas do retrato: hoje × migrada × migrada + rollback. A ligação de cada nome de vaga com
+    A migration 20261202180000 (aplicada em 03/12/2026) num Postgres de verdade (PGlite): o
+    banco de antes (as funções de produção copiadas do retrato de 02/12) × com a migration,
+    guardada sem mudança em tests/fixtures/sql-do-banco/. A guarda, o ensaio e o rollback saíram
+    com ela (regra do #712). A ligação de cada nome de vaga com
     a linha do quadro (FC_QUADRO_DA_VAGA) e o relatório "editais por cargo" ficam iguais; os nomes
     passam por cada ramo da regra: lotação no nome, cargo mais específico, duas linhas do mesmo
     cargo sem lotação, resto do nome que contradiz a lotação, nome sem cargo, edital sem quadro.
   */
-  const QUADRO_DE_HOJE = "3e99e62185118b7378fde0c9ec0166ff";
-  const RELATORIO_DE_HOJE = "31311e61be894b561517e2f760a33a34";
   const E1 = "aaaaaaaa-1000-4000-8000-000000000001";
   const E2 = "aaaaaaaa-1000-4000-8000-000000000002";
   const Q = (n: number) => `bbbbbbbb-1000-4000-8000-00000000000${n}`;
@@ -3274,7 +3271,7 @@ bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
       )
     ).rows[0]?.r;
 
-  it("hoje: cada ramo da regra liga (ou não) o nome à linha do quadro", async () => {
+  it("antes: cada ramo da regra liga (ou não) o nome à linha do quadro", async () => {
     const db = await comQuadro();
     const porNome = Object.fromEntries(
       (await ligacoes(db)).map((l) => [l.nome, l.e1]),
@@ -3307,7 +3304,7 @@ bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
     ).toBe(11);
   });
 
-  it("migrada e depois do rollback: as mesmas ligações e o mesmo relatório; os corpos voltam", async () => {
+  it("com a migration: as mesmas ligações e o mesmo relatório", async () => {
     const db = await comQuadro();
     const ligacoesDeHoje = await ligacoes(db);
     const relatorioDeHoje = await relatorio(db);
@@ -3327,48 +3324,6 @@ bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
           .filter((l) => l.nome !== "(nulos)")
           .map((l) => [l.nome, l.e1]),
       ),
-    );
-
-    await db.exec(rollbackDoRelatorio());
-    expect(
-      await md5DaFuncaoDoRelatorio(
-        db,
-        'private."FC_QUADRO_DA_VAGA"(uuid, text)',
-      ),
-    ).toBe(QUADRO_DE_HOJE);
-    expect(
-      await md5DaFuncaoDoRelatorio(
-        db,
-        'private."FC_LINHAS_POR_CARGO_DO_PAINEL"(text)',
-      ),
-    ).toBe(RELATORIO_DE_HOJE);
-    expect(
-      await md5DaFuncaoDoRelatorio(
-        db,
-        'private."FC_QUADRO_DAS_VAGAS"(uuid[], text[])',
-      ),
-    ).toBeNull();
-    expect(await ligacoes(db)).toEqual(ligacoesDeHoje);
-  });
-
-  it("o ensaio confere ligações e relatório, roda e não muda nada; a guarda recusa repetir", async () => {
-    const db = await comQuadro();
-    await db.exec(ensaioDoRelatorio());
-    expect(
-      await md5DaFuncaoDoRelatorio(
-        db,
-        'private."FC_QUADRO_DA_VAGA"(uuid, text)',
-      ),
-    ).toBe(QUADRO_DE_HOJE);
-    expect(
-      await md5DaFuncaoDoRelatorio(
-        db,
-        'private."FC_QUADRO_DAS_VAGAS"(uuid[], text[])',
-      ),
-    ).toBeNull();
-    await db.exec(migracaoDoRelatorio());
-    await expect(db.exec(migracaoDoRelatorio())).rejects.toThrow(
-      /mudou desde 02\/12\/2026/,
     );
   });
 });

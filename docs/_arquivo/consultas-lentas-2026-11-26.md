@@ -94,8 +94,14 @@ tokeniza (`FC_TOKENS_VAGA`) todas as linhas do quadro do edital a cada chamada: 
 quadro = 181.910 tokenizações na Saúde Indígena, 37.630 em Projetos, 4.262 na SEDE. Tokenizar o
 quadro inteiro uma vez leva 253 ms.
 
-**Migration `20261202180000_relatorio_por_cargo_sem_tokenizar_o_quadro_a_cada_vaga`** (escrita,
-**não aplicada**):
+**Migration `20261202180000_relatorio_por_cargo_sem_tokenizar_o_quadro_a_cada_vaga`**
+(**ensaiada, aplicada e registrada em 03/12/2026**, hash `87e8eba3eb71`; guardada sem mudança em
+`tests/fixtures/sql-do-banco/`, sem o rollback e o ensaio):
+
+- Ensaio em produção: iguais os 6.572 pares edital × nome e o relatório das 3 áreas; o relatório
+  novo na Saúde Indígena levou 843 ms.
+- Depois de aplicada, "editais por cargo": Saúde Indígena **26,3 s → 1,1 s**, Projetos **14,1 s →
+  0,37 s**, SEDE 1,6 s → 0,06 s. O cálculo de hora em hora cai de ~46 s para ~3 s.
 
 - `private."FC_QUADRO_DAS_VAGAS"(editais[], nomes[])`, nova: a regra de `FC_QUADRO_DA_VAGA` para
   muitos pares de uma vez, por junção e agrupamento, com cada linha do quadro tokenizada uma vez.
