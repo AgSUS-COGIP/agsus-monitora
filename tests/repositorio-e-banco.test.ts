@@ -32,6 +32,10 @@ import {
   OUTRA_PESSOA,
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
+  bancoAntesDaLista,
+  migracaoDaLista,
+} from "./apoio/banco-da-lista-de-aprovados.ts";
+import {
   bancoAntesDaSelecao,
   migration as migracaoDaSelecao,
 } from "./apoio/banco-da-selecao.ts";
@@ -3501,5 +3505,133 @@ bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
           .map((l) => [l.nome, l.e1]),
       ),
     );
+  });
+});
+
+bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
+  /*
+    A migration 20261203120000 num Postgres de verdade (PGlite), com as funções de produção
+    copiadas do retrato: hoje × migrada (aplicada em 03/12/2026). Com o pacote vencido (uma marca em
+    TL_ALTERACAO_CACHE), hoje quem abre a lista remonta e grava o pacote; com a migration, a
+    resposta é montada na hora, igual, sem gravar, e quem já tem a versão recebe "inalterado".
+    Sem pacote nenhum, continua montando e gravando.
+  */
+  const ADMIN = "11111111-2222-4333-8444-555555555555";
+  const EDITAL = "cccccccc-2000-4000-8000-000000000001";
+  const LISTA = "dddddddd-2000-4000-8000-000000000001";
+  type BancoDaLista = Awaited<ReturnType<typeof bancoAntesDaLista>>;
+
+  async function comLista() {
+    const db = await bancoAntesDaLista();
+    await db.exec(`
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM") values
+        ('saude-indigena', 'Saúde Indígena', 'SI', 1), ('sede', 'SEDE', 'SEDE', 2), ('projetos', 'Projetos', 'PROJ', 3);
+      insert into public."TB_PERFIL_USUARIO" (user_id, email, nome, ativo, p_admin) values
+        ('${ADMIN}', 'admin@teste', 'Pessoa Admin', true, true);
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA") values
+        ('${EDITAL}', '5/2026', 'Unidade A', 'sede');
+      insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por, vigente, importado_em) values
+        ('${LISTA}', '${EDITAL}', 'lista.xlsx', 'lista', '${ADMIN}', true, '2026-12-01T10:00:00Z');
+      insert into public."TB_CANDIDATO_APROVADO"
+        (id, lista_id, cargo, nota, nome, created_by, updated_by, codigo_vaga, classificacao, modalidade, status, matricula)
+      values
+        ('eeeeeeee-2000-4000-8000-000000000001', '${LISTA}', 'Enfermeiro', 9, 'Pessoa 1', '${ADMIN}', '${ADMIN}', '101', 1, 'Ampla', 'Contratado', 'M1'),
+        ('eeeeeeee-2000-4000-8000-000000000002', '${LISTA}', 'Enfermeiro', 8, 'Pessoa 2', '${ADMIN}', '${ADMIN}', '101', 2, 'Ampla', null, null),
+        ('eeeeeeee-2000-4000-8000-000000000003', '${LISTA}', 'Médico', 7, 'Pessoa 3', '${ADMIN}', '${ADMIN}', '102', 1, 'Cota', null, null);
+      select set_config('request.jwt.claims', '{"sub": "${ADMIN}"}', false);
+    `);
+    return db;
+  }
+
+  type Resposta = {
+    versao: string;
+    inalterado: boolean;
+    cache?: { hit: boolean };
+    linhas?: unknown[];
+    total?: number;
+  };
+  const abrir = async (db: BancoDaLista, versao: string | null = null) =>
+    (
+      await db.query<{ r: Resposta }>(
+        `select public.listar_candidatos_aprovados_compacto('sede', $1)::jsonb as r`,
+        [versao],
+      )
+    ).rows[0]!.r;
+  /* A resposta sem a versão e o "cache" (o que a tela desenha). */
+  const conteudo = async (db: BancoDaLista) =>
+    (
+      await db.query<{ r: string }>(
+        `select (public.listar_candidatos_aprovados_compacto('sede', null)::jsonb - 'versao' - 'cache')::text as r`,
+      )
+    ).rows[0]!.r;
+  const pacote = async (db: BancoDaLista) =>
+    (
+      await db.query<{ versao: string; total: number }>(
+        `select "DS_VERSAO_DADOS" as versao, "QT_CANDIDATOS" as total
+           from private."TA_CANDIDATO_APROVADO_AREA" where "CO_AREA" = 'sede'`,
+      )
+    ).rows[0];
+  const marcas = async (db: BancoDaLista) =>
+    (
+      await db.query<{ n: number }>(
+        `select count(*)::integer as n from private."TL_ALTERACAO_CACHE" where "TP_CACHE" = 'APROVADOS' and "CO_AREA" = 'sede'`,
+      )
+    ).rows[0]!.n;
+  /* Uma mudança num candidato e a marca que o gatilho de produção deixaria. */
+  const mudar = (db: BancoDaLista) =>
+    db.exec(`
+      update public."TB_CANDIDATO_APROVADO" set nota = 9.5 where nome = 'Pessoa 2';
+      insert into private."TL_ALTERACAO_CACHE" ("TP_CACHE", "CO_AREA", "NO_TABELA_ORIGEM")
+      values ('APROVADOS', 'sede', 'TB_CANDIDATO_APROVADO');
+    `);
+
+  it("hoje: com o pacote vencido, quem abre a lista remonta e grava", async () => {
+    const db = await comLista();
+    await abrir(db);
+    const primeiro = await pacote(db);
+    expect(primeiro?.total).toBe(3);
+    await mudar(db);
+    // A versão do pacote é o instante da montagem: espera o relógio andar.
+    await new Promise((r) => setTimeout(r, 5));
+    const resposta = await abrir(db);
+    expect(resposta.cache?.hit).toBe(true);
+    expect(await marcas(db)).toBe(0);
+    expect((await pacote(db))?.versao).not.toBe(primeiro?.versao);
+  });
+
+  it("migrada: monta na hora sem gravar, a mesma resposta; quem tem a versão recebe inalterado", async () => {
+    const hoje = await comLista();
+    await abrir(hoje);
+    await mudar(hoje);
+    const respostaDeHoje = await conteudo(hoje);
+
+    const db = await comLista();
+    await db.exec(migracaoDaLista());
+    // Sem pacote nenhum: continua montando e gravando.
+    await abrir(db);
+    const antes = await pacote(db);
+    expect(antes?.total).toBe(3);
+    await mudar(db);
+
+    const resposta = await abrir(db);
+    expect(resposta.inalterado).toBe(false);
+    expect(resposta.cache?.hit).toBe(false);
+    expect(resposta.versao).toMatch(
+      new RegExp(`^${antes!.versao}\\+1\\.\\d+$`),
+    );
+    // Não gravou: a marca e o pacote ficam para a rodada agendada.
+    expect(await marcas(db)).toBe(1);
+    expect(await pacote(db)).toEqual(antes);
+    // A mesma resposta que hoje (as linhas já com a mudança).
+    expect(await conteudo(db)).toBe(respostaDeHoje);
+    expect(JSON.stringify(resposta.linhas)).toContain("9.5");
+    // Quem já tem essa versão não monta de novo.
+    expect((await abrir(db, resposta.versao)).inalterado).toBe(true);
+
+    // Com o pacote remontado (a rodada agendada), volta a ler o pacote.
+    await db.query(`select public.atualizar_cache_aprovados('sede')`);
+    const depois = await abrir(db);
+    expect(depois.cache?.hit).toBe(true);
+    expect(await conteudo(db)).toBe(respostaDeHoje);
   });
 });

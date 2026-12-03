@@ -30923,9 +30923,12 @@ begin
   v_tem_cache := found;
   v_sujo := private."FC_CACHE_DESATUALIZADO"('APROVADOS', v_area);
 
-  -- Quem vê a área inteira e encontrou o pacote vencido (ou sem pacote) remonta e
-  -- grava. Falhou a gravação (transação só de leitura, trava), monta na hora abaixo.
-  if v_visiveis is null and (v_sujo or not v_tem_cache)
+  -- Sem pacote nenhum (a 1ª vez da área), quem vê a área inteira monta e grava. Com o
+  -- pacote vencido, não grava (20261203120000): a remontagem com gravação levava até 3,5 s
+  -- na mão de quem abria a lista (Projetos, 03/12/2026), e quase toda abertura vinha depois
+  -- de uma mudança. Monta na hora abaixo (como quem tem recorte) e a rodada agendada
+  -- remonta o pacote; quem já recebeu essa versão recebe "inalterado" sem montar.
+  if v_visiveis is null and not v_tem_cache
      and pg_try_advisory_xact_lock(hashtext('aprovados_area:' || v_area)::bigint) then
     perform public.atualizar_cache_aprovados(v_area);
     select * into v_cache from private."TA_CANDIDATO_APROVADO_AREA" c where c."CO_AREA" = v_area;
