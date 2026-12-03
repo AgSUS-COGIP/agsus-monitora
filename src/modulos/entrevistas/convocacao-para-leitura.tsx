@@ -1,10 +1,14 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import {
   fonteDaConvocacao,
   gruposDaConvocacao,
 } from "../../lib/entrevistas/convocacao-da-entrevista.ts";
 import { Aviso, Campo, Carregando } from "../../ui/index.ts";
+import {
+  EnviosDeConvocacao,
+  ENVIO_DE_CONVOCACAO_LIGADO,
+} from "../aprovados/envios-de-convocacao.tsx";
 import { AgendaDoEdital } from "./agenda-do-edital.tsx";
 import { ListaDeConvocacao } from "./conducao.tsx";
 import { rotuloDoEditalParaConduzir } from "./seletor-do-edital.tsx";
@@ -55,6 +59,15 @@ export function ConvocacaoParaLeitura({
     [dados, fonte],
   );
   const vazio = editais.carregado && !editais.lista.length;
+  const [envios, setEnvios] = useState<"preparar" | "historico" | null>(null);
+  const editalDoEnvio = dados?.edital?.id;
+  const podePrepararEmail =
+    ENVIO_DE_CONVOCACAO_LIGADO && Boolean(dados?.pode_editar && editalDoEnvio);
+  const convocadosParaEnvio = podePrepararEmail
+    ? (dados?.convocados ?? []).filter(
+        (c) => !c.compareceu && !c.concluida_em && c.analise_id,
+      )
+    : [];
 
   return (
     <div
@@ -101,6 +114,25 @@ export function ConvocacaoParaLeitura({
             </button>
           ) : null}
           {acoes}
+          {podePrepararEmail ? (
+            <>
+              <button
+                className="btn secondary"
+                type="button"
+                disabled={convocadosParaEnvio.length === 0}
+                onClick={() => setEnvios("preparar")}
+              >
+                Preparar e-mail
+              </button>
+              <button
+                className="btn secondary"
+                type="button"
+                onClick={() => setEnvios("historico")}
+              >
+                Fila e histórico de e-mails
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
       {editais.erro && !vazio ? (
@@ -142,6 +174,20 @@ export function ConvocacaoParaLeitura({
             }
           />
         </section>
+      ) : null}
+      {podePrepararEmail && editalDoEnvio && envios ? (
+        <EnviosDeConvocacao
+          key={`${editalDoEnvio}:${envios}`}
+          editais={[{ id: editalDoEnvio, nome: dados?.edital?.edital || "" }]}
+          edital={editalDoEnvio}
+          tipo="entrevista"
+          convocados={convocadosParaEnvio.map((c) => ({
+            id: c.id,
+            nome: c.candidato || "Candidato",
+          }))}
+          somenteHistorico={envios === "historico"}
+          aoFechar={() => setEnvios(null)}
+        />
       ) : null}
     </div>
   );

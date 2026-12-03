@@ -890,3 +890,17 @@
   display: flex;
   justify-content: flex-end;
 }
+.convocacao-envios {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.convocacao-texto-do-email {
+  white-space: pre-wrap;
+}
+
+.convocacao-envio-destinatario {
+  display: block;
+  min-height: 36px;
+}

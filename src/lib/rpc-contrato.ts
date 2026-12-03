@@ -39,6 +39,29 @@ export type ContratoRpc = {
 };
 
 export const CONTRATO_RPC: Record<string, ContratoRpc> = {
+  prever_envios_convocacao: {
+    argumentos: ["p_edital", "p_tipo", "p_ids", "p_assunto", "p_mensagem"],
+    resumo:
+      "Resolve endereços no Empregare e devolve a mensagem para revisão por edital.",
+  },
+  enfileirar_envios_convocacao: {
+    argumentos: [
+      "p_lote",
+      "p_edital",
+      "p_tipo",
+      "p_ids",
+      "p_assunto",
+      "p_mensagem",
+      "p_confirmacao",
+    ],
+    resumo:
+      "Confere a prévia novamente e coloca o lote de convocação na fila com idempotência.",
+  },
+  listar_envios_convocacao: {
+    argumentos: ["p_edital", "p_tipo", "p_offset"],
+    resumo:
+      "Histórico de e-mails, pendências e falhas das convocações do edital autorizado.",
+  },
   // ── Editor de coordenadas do mapa de Projetos (admin global ou Gestor) ──
   salvar_coordenada_mapa_projetos: {
     argumentos: [
