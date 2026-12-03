@@ -51,6 +51,10 @@ import {
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
 import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
+import {
+  EnviosDeConvocacao,
+  ENVIO_DE_CONVOCACAO_LIGADO,
+} from "./envios-de-convocacao.tsx";
 import { formatNumberBR } from "../../lib/base/formatters";
 import {
   Campo,
@@ -470,6 +474,7 @@ export function AbaConvocacao({
     barra diz quantos são); quem saiu da lista carregada deixa de contar.
   */
   const [escolhidos, setEscolhidos] = useState(() => new Set<string>());
+  const [envios, setEnvios] = useState<"preparar" | "historico" | null>(null);
   const podeEmitir = canChangeCandidateStatus(perfil);
   const [pagina, setPagina] = useState(1);
   const [tamanho, setTamanho] = useState(50);
@@ -520,6 +525,20 @@ export function AbaConvocacao({
     [candidatos],
   );
   const escolhidosValidos = [...escolhidos].filter((id) => ativos.has(id));
+  const pedidosDeEmail =
+    ENVIO_DE_CONVOCACAO_LIGADO &&
+    podeEmitir &&
+    visaoDaCentral === "contratacao";
+  const escolhidosDoEmail = pedidosDeEmail
+    ? candidatos.filter(
+        (c) => c.lista_ativa && escolhidos.has(String(c.candidato_id)),
+      )
+    : [];
+  const editaisDoEmail = [
+    ...new Set(escolhidosDoEmail.map((c) => String(c.edital_id))),
+  ];
+  const editalDoEmail =
+    editaisDoEmail.length === 1 ? editaisDoEmail[0] || "" : "";
   const selecao: SelecaoDaConvocacao | null = podeEmitir
     ? {
         tem: (id) => escolhidos.has(String(id)),
@@ -786,6 +805,30 @@ export function AbaConvocacao({
               <i className="fa-solid fa-file-pen" aria-hidden="true" /> Modelos
               da carta
             </button>
+            {pedidosDeEmail ? (
+              <>
+                <button
+                  className="btn secondary"
+                  type="button"
+                  disabled={!editalDoEmail}
+                  title={
+                    !editalDoEmail
+                      ? "Selecione candidatos de um único edital"
+                      : undefined
+                  }
+                  onClick={() => setEnvios("preparar")}
+                >
+                  Preparar e-mail
+                </button>
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => setEnvios("historico")}
+                >
+                  Fila e histórico de e-mails
+                </button>
+              </>
+            ) : null}
           </>
         ) : null}
         <button
@@ -850,6 +893,26 @@ export function AbaConvocacao({
           }}
         />
       </section>
+      {pedidosDeEmail && envios ? (
+        <EnviosDeConvocacao
+          key={`${envios}:${editalDoEmail}`}
+          editais={opcoesEditais.map((e) => ({ id: e.value, nome: e.label }))}
+          edital={
+            editalDoEmail || (editais.length === 1 ? editais[0] || "" : "")
+          }
+          tipo="contratacao"
+          convocados={
+            editaisDoEmail.length === 1
+              ? escolhidosDoEmail.map((c) => ({
+                  id: String(c.candidato_id),
+                  nome: String(c.nome || "Candidato"),
+                }))
+              : []
+          }
+          somenteHistorico={envios === "historico"}
+          aoFechar={() => setEnvios(null)}
+        />
+      ) : null}
     </div>
   );
 }
