@@ -3596,6 +3596,12 @@ bloco("modulos/visao-geral-pede-acao", () => {
     const { aoAgir } = await montar();
     expect(editais()).toEqual(["e1", "e2"]);
     expect(document.body.textContent).toContain("2 editais");
+    // A lista e o filtro ficam no corpo da gaveta (o recuo lateral das outras gavetas).
+    const corpo = document.querySelector(".ui-gaveta-corpo");
+    expect(
+      corpo?.querySelector(".visao-geral-pendencia-editais"),
+    ).not.toBeNull();
+    expect(corpo?.textContent).toContain("Mostrar só esses na página");
     const botoes = document.querySelectorAll('[data-acao="importar-lista"]');
     expect([...botoes].map((b) => b.textContent)).toEqual([
       "Importar lista",
