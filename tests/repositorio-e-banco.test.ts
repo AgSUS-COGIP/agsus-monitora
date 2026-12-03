@@ -33,10 +33,7 @@ import {
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
   bancoAntesDaSelecao,
-  ensaio as ensaioDaSelecao,
-  md5DaFuncaoDaSelecao,
   migration as migracaoDaSelecao,
-  rollback as rollbackDaSelecao,
 } from "./apoio/banco-da-selecao.ts";
 import {
   conferirBiblioteca,
@@ -3127,14 +3124,14 @@ bloco("cadastrar-cargo-no-banco", () => {
 
 bloco("selecao-sem-funcao-por-candidato", () => {
   /*
-    A migration 20261202120000 (a aba Seleção sem função por candidato) num Postgres de verdade
-    (PGlite), com as funções de produção copiadas do retrato: hoje × migrada × migrada +
-    rollback, com a mesma resposta e o corpo de volta (o md5 do prosrc da guarda). Os dados
+    A migration 20261202120000 (a aba Seleção sem função por candidato; aplicada em 03/12/2026)
+    num Postgres de verdade (PGlite): o banco de antes (as funções de produção copiadas do retrato
+    de 02/12) × com a migration, guardada sem mudança em tests/fixtures/sql-do-banco/. A guarda, o
+    ensaio e o rollback saíram com ela (regra do #712). Os dados
     passam por cada ramo da regra de FC_EM_OUTRA_LISTA (decisão da própria linha, da linha
     anterior, nenhuma), pelo status "Contratado em outra lista", pela linha removida, pela vaga
     sem código (por cargo), pela 2ª vaga de mesmo código e pelo edital sem lista.
   */
-  const DE_HOJE = "a35c8cf054c4c5aa887abe42064bbb37";
   const E1 = "cccccccc-0000-4000-8000-000000000001";
   const E2 = "cccccccc-0000-4000-8000-000000000002";
   const E3 = "cccccccc-0000-4000-8000-000000000003";
@@ -3283,35 +3280,16 @@ bloco("selecao-sem-funcao-por-candidato", () => {
     expect(Object.keys(por)).toHaveLength(7);
   });
 
-  it("migrada e depois do rollback, a mesma resposta; o corpo volta letra por letra", async () => {
+  it("com a migration, a mesma resposta, com e sem o recorte da coordenação", async () => {
     const db = await comDados();
-    const hoje = await selecao(db);
-    await db.exec(migracaoDaSelecao());
-    expect(
-      await md5DaFuncaoDaSelecao(db, "public.get_selecao_da_area(text)"),
-    ).not.toBe(DE_HOJE);
-    expect(await selecao(db)).toBe(hoje);
-    // Com recorte da coordenação também.
+    const antes = await selecao(db);
     await db.exec(`set teste.visiveis = '{${E1}}'`);
-    const comRecorte = await selecao(db);
-    await db.exec(rollbackDaSelecao());
-    expect(await selecao(db)).toBe(comRecorte);
+    const antesComRecorte = await selecao(db);
     await db.exec(`reset teste.visiveis`);
-    expect(
-      await md5DaFuncaoDaSelecao(db, "public.get_selecao_da_area(text)"),
-    ).toBe(DE_HOJE);
-    expect(await selecao(db)).toBe(hoje);
-  });
 
-  it("o ensaio confere a regra com FC_EM_OUTRA_LISTA, roda e não muda nada; a guarda recusa corpo mudado", async () => {
-    const db = await comDados();
-    await db.exec(ensaioDaSelecao());
-    expect(
-      await md5DaFuncaoDaSelecao(db, "public.get_selecao_da_area(text)"),
-    ).toBe(DE_HOJE);
     await db.exec(migracaoDaSelecao());
-    await expect(db.exec(migracaoDaSelecao())).rejects.toThrow(
-      /mudou desde 02\/12\/2026/,
-    );
+    expect(await selecao(db)).toBe(antes);
+    await db.exec(`set teste.visiveis = '{${E1}}'`);
+    expect(await selecao(db)).toBe(antesComRecorte);
   });
 });
