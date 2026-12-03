@@ -202,7 +202,7 @@ QT_ATIVA)` mantida pelo robô das análises.
 ## 5. `abrir_lista_aprovados(p_area, p_versao, p_com_candidatos)` — 0,9 s / 10,4 s
 
 **Medido em 03/12/2026 (só leitura) e migration `20261203120000_lista_de_aprovados_sem_remontar_na_leitura`
-(escrita, não aplicada):** com o pacote em dia, a lista abre em 42 a 166 ms (1ª leitura fria de
+(aplicada em 03/12/2026, hash `e9d4d1a7efac`; ensaio: resposta igual nas 3 áreas):** com o pacote em dia, a lista abre em 42 a 166 ms (1ª leitura fria de
 Projetos: 992 ms); pendências 25 ms e convocações 11 ms (as causas 3 e 4 abaixo já não pesam). O
 que pesa é a remontagem gravada por quem abre a lista com o pacote vencido: `NU_DURACAO_MS`
 Projetos 3.497 ms e SEDE 1.864 ms, contra 140 a 518 ms da montagem sozinha; e quase toda abertura
@@ -210,7 +210,9 @@ vem depois de uma mudança (~40 mudanças por dia em `TL_ALTERACAO_CACHE`, ~36 a
 rodada agendada (`agsus_aprovados_cache_por_area`) é de hora em hora, não a cada 2 min. A migration
 faz quem abre a lista com o pacote vencido montar na hora sem gravar (a versão "pacote + marcas" já
 existia, comparada antes da montagem: quem já tem a versão recebe "inalterado"); sem pacote
-nenhum, continua montando e gravando.
+nenhum, continua montando e gravando. Depois de aplicada, com o pacote em dia: Projetos 1.462 ms
+na 1ª leitura fria e 38 ms na 2ª, Saúde Indígena 690 ms, SEDE 112 ms (o ganho está nas aberturas
+com o pacote vencido, que deixam de gravar).
 
 - **Causa 1 (certeza; explica o pior caso):** em `listar_candidatos_aprovados_compacto`
   (30684–30832), com o pacote marcado como desatualizado, quem vê a área inteira **remonta e grava**

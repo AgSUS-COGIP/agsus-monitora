@@ -33,10 +33,7 @@ import {
 } from "./apoio/banco-das-consultas-lentas.ts";
 import {
   bancoAntesDaLista,
-  ensaioDaLista,
-  md5DaFuncaoDaLista,
   migracaoDaLista,
-  rollbackDaLista,
 } from "./apoio/banco-da-lista-de-aprovados.ts";
 import {
   bancoAntesDaSelecao,
@@ -3383,12 +3380,11 @@ bloco("selecao-sem-funcao-por-candidato", () => {
 bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
   /*
     A migration 20261203120000 num Postgres de verdade (PGlite), com as funções de produção
-    copiadas do retrato: hoje × migrada × migrada + rollback. Com o pacote vencido (uma marca em
+    copiadas do retrato: hoje × migrada (aplicada em 03/12/2026). Com o pacote vencido (uma marca em
     TL_ALTERACAO_CACHE), hoje quem abre a lista remonta e grava o pacote; com a migration, a
     resposta é montada na hora, igual, sem gravar, e quem já tem a versão recebe "inalterado".
     Sem pacote nenhum, continua montando e gravando.
   */
-  const DE_HOJE = "53c33a9aa243bc4980bb505cd409fc59";
   const ADMIN = "11111111-2222-4333-8444-555555555555";
   const EDITAL = "cccccccc-2000-4000-8000-000000000001";
   const LISTA = "dddddddd-2000-4000-8000-000000000001";
@@ -3506,34 +3502,5 @@ bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
     const depois = await abrir(db);
     expect(depois.cache?.hit).toBe(true);
     expect(await conteudo(db)).toBe(respostaDeHoje);
-  });
-
-  it("o rollback devolve o corpo; o ensaio roda e não muda nada; a guarda recusa repetir", async () => {
-    const db = await comLista();
-    await abrir(db);
-    await mudar(db);
-    await db.exec(ensaioDaLista());
-    expect(
-      await md5DaFuncaoDaLista(
-        db,
-        "public.listar_candidatos_aprovados_compacto(text, text)",
-      ),
-    ).toBe(DE_HOJE);
-    expect(await marcas(db)).toBe(1);
-
-    await db.exec(migracaoDaLista());
-    await expect(db.exec(migracaoDaLista())).rejects.toThrow(
-      /mudou desde 03\/12\/2026/,
-    );
-    // A guarda recusou no meio do arquivo: a transação dele fica aberta e abortada no PGlite
-    // (o SQL Editor a desfaz sozinho).
-    await db.exec("rollback");
-    await db.exec(rollbackDaLista());
-    expect(
-      await md5DaFuncaoDaLista(
-        db,
-        "public.listar_candidatos_aprovados_compacto(text, text)",
-      ),
-    ).toBe(DE_HOJE);
   });
 });
