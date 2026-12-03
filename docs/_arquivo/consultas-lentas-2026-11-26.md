@@ -74,13 +74,60 @@ Em ordem de ganho:
    (a regra de `FC_EM_OUTRA_LISTA`); o nome normalizado por cargo só nos editais com vaga sem
    código; `tem_lista` por `IN` com hash. Mesma saída. O ensaio confere a regra em todo
    candidato das listas vigentes e traz o `EXPLAIN` para comparar com os 429 ms de hoje.
-5. (5) Projetos: [Próximos passos](#próximos-passos).
+5. (5) Projetos: medido em 02/12/2026, abaixo. A montagem não é a causa; a causa comum é o
+   cálculo de hora em hora dos relatórios (migration `20261202180000`).
+
+## Medido em 02/12/2026
+
+Só leitura, em `begin read only; … rollback;`; a sessão de um administrador montada dentro do
+banco, sem id nem e-mail na saída.
+
+**Lista de aprovados (Projetos):**
+
+- `FC_MONTAR_APROVADOS_AREA` tem o mesmo plano nas áreas. Projetos (13.559 candidatos em 11
+  listas) levou 518, 850 e 140 ms em três execuções seguidas; a Saúde Indígena (13.887 em 92), 140
+  a 175 ms. O `NU_DURACAO_MS` gravado varia do mesmo jeito: Projetos 7.626 ms em 26/11 e 4.137 ms
+  hoje; SEDE 548 → 1.864 ms. O número inclui o `DELETE` das marcas e a gravação do pacote (tabela
+  UNLOGGED, sem gatilho).
+- Com o pacote em dia, `abrir_lista_aprovados` inteira leva 49 ms (Projetos) e 70 ms (Saúde
+  Indígena); cada parte, 20 a 120 ms. No `pg_stat_statements`: 614 chamadas, média 1,2 s, pior
+  17,6 s. O tempo alto vem da remontagem por quem abre (1,4 a 4 s) e do banco ocupado.
+
+**O que ocupa o banco:** em `cron.job_run_details` (3 dias), `agsus_paineis_recalcular_relatorios`
+(de hora em hora, aos 17 minutos) leva **46 s** em média, 72 execuções. Dos 9 cálculos (3
+relatórios × 3 áreas), "editais por cargo" leva **26,3 s** na Saúde Indígena, **14,1 s** em
+Projetos e 1,6 s na SEDE; os outros 6 somam pouco mais de 1 s. No plano da SEDE, 1,49 s de 1,55 s
+estão na ligação de cada linha com o quadro de vagas (`FC_QUADRO_DA_VAGA`, uma vez por linha), que
+tokeniza (`FC_TOKENS_VAGA`) todas as linhas do quadro do edital a cada chamada: vagas × linhas do
+quadro = 181.910 tokenizações na Saúde Indígena, 37.630 em Projetos, 4.262 na SEDE. Tokenizar o
+quadro inteiro uma vez leva 253 ms.
+
+**Migration `20261202180000_relatorio_por_cargo_sem_tokenizar_o_quadro_a_cada_vaga`**
+(**ensaiada, aplicada e registrada em 03/12/2026**, hash `87e8eba3eb71`; guardada sem mudança em
+`tests/fixtures/sql-do-banco/`, sem o rollback e o ensaio):
+
+- Ensaio em produção: iguais os 6.572 pares edital × nome e o relatório das 3 áreas; o relatório
+  novo na Saúde Indígena levou 843 ms.
+- Depois de aplicada, "editais por cargo": Saúde Indígena **26,3 s → 1,1 s**, Projetos **14,1 s →
+  0,37 s**, SEDE 1,6 s → 0,06 s. O cálculo de hora em hora cai de ~46 s para ~3 s.
+
+- `private."FC_QUADRO_DAS_VAGAS"(editais[], nomes[])`, nova: a regra de `FC_QUADRO_DA_VAGA` para
+  muitos pares de uma vez, por junção e agrupamento, com cada linha do quadro tokenizada uma vez.
+  A mesma consulta solta, medida: **0,43 s contra 22,8 s** para as 2.831 vagas da Saúde Indígena,
+  e a ligação igual à de hoje em **6.572 de 6.572** pares edital × nome (todas as áreas).
+- `FC_QUADRO_DA_VAGA` a chama com um par (mesma resposta, mesmo custo);
+  `FC_LINHAS_POR_CARGO_DO_PAINEL` liga todas as linhas de uma vez.
+- O ensaio confere todos os pares e o relatório das três áreas antes × depois e traz o plano do
+  relatório novo na Saúde Indígena.
 
 ## Próximos passos
 
-- **(5) Projetos:** medir `explain (analyze, buffers) select * from
-private."FC_MONTAR_APROVADOS_AREA"('projetos', null)` e as contagens por área (listas,
-  candidatos, cargos, códigos) antes de propor.
+- **Vínculos do quadro:** `agsus_vinculos_do_quadro` (diária, 39 s;
+  `FC_PREENCHER_TODOS_VINCULOS_QUADRO`) é o próximo candidato: se o tempo dele estiver na ligação
+  pelo nome (`FC_QUADRO_DA_VAGA`, chamada por `FC_EMPREGARE_VAGAS_DO_QUADRO` por vaga), pode
+  ligar todas de uma vez com `FC_QUADRO_DAS_VAGAS`. Medir antes.
+- **Lista de aprovados:** quem abre a lista com o pacote marcado remonta e grava (1,4 a 4 s);
+  comparar a versão antes de remontar e calcular a permissão das pendências uma vez (seção 5).
 - **(3), o resto da marca:** `TL_SYNC_SELECAO` (648) gira a da Seleção; vale ver se as colunas de
   andamento da carga podem ir para `TD_COLUNA_SEM_MARCA` (a Seleção só lê a última carga
   concluída).

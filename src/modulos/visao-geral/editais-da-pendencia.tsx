@@ -107,67 +107,69 @@ export function EditaisDaPendencia({
       aoFechar={aoFechar}
       className="visao-geral-pendencia-gaveta"
     >
-      <ul className="visao-geral-pendencia-editais" data-pendencia={codigo}>
-        {editais.map((linha) => {
-          const cargos = cargosDaLinha(linha, codigo);
-          const faltam =
-            codigo === "lista_curta" ? (linha.lista_curta?.faltam ?? 0) : 0;
-          const reabertas =
-            codigo === "lista_curta" ? reabertasDaLinha(linha) : "";
-          return (
-            <li key={String(linha.id)} data-edital={String(linha.id)}>
-              <span className="visao-geral-pendencia-edital">
-                <strong>{linha.edital || "Edital"}</strong>
-                {linha.unidade ? (
-                  <span className="ui-texto-secundario">{linha.unidade}</span>
+      <div className="ui-gaveta-corpo">
+        <ul className="visao-geral-pendencia-editais" data-pendencia={codigo}>
+          {editais.map((linha) => {
+            const cargos = cargosDaLinha(linha, codigo);
+            const faltam =
+              codigo === "lista_curta" ? (linha.lista_curta?.faltam ?? 0) : 0;
+            const reabertas =
+              codigo === "lista_curta" ? reabertasDaLinha(linha) : "";
+            return (
+              <li key={String(linha.id)} data-edital={String(linha.id)}>
+                <span className="visao-geral-pendencia-edital">
+                  <strong>{linha.edital || "Edital"}</strong>
+                  {linha.unidade ? (
+                    <span className="ui-texto-secundario">{linha.unidade}</span>
+                  ) : null}
+                  {faltam ? (
+                    <span className="visao-geral-pendencia-faltam">
+                      {plural(faltam, "vaga", "vagas")} sem aprovado
+                    </span>
+                  ) : null}
+                  {reabertas ? (
+                    <span className="visao-geral-pendencia-reabertas">
+                      {reabertas}
+                    </span>
+                  ) : null}
+                  {cargos.length ? (
+                    <ul className="visao-geral-pendencia-cargos">
+                      {cargos.map((frase) => (
+                        <li key={frase}>{frase}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </span>
+                {podeAgir && acao ? (
+                  <button
+                    type="button"
+                    className="btn contorno small"
+                    data-acao={
+                      codigo === "sem_lista"
+                        ? "importar-lista"
+                        : codigo === "lista_curta"
+                          ? "abrir-lista"
+                          : "atualizar-status"
+                    }
+                    onClick={() => aoAgir(linha)}
+                  >
+                    {acao.rotulo}
+                  </button>
                 ) : null}
-                {faltam ? (
-                  <span className="visao-geral-pendencia-faltam">
-                    {plural(faltam, "vaga", "vagas")} sem aprovado
-                  </span>
-                ) : null}
-                {reabertas ? (
-                  <span className="visao-geral-pendencia-reabertas">
-                    {reabertas}
-                  </span>
-                ) : null}
-                {cargos.length ? (
-                  <ul className="visao-geral-pendencia-cargos">
-                    {cargos.map((frase) => (
-                      <li key={frase}>{frase}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </span>
-              {podeAgir && acao ? (
-                <button
-                  type="button"
-                  className="btn contorno small"
-                  data-acao={
-                    codigo === "sem_lista"
-                      ? "importar-lista"
-                      : codigo === "lista_curta"
-                        ? "abrir-lista"
-                        : "atualizar-status"
-                  }
-                  onClick={() => aoAgir(linha)}
-                >
-                  {acao.rotulo}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      <div className="ui-acoes">
-        <button
-          type="button"
-          className="btn ghost small"
-          aria-pressed={filtrando}
-          onClick={aoFiltrar}
-        >
-          Mostrar só esses na página
-        </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="ui-acoes">
+          <button
+            type="button"
+            className="btn ghost small"
+            aria-pressed={filtrando}
+            onClick={aoFiltrar}
+          >
+            Mostrar só esses na página
+          </button>
+        </div>
       </div>
     </Gaveta>
   );
