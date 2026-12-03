@@ -13,8 +13,8 @@ import {
   editaisDoAno,
 } from "../../lib/visao-geral/atalhos-de-filtro.ts";
 import {
-  editaisComEtapaNaSemana,
   primeiroNome,
+  resumirEtapasDosEditais,
   resumoDoDia,
   saudacao,
 } from "../../lib/entrada/boas-vindas.ts";
@@ -26,6 +26,7 @@ import {
 import {
   andamentoPorFase,
   CAMPOS_DO_FILTRO,
+  dataCurta,
   posResultado,
   processosPorProjeto,
   rotuloDoAtalho,
@@ -134,9 +135,10 @@ export function Cabecalho({
   const titulo = perfil
     ? [saudacao(agora().getHours()), nome].filter(Boolean).join(", ")
     : "";
-  const semana = e.carregado
-    ? editaisComEtapaNaSemana(e.linhasDaArea, agora())
-    : 0;
+  const agenda = e.carregado
+    ? resumirEtapasDosEditais(e.linhasDaArea, agora())
+    : null;
+  const proxima = agenda?.proxima;
   const quantos = quantosFiltros(e);
   return (
     <header className="visao-geral-cabecalho">
@@ -149,12 +151,18 @@ export function Cabecalho({
         {titulo ? (
           <h2 className="visao-geral-saudacao-titulo">{titulo}</h2>
         ) : null}
-        {e.carregado ? (
+        {agenda ? (
           <p className="visao-geral-saudacao-semana">
-            {resumoDoDia(semana)}
-            {semana ? (
+            {resumoDoDia(agenda.naSemana)}
+            {proxima ? (
               <>
-                {" "}
+                <br />
+                <strong>Próxima etapa</strong>
+                {" · "}
+                <time dateTime={proxima.data}>{dataCurta(proxima.data)}</time>
+                {proxima.atividade ? ` · ${proxima.atividade}` : ""}
+                {proxima.edital ? ` · ${proxima.edital}` : ""}
+                {" · "}
                 <button
                   type="button"
                   className="visao-geral-link"
