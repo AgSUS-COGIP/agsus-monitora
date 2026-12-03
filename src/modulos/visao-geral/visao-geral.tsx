@@ -251,8 +251,8 @@ export function TelaDaVisaoGeral({
 
 /* Quem resolve a pendência: importar a lista (Editais + importação) ou atualizar status (Lista de aprovados). */
 function podeResolverPendencia(codigo: Pendencia, perfil: PerfilDaNavegacao) {
-  const tela = ACAO_DA_PENDENCIA[codigo].view;
-  if (!telaPermitida(tela, perfil)) return false;
+  const acao = ACAO_DA_PENDENCIA[codigo];
+  if (!acao || !telaPermitida(acao.view, perfil)) return false;
   return codigo === "sem_lista" ? canImportApprovedList(perfil) : true;
 }
 

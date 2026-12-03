@@ -128,7 +128,12 @@ import {
 import {
   ACAO_DA_PENDENCIA,
   editaisDaPendencia,
+  vagasSemAprovado,
 } from "../src/lib/visao-geral/visao-geral.ts";
+import {
+  codigoDaVaga,
+  listasCurtasDosCargos,
+} from "../src/lib/visao-geral/lista-curta.ts";
 import {
   ETAPAS_DO_FLUXO,
   etapaDoFluxo,
@@ -1287,6 +1292,20 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
       expect(soAspas.errors[0]).toMatch(
         /campos obrigatórios vazios: modalidade/,
       );
+    });
+    it('código numérico com ".0" de planilha vira o código da Seleção; o resto fica como veio', () => {
+      const r = validateApprovedRows([
+        { ...esperado, codigo_vaga: " 183826.0 " },
+        { ...esperado, codigo_vaga: "183827.00", classificacao: 2 },
+        { ...esperado, codigo_vaga: "VG-01.0", classificacao: 3 },
+        { ...esperado, codigo_vaga: "183828.5", classificacao: 4 },
+      ]);
+      expect(r.rows.map((l) => l.codigo_vaga)).toEqual([
+        "183826",
+        "183827",
+        "VG-01.0",
+        "183828.5",
+      ]);
     });
     /*
     O Excel não grava linha vazia: `<row r="7">` logo depois de `<row r="3">`.
@@ -8056,6 +8075,217 @@ bloco("lib/pede-acao-da-visao-geral", () => {
       rotulo: "Atualizar status",
       view: "approved",
     });
+    expect(ACAO_DA_PENDENCIA.lista_curta).toEqual({
+      rotulo: "Abrir a lista",
+      view: "approved",
+    });
+    // Poucos aptos: a decisão (prorrogar, reabrir) não é de uma tela.
+    expect(ACAO_DA_PENDENCIA.poucos_aptos).toBeNull();
+  });
+
+  it("lista curta: do edital que mais falta para o que menos falta; as vagas somadas", () => {
+    const curta = (faltam: number) => ({ faltam, cargos: [], poucosAptos: [] });
+    const linhas = [
+      {
+        id: 1,
+        edital: "1/2026",
+        pos_resultado: ["lista_curta" as const],
+        lista_curta: curta(3),
+      },
+      {
+        id: 2,
+        edital: "2/2026",
+        pos_resultado: ["lista_curta" as const],
+        lista_curta: curta(31),
+      },
+      // Com a conta, mas sem a pendência (fora da janela): não soma.
+      { id: 3, edital: "3/2026", pos_resultado: [], lista_curta: curta(50) },
+    ];
+    expect(editaisDaPendencia(linhas, "lista_curta").map((l) => l.id)).toEqual([
+      2, 1,
+    ]);
+    expect(vagasSemAprovado(linhas)).toBe(34);
+  });
+});
+
+bloco("lib/lista-curta", () => {
+  /*
+    Lista curta e poucos aptos (02/12/2026), pela resposta de
+    listar_vagas_por_cargo_da_visao_geral: quadro (vagas imediatas por cargo),
+    vagas da Seleção (código, cargo, aptos) e lista (aprovados por código).
+  */
+  const resposta = {
+    quadro: [
+      // Edital A: com lista. Enfermeiro pelo cargo oficial; Técnico pelo texto.
+      { monitoramento_id: "A", cargo: "Enfermeiro", co_cargo: 1, vagas: 3 },
+      {
+        monitoramento_id: "A",
+        cargo: "Técnico de Enfermagem",
+        co_cargo: null,
+        vagas: 2,
+      },
+      { monitoramento_id: "A", cargo: "Psicólogo", co_cargo: null, vagas: 1 },
+      // Só cadastro reserva: sem vaga imediata, nunca é lista curta.
+      { monitoramento_id: "A", cargo: "Antropólogo", co_cargo: null, vagas: 0 },
+      // Edital B: sem lista, depois da análise.
+      { monitoramento_id: "B", cargo: "Enfermeiro", co_cargo: 1, vagas: 2 },
+      {
+        monitoramento_id: "B",
+        cargo: "Nutricionista",
+        co_cargo: null,
+        vagas: 2,
+      },
+      // Edital C: sem lista e sem aptos (análise não começou).
+      { monitoramento_id: "C", cargo: "Enfermeiro", co_cargo: 1, vagas: 5 },
+    ],
+    vagas: [
+      {
+        monitoramento_id: "A",
+        codigo: "10",
+        cargo: "Enfermeiro 40h - Polo Base X",
+        co_cargo: 1,
+        aptos: 9,
+      },
+      {
+        monitoramento_id: "A",
+        codigo: "11",
+        cargo: "Técnico de Enfermagem - Cadastro Reserva - DSEI X",
+        co_cargo: null,
+        aptos: 12,
+      },
+      {
+        monitoramento_id: "A",
+        codigo: "12",
+        cargo: "Antropólogo",
+        co_cargo: null,
+        aptos: 0,
+      },
+      {
+        monitoramento_id: "B",
+        codigo: "20",
+        cargo: "Enfermeiro",
+        co_cargo: 1,
+        aptos: 3,
+      },
+      {
+        monitoramento_id: "B",
+        codigo: "21",
+        cargo: "Nutricionista",
+        co_cargo: null,
+        aptos: 10,
+      },
+      {
+        monitoramento_id: "C",
+        codigo: "30",
+        cargo: "Enfermeiro",
+        co_cargo: 1,
+        aptos: null,
+      },
+    ],
+    lista: [
+      // O código de planilha ("10.0") casa com o da Seleção.
+      {
+        monitoramento_id: "A",
+        codigo_vaga: "10.0",
+        cargo: "Enfermeiro",
+        aprovados: 1,
+      },
+      {
+        monitoramento_id: "A",
+        codigo_vaga: "11",
+        cargo: "Técnico de Enfermagem",
+        aprovados: 2,
+      },
+      // Código sem vaga na Seleção: casa pelo texto do cargo.
+      {
+        monitoramento_id: "A",
+        codigo_vaga: "99",
+        cargo: "Psicólogo - Polo Y",
+        aprovados: 0,
+      },
+    ],
+  };
+
+  it('o código da vaga sem ".0" de planilha, sem o cargo colado e, sem código, a descrição', () => {
+    expect(codigoDaVaga(" 183826.0 ")).toBe("183826");
+    expect(codigoDaVaga("183826.000")).toBe("183826");
+    // SEDE 31/2025: a lista trouxe o código com o cargo.
+    expect(codigoDaVaga("128074 ASSISTENTE DE PROJETOS")).toBe("128074");
+    expect(codigoDaVaga("VG-01.0")).toBe("VG-01.0");
+    // Banca externa: a descrição da vaga, sem diferença de caixa nem de espaços.
+    expect(codigoDaVaga("Cargo 1:  Médico ‐ UBS Móvel")).toBe(
+      codigoDaVaga("CARGO 1: MÉDICO ‐ UBS MÓVEL"),
+    );
+    expect(codigoDaVaga(null)).toBe("");
+  });
+
+  it("vaga sem código (banca externa): a lista casa pela descrição da vaga", () => {
+    const porEdital = listasCurtasDosCargos({
+      quadro: [
+        { monitoramento_id: "P", cargo: "Médico", co_cargo: null, vagas: 2 },
+        {
+          monitoramento_id: "P",
+          cargo: "Enfermeiro",
+          co_cargo: null,
+          vagas: 1,
+        },
+      ],
+      vagas: [
+        {
+          monitoramento_id: "P",
+          codigo: null,
+          vaga: "CARGO 1: MÉDICO ‐ UBS MÓVEL ITATIAIA/RJ",
+          cargo: "CARGO 1: MÉDICO ‐ UBS MÓVEL ITATIAIA/RJ",
+        },
+        {
+          monitoramento_id: "P",
+          codigo: null,
+          vaga: "CARGO 2: ENFERMEIRO - UBS",
+          cargo: "CARGO 2: ENFERMEIRO - UBS",
+        },
+      ],
+      lista: [
+        // O cargo da lista não casa pelo texto ("Médico Itinerante"): só a descrição casa.
+        {
+          monitoramento_id: "P",
+          codigo_vaga: "Cargo 1: Médico ‐ UBS Móvel Itatiaia/RJ",
+          cargo: "Médico Itinerante",
+          aprovados: 2,
+        },
+        {
+          monitoramento_id: "P",
+          codigo_vaga: "CARGO 2: ENFERMEIRO - UBS",
+          cargo: "Outro nome",
+          aprovados: 0,
+        },
+      ],
+    });
+    expect(porEdital.get("P")?.cargos).toEqual([
+      { cargo: "Enfermeiro", vagas: 1, aprovados: 0, faltam: 1 },
+    ]);
+  });
+
+  it("com lista: os cargos com menos aprovados que vagas imediatas e quanto falta", () => {
+    const a = listasCurtasDosCargos(resposta).get("A");
+    expect(a).toEqual({
+      faltam: 3,
+      cargos: [
+        { cargo: "Enfermeiro", vagas: 3, aprovados: 1, faltam: 2 },
+        { cargo: "Psicólogo", vagas: 1, aprovados: 0, faltam: 1 },
+      ],
+      poucosAptos: [],
+    });
+  });
+
+  it("sem lista, com os aptos: menos de 2 aptos por vaga; sem aptos, nada", () => {
+    const porEdital = listasCurtasDosCargos(resposta);
+    expect(porEdital.get("B")).toEqual({
+      faltam: 0,
+      cargos: [],
+      poucosAptos: [{ cargo: "Enfermeiro", vagas: 2, aptos: 3 }],
+    });
+    expect(porEdital.has("C")).toBe(false);
+    expect(listasCurtasDosCargos(null).size).toBe(0);
   });
 });
 

@@ -36,7 +36,27 @@ export type Ordenacao = {
   campo: ColunaDaTabela | "";
   direcao: "asc" | "desc" | "";
 };
-export type Pendencia = "sem_lista" | "sem_status";
+export type Pendencia =
+  "sem_lista" | "sem_status" | "lista_curta" | "poucos_aptos";
+/** Um cargo com menos aprovados na lista que vagas imediatas (src/lib/visao-geral/lista-curta.ts). */
+export type CargoDaListaCurta = {
+  cargo: string;
+  vagas: number;
+  aprovados: number;
+  faltam: number;
+};
+/** Um cargo, ainda sem lista, com menos de 2 aptos por vaga imediata. */
+export type CargoComPoucosAptos = {
+  cargo: string;
+  vagas: number;
+  aptos: number;
+};
+export type ListaCurtaDoEdital = {
+  /** Vagas imediatas sem aprovado para chamar (soma dos cargos). */
+  faltam: number;
+  cargos: CargoDaListaCurta[];
+  poucosAptos: CargoComPoucosAptos[];
+};
 export type Atalho = "" | "criticos" | `pos:${Pendencia}`;
 export type Motivo = { codigo: string; rotulo: string; tom: string };
 export type LinhaDoMonitoramento = {
@@ -89,6 +109,8 @@ export type LinhaDoMonitoramento = {
   vagas_reabertas?: number;
   /** "N vagas reabertas no edital X", "Reabre N vagas do edital Y" (gaveta). */
   textos_da_reabertura?: readonly string[];
+  /** Lista curta e poucos aptos do edital, quando pedem ação (o Pede ação mostra os cargos). */
+  lista_curta?: ListaCurtaDoEdital | null;
 };
 export type LinhaDaVisaoGeral = LinhaDoMonitoramento & {
   fase: string;
@@ -130,6 +152,11 @@ export type Acompanhamento = {
     linhas: readonly LinhaDoMonitoramento[],
   ) => ReadonlyMap<string, ReaberturaDaLinha>;
   listasPorEdital: Map<string, ListaDoAcompanhamento>;
+  /**
+   * Lista curta e poucos aptos por edital (`listasCurtasDosCargos`,
+   * src/lib/visao-geral/lista-curta.ts, sob demanda); ausente = cargos não carregados.
+   */
+  listasCurtas?: ReadonlyMap<string, ListaCurtaDoEdital>;
   /** A 1ª e a última admissão por edital; ausente = não carregada. */
   admissoesPorEdital?: Map<string, AdmissoesDoEdital>;
   /** A marcação manual de crítico por edital (`criticos_manuais`); ausente = não carregada. */

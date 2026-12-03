@@ -57,9 +57,18 @@ trabalho). De cima para baixo:
   lista sem status; contratação abaixo de 50% e desistências saíram em 18/11/2026) numa lista. Os
   críticos filtram a página; a pendência do pós-resultado abre os editais dela, do mesmo recorte
   (`EditaisDaPendencia`, `editaisDaPendencia`/`ACAO_DA_PENDENCIA`), cada um com a ação: "Importar
-  lista" vai a Editais e abre o modal "Listas do edital"; "Atualizar status", à Lista de aprovados
-  no edital. A volta destaca a linha (`sairPelaLinha`); "Mostrar só esses na página" é o filtro de
-  antes. Nas fases, só as
+  lista" vai a Editais e abre o modal "Listas do edital"; "Atualizar status" e "Abrir a lista", à
+  Lista de aprovados no edital. A volta destaca a linha (`sairPelaLinha`); "Mostrar só esses na
+  página" é o filtro de antes. Desde 02/12/2026 (estudo das vagas ociosas: um número por etapa
+  previu tão bem quanto um modelo) há mais duas, da conta de `src/lib/visao-geral/lista-curta.ts`
+  sobre os cargos (`listar_vagas_por_cargo_da_visao_geral`, que ganhou `aptos` e o código da lista
+  sem ".0" na migration `20261202150000`): **Lista curta** (o cargo tem menos aprovados na lista
+  vigente que vagas imediatas; "N vagas sem aprovado", menos as que um edital mais novo já
+  reabriu; até 180 dias depois do fim do cronograma e fora do "Concluído" à mão) e **Poucos
+  aptos** (sem lista, nas fases Recursos, Entrevistas e Resultado, menos de 2 aptos por vaga
+  imediata; sem ação na tela). A gaveta mostra os cargos de cada edital e, na lista curta com
+  vagas já reabertas, quantas e em que edital ("23 vagas sem aprovado nos cargos; 15 já
+  reabertas no edital 125/2026"), para a conta fechar com o total. Nas fases, só as
   com edital aberto, sem as vazias, e numa linha os com cronograma encerrado, os concluídos
   (digitados à mão) e os cancelados.
 - **Mapa**: na Saúde Indígena, o cartão do Mapa (o mapa grande foi para a aba Mapa em 18/11/2026);

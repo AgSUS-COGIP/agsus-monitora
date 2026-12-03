@@ -6,6 +6,7 @@ import type {
   FiltrosDaVisaoGeral,
   LinhaDoMonitoramento,
   LinhaDaVisaoGeral,
+  ListaCurtaDoEdital,
   ListaDoAcompanhamento,
   AdmissoesDoEdital,
   EtapaDoAcompanhamento,
@@ -339,13 +340,71 @@ function pendenciasDaLinha(
   linha: LinhaDoMonitoramento,
   lista: ListaDoAcompanhamento | null,
   temListas: boolean,
+  curta: ListaCurtaDoEdital | null,
+  hoje: string | undefined,
 ): Pendencia[] {
-  if (ehCancelado(linha) || !temResultado(linha)) return [];
+  if (ehCancelado(linha)) return [];
   const codigos: Pendencia[] = [];
-  if (temListas && !lista) codigos.push("sem_lista");
-  if (lista && num(lista.aprovados) > 0 && num(lista.com_status) === 0)
-    codigos.push("sem_status");
+  if (temResultado(linha)) {
+    if (temListas && !lista) codigos.push("sem_lista");
+    if (lista && num(lista.aprovados) > 0 && num(lista.com_status) === 0)
+      codigos.push("sem_status");
+  }
+  if (curta && lista && curta.faltam > 0 && listaCurtaPedeAcao(linha, hoje))
+    codigos.push("lista_curta");
+  if (
+    curta?.poucosAptos.length &&
+    temListas &&
+    !lista &&
+    FASES_DOS_POUCOS_APTOS.has(txt(linha.fase))
+  )
+    codigos.push("poucos_aptos");
   return codigos;
+}
+
+/*
+  Lista curta e poucos aptos (02/12/2026; a conta, src/lib/visao-geral/lista-curta.ts):
+  - Lista curta pede ação enquanto ainda dá para agir: não no "Concluído" digitado à mão, e até
+    JANELA_DA_LISTA_CURTA_DIAS depois do fim do cronograma (as contratações param de subir entre
+    60 e 120 dias; depois disso a vaga já é ociosa, e a reaberta sai da conta, abaixo).
+  - Poucos aptos só depois da análise e antes da lista (recursos, entrevistas, resultado): durante
+    a análise os aptos ainda sobem.
+*/
+const JANELA_DA_LISTA_CURTA_DIAS = 180;
+const FASES_DOS_POUCOS_APTOS = new Set([
+  "Recursos",
+  "Entrevistas",
+  "Resultado",
+]);
+
+function listaCurtaPedeAcao(linha: LinhaDoMonitoramento, hoje?: string) {
+  if (txt(linha.fase) === "Concluído") return false;
+  const fim = diaEmMs(linha.data_fim);
+  const agora = diaEmMs(hoje);
+  if (fim === null || agora === null) return true;
+  return agora - fim <= JANELA_DA_LISTA_CURTA_DIAS * 86_400_000;
+}
+
+/* "AAAA-MM-DD…" em milissegundos (UTC); sem data, nulo. */
+function diaEmMs(valor: unknown): number | null {
+  const achado = txt(valor).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return achado
+    ? Date.UTC(Number(achado[1]), Number(achado[2]) - 1, Number(achado[3]))
+    : null;
+}
+
+/*
+  A lista curta da linha: as vagas que um edital mais novo já reabriu saem do que falta (elas
+  contam lá); sem nada a faltar nem poucos aptos, nula.
+*/
+function listaCurtaDaLinha(
+  curta: ListaCurtaDoEdital | null | undefined,
+  reabertas: number,
+): ListaCurtaDoEdital | null {
+  if (!curta) return null;
+  const faltam = Math.max(0, curta.faltam - reabertas);
+  if (!faltam && !curta.poucosAptos.length) return null;
+  return { ...curta, faltam, cargos: faltam ? curta.cargos : [] };
 }
 
 /*
@@ -422,12 +481,17 @@ export function enriquecerLinhas(
     const lista = acompanhamento?.listasPorEdital?.get(id) || null;
     const marcacao = acompanhamento?.criticosPorEdital?.get(id) || null;
     const admissoes = acompanhamento?.admissoesPorEdital?.get(id) || null;
+    const curta = listaCurtaDaLinha(
+      acompanhamento?.listasCurtas?.get(id),
+      linha.vagas_reabertas,
+    );
     return {
       ...linha,
       status: statusDaVisaoGeral(linha),
       ciclo: cicloPadronizado(linha?.ciclo),
       atencao: motivosDeAtencao(linha, { hoje, etapas, limites, marcacao }),
-      pos_resultado: pendenciasDaLinha(linha, lista, temListas),
+      pos_resultado: pendenciasDaLinha(linha, lista, temListas, curta, hoje),
+      lista_curta: curta,
       desistentes: lista ? num(lista.desistentes) : 0,
       ...resultadoDaLista(lista),
       primeira_admissao: admissoes?.primeira ?? null,
@@ -445,22 +509,40 @@ export const PENDENCIAS_POS_RESULTADO: readonly {
 }[] = Object.freeze([
   Object.freeze({ codigo: "sem_lista", rotulo: "Sem lista de aprovados" }),
   Object.freeze({ codigo: "sem_status", rotulo: "Lista sem status" }),
+  Object.freeze({ codigo: "lista_curta", rotulo: "Lista curta" }),
+  Object.freeze({ codigo: "poucos_aptos", rotulo: "Poucos aptos" }),
 ] as const);
 
 /*
   "Pede ação" (paineis.tsx): o clique numa pendência abre os editais dela, do
   mesmo recorte da página, cada um com a ação que a resolve. "Sem lista de
   aprovados" importa a lista (o modal "Listas do edital", aberto em Editais);
-  "Lista sem status" atualiza os status na Lista de aprovados, já no edital.
+  "Lista sem status" e "Lista curta" abrem a Lista de aprovados, já no edital.
+  "Poucos aptos" não tem ação na tela (a decisão é de prorrogar ou reabrir): a
+  gaveta mostra os cargos.
 */
 export const ACAO_DA_PENDENCIA: Readonly<
-  Record<Pendencia, { rotulo: string; view: "nucleo" | "approved" }>
+  Record<Pendencia, { rotulo: string; view: "nucleo" | "approved" } | null>
 > = Object.freeze({
   sem_lista: Object.freeze({ rotulo: "Importar lista", view: "nucleo" }),
   sem_status: Object.freeze({ rotulo: "Atualizar status", view: "approved" }),
+  lista_curta: Object.freeze({ rotulo: "Abrir a lista", view: "approved" }),
+  poucos_aptos: null,
 });
 
-/** Os editais da pendência entre as linhas (as do recorte), pelo número do edital. */
+/** Quantas vagas imediatas a lista curta deixa sem aprovado, nas linhas da pendência. */
+export function vagasSemAprovado(
+  linhas: readonly LinhaDoMonitoramento[] | null | undefined,
+): number {
+  return (Array.isArray(linhas) ? linhas : [])
+    .filter((linha) => (linha?.pos_resultado || []).includes("lista_curta"))
+    .reduce((soma, linha) => soma + (linha.lista_curta?.faltam ?? 0), 0);
+}
+
+/**
+ * Os editais da pendência entre as linhas (as do recorte), pelo número do
+ * edital; na lista curta, do que mais falta para o que menos falta.
+ */
 export function editaisDaPendencia<T extends LinhaDoMonitoramento>(
   linhas: readonly T[] | null | undefined,
   codigo: Pendencia,
@@ -469,9 +551,13 @@ export function editaisDaPendencia<T extends LinhaDoMonitoramento>(
     .filter((linha) => (linha?.pos_resultado || []).includes(codigo))
     .sort(
       (a, b) =>
+        (codigo === "lista_curta"
+          ? (b.lista_curta?.faltam ?? 0) - (a.lista_curta?.faltam ?? 0)
+          : 0) ||
         txt(a.edital).localeCompare(txt(b.edital), "pt-BR", {
           numeric: true,
-        }) || txt(a.unidade).localeCompare(txt(b.unidade), "pt-BR"),
+        }) ||
+        txt(a.unidade).localeCompare(txt(b.unidade), "pt-BR"),
     );
 }
 
@@ -1360,6 +1446,7 @@ export function linhasDaResposta(
     // Estes valores são calculados de novo pelo enriquecimento.
     delete linha.atencao;
     delete linha.pos_resultado;
+    delete linha.lista_curta;
     delete linha.desistentes;
     delete linha.aprovados;
     delete linha.cadastro_reserva;

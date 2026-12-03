@@ -36,6 +36,15 @@ function cleanText(value: unknown) {
 }
 
 /*
+  O código da vaga como a Seleção o grava: planilha exportada por outro programa
+  traz o número como "183826.0", e a lista deixava de casar com as vagas da
+  Seleção (3 editais em 02/12/2026; migration 20261202150000).
+*/
+function codigoDaVaga(value: unknown) {
+  return cleanText(value).replace(/^(\d+)\.0+$/, "$1");
+}
+
+/*
   A modalidade como o banco guarda: sem aspas e com "; " entre as modalidades.
   A planilha de resultado traz a célula como `"Ampla concorrência"`,
   `"Ampla concorrência", "Pretos e pardos"` ou com aspas tipográficas; sem limpar,
@@ -139,7 +148,7 @@ export function validateApprovedRows(
     }
 
     rows.push({
-      codigo_vaga: cleanText(row.codigo_vaga),
+      codigo_vaga: codigoDaVaga(row.codigo_vaga),
       cargo: cleanText(row.cargo),
       classificacao: classificationNumber,
       nota: scoreNumber,
