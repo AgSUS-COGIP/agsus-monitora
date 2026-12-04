@@ -4673,6 +4673,30 @@ bloco("modulos/acessos", () => {
         p_areas: null,
       });
     });
+
+    it("já atendido por outra mudança: diz que já tem esse acesso e fica só Recusar", async () => {
+      // 04/12/2026: pediu Editor como Avaliador e depois mudou para um grupo que já dava Editor.
+      await montar({
+        perfil: ADMIN,
+        teto: TETO_ADMIN,
+        extra: {
+          listar_solicitacoes_acesso: () => ({
+            data: [{ ...PEDIDO_DE_MAIS_ACESSO, nivel_atual: "admin" }],
+            error: null,
+          }),
+        },
+      });
+      await clicar(botao("Pendentes (1)"));
+      const linha = document.querySelector('[data-pedido="mais-acesso"]');
+      expect(linha.querySelector(".acessos-selo-atendido").textContent).toBe(
+        "Já tem esse acesso",
+      );
+      const botoes = [...linha.querySelectorAll("button")].map(
+        (b) => b.textContent,
+      );
+      expect(botoes).toContain("Recusar");
+      expect(botoes).not.toContain("Aprovar");
+    });
   });
 
   describe("Pendentes: pedido por área (20261021140000)", () => {

@@ -16,6 +16,7 @@ import {
   niveisParaPedir,
   oQueFoiPedido,
   oQueTemHoje,
+  pedidoJaAtendido,
   podePedirMaisAcesso,
   situacaoDoPedido,
   tiposParaPedir,
@@ -9100,6 +9101,50 @@ bloco("lib/pedido-de-mais-acesso", () => {
     expect(oQueTemHoje({ tipo: "GRUPO", grupo_atual_nome: "Usuário" })).toBe(
       "hoje: Usuário",
     );
+  });
+
+  it("pedido já atendido por outra mudança: nível igual ou maior, área que já tem, grupo em que já está", () => {
+    const modulo = (nivel_atual: string | null) =>
+      pedidoJaAtendido({
+        tipo: "MODULO",
+        recurso: "aprovados",
+        nivel: "editor",
+        nivel_atual,
+      });
+    expect(modulo("editor")).toBe(true);
+    expect(modulo("admin")).toBe(true);
+    expect(modulo("leitor")).toBe(false);
+    expect(modulo(null)).toBe(false);
+    expect(
+      pedidoJaAtendido({
+        tipo: "AREA",
+        area: "sede",
+        areas_atuais: ["projetos", "sede"],
+      }),
+    ).toBe(true);
+    expect(
+      pedidoJaAtendido({
+        tipo: "AREA",
+        area: "sede",
+        areas_atuais: ["projetos"],
+      }),
+    ).toBe(false);
+    expect(
+      pedidoJaAtendido({
+        tipo: "GRUPO",
+        grupo_solicitado: "contratador",
+        grupo_atual: "contratador",
+      }),
+    ).toBe(true);
+    expect(
+      pedidoJaAtendido({
+        tipo: "GRUPO",
+        grupo_solicitado: "contratador",
+        grupo_atual: "avaliador",
+      }),
+    ).toBe(false);
+    // Pedido de entrada (não é de mais acesso): nunca.
+    expect(pedidoJaAtendido({ tipo: "ACESSO" })).toBe(false);
   });
 
   it("a situação: pendente se cancela, recusado traz o motivo, entrada não conta", () => {

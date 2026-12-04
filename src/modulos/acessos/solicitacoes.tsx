@@ -15,6 +15,7 @@ import {
   ehPedidoDeMaisAcesso,
   oQueFoiPedido,
   oQueTemHoje,
+  pedidoJaAtendido,
 } from "../../lib/acessos/pedido-de-mais-acesso.ts";
 import { rotuloDaArea } from "../../lib/acessos/meus-acessos.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
@@ -371,6 +372,8 @@ function PedidoDeMaisAcesso({
   const nome = solicitacao.nome || solicitacao.email;
   const dia = diaEMes(solicitacao.created_at);
   const hoje = oQueTemHoje(solicitacao);
+  // Atendido por outra mudança depois do pedido: aprovar daria erro, só recusar.
+  const atendido = pedidoJaAtendido(solicitacao);
   const areas = (solicitacao.areas_atuais || []).map(rotuloDaArea).join(", ");
   return (
     <tr data-pedido="mais-acesso">
@@ -388,6 +391,11 @@ function PedidoDeMaisAcesso({
         <div className="acessos-pedido">
           <strong>{oQueFoiPedido(solicitacao)}</strong>
           {hoje ? <small>{hoje}</small> : null}
+          {atendido ? (
+            <Selo tom="aprovado" className="acessos-selo-atendido">
+              Já tem esse acesso
+            </Selo>
+          ) : null}
         </div>
         {solicitacao.justificativa ? (
           <p
@@ -409,20 +417,22 @@ function PedidoDeMaisAcesso({
           >
             Recusar
           </button>
-          <BotaoDeAcao
-            estado={estado}
-            acao={`aprovar:${solicitacao.id}`}
-            className="btn secondary"
-            onClick={() =>
-              void estado.aprovar(solicitacao, {
-                grupo: "",
-                coordenacao: "",
-                areas: null,
-              })
-            }
-          >
-            Aprovar
-          </BotaoDeAcao>
+          {atendido ? null : (
+            <BotaoDeAcao
+              estado={estado}
+              acao={`aprovar:${solicitacao.id}`}
+              className="btn secondary"
+              onClick={() =>
+                void estado.aprovar(solicitacao, {
+                  grupo: "",
+                  coordenacao: "",
+                  areas: null,
+                })
+              }
+            >
+              Aprovar
+            </BotaoDeAcao>
+          )}
         </span>
       </td>
     </tr>

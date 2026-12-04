@@ -203,6 +203,7 @@ export type PedidoDeMaisAcesso = {
   avaliado_em?: string | null;
   observacao_admin?: string | null;
   /** Só em Pendentes: o que a pessoa tem hoje. */
+  grupo_atual?: string | null;
   grupo_atual_nome?: string | null;
   nivel_atual?: string | null;
   areas_atuais?: readonly string[] | null;
@@ -239,6 +240,31 @@ export function oQueTemHoje(pedido: PedidoDeMaisAcesso | null): string {
       ? `hoje: ${pedido.areas_atuais.map(rotuloDaArea).join(", ")}`
       : "hoje: nenhuma área";
   return pedido.grupo_atual_nome ? `hoje: ${pedido.grupo_atual_nome}` : "";
+}
+
+/*
+  O pedido já foi atendido por outra mudança depois de feito (04/12/2026: a
+  pessoa pediu Editor como Avaliador e, 5 minutos depois, mudou para um grupo
+  que já dava Editor). Aprovar daria erro no banco ("A pessoa já tem esse
+  nível (ou mais)", "já tem esta área", "já está neste grupo"): em Pendentes
+  sai o Aprovar e fica só o Recusar. Sem a informação de hoje, falso.
+*/
+export function pedidoJaAtendido(pedido: PedidoDeMaisAcesso | null): boolean {
+  if (!pedido || !ehPedidoDeMaisAcesso(pedido)) return false;
+  if (pedido.tipo === "MODULO")
+    return (
+      Boolean(pedido.nivel_atual) &&
+      posicaoDoNivel(txt(pedido.nivel_atual)) >=
+        posicaoDoNivel(txt(pedido.nivel))
+    );
+  if (pedido.tipo === "AREA")
+    return Boolean(
+      pedido.area && (pedido.areas_atuais || []).includes(txt(pedido.area)),
+    );
+  return Boolean(
+    pedido.grupo_atual &&
+    txt(pedido.grupo_atual) === txt(pedido.grupo_solicitado),
+  );
 }
 
 export type SituacaoDoPedido = Readonly<{

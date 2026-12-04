@@ -86,7 +86,11 @@ gaveta mostra o último (aguardando, que se cancela; aprovado; recusado com o mo
 Pendentes ele vem com o selo "Mais acesso", o que pediu ao lado do que tem hoje e só Recusar e
 Aprovar: o banco concede exatamente o pedido (permissão individual, área ou grupo), com o teto do
 coordenador e as travas da matriz, e registra quem aprovou (`avaliado_por` e
-`TH_PERMISSAO_RECURSO`); ninguém vê nem aprova o próprio. O administrador global não pede. Regras
+`TH_PERMISSAO_RECURSO`); ninguém vê nem aprova o próprio. Pedido que outra mudança já atendeu
+depois de feito (nível igual ou maior, área que já tem, grupo em que já está; `pedidoJaAtendido`)
+mostra "Já tem esse acesso" e fica só com Recusar: aprovar daria erro no banco (04/12/2026, a
+pessoa pediu Editor como Avaliador e minutos depois mudou para um grupo que já dava Editor). O
+administrador global não pede. Regras
 em `src/lib/acessos/pedido-de-mais-acesso.ts`, estado em `src/app/casca/pedido-de-mais-acesso.ts`.
 Guardas: blocos `lib/pedido-de-mais-acesso` e `app/pedido-de-mais-acesso` (`demais-regras`),
 `app/pedir-mais-acesso` (na tela), "Pendentes: pedido de mais acesso" (`modulos/acessos`) e
