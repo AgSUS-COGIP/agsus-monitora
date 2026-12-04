@@ -37,8 +37,7 @@ beforeAll(async () => {
     insert into public."TB_ANALISE_CURRICULAR" values ('${CANDIDATO}', true, 'v1', 'c1', 'sede');
     insert into public."TB_EMPREGARE_CANDIDATO" values ('aviso@example.org', 'v1', 'c1', 'S'), ('outro@example.org', 'v2', 'c1', 'S');
   `);
-  await db.exec(readFileSync(`supabase/migrations/${NOME}`, "utf8"));
-  await db.exec(readFileSync(`supabase/ensaios/${NOME}`, "utf8"));
+  await db.exec(readFileSync(`tests/fixtures/sql-do-banco/${NOME}`, "utf8"));
 });
 
 afterAll(async () => {
@@ -74,6 +73,62 @@ async function enfileirar(
 }
 
 describe("fila de e-mails de convocações", () => {
+  // O que o ensaio conferia (saiu com a migration aplicada, regra do #712): só o robô
+  // (service_role) pega e conclui envios; o navegador só prevê e lista.
+  it("privilégios: o robô pega e conclui, o navegador só prevê e lista", async () => {
+    const pode = async (
+      papel: string,
+      objeto: string,
+      tipo: "function" | "table",
+    ) =>
+      (
+        await db.query<{ p: boolean }>(
+          tipo === "function"
+            ? "select has_function_privilege($1, $2, 'execute') as p"
+            : "select has_table_privilege($1, $2, 'select') as p",
+          [papel, objeto],
+        )
+      ).rows[0]!.p;
+    expect(
+      await pode(
+        "anon",
+        "public.prever_envios_convocacao(uuid,text,uuid[],text,text)",
+        "function",
+      ),
+    ).toBe(false);
+    expect(
+      await pode(
+        "authenticated",
+        "public.reivindicar_envio_convocacao()",
+        "function",
+      ),
+    ).toBe(false);
+    expect(
+      await pode(
+        "authenticated",
+        "public.concluir_envio_convocacao(uuid,uuid,text)",
+        "function",
+      ),
+    ).toBe(false);
+    expect(
+      await pode("authenticated", 'private."TL_ENVIO_CONVOCACAO"', "table"),
+    ).toBe(false);
+    expect(
+      await pode(
+        "service_role",
+        "public.reivindicar_envio_convocacao()",
+        "function",
+      ),
+    ).toBe(true);
+    expect(
+      await pode(
+        "authenticated",
+        "public.listar_envios_convocacao(uuid,text,integer)",
+        "function",
+      ),
+    ).toBe(true);
+  });
+
   it("valida a autorização e resolve apenas o endereço do cadastro da vaga certa", async () => {
     await expect(previa("contratacao", [CANDIDATO])).rejects.toMatchObject({
       code: "42501",

@@ -1,0 +1,99 @@
+name: Envio das convocações por e-mail
+
+# Job Python (scripts/processar_envios_convocacao.py): pega os e-mails de convocação da fila
+# (reivindicar_envio_convocacao, só service_role), envia um por um pelo SMTP institucional e grava
+# o resultado de cada um (concluir_envio_convocacao). Nunca reenvia um envio de resultado incerto.
+# A fila e a tela: migration 20261203135744 e docs/biblioteca/modulo-aprovados.md (Envios por e-mail).
+#
+# Quando roda:
+#   - pedido pelo banco (FC_DISPARAR_ROBO, tarefa agsus_envios_de_convocacao, a cada 10 minutos)
+#     só quando a fila está ativa (ST_FILA_ATIVA) e tem envio NA_FILA (migration 20261204120000);
+#   - pelo botão "Run workflow" desta aba Actions, inclusive no modo diagnostico.
+# Até 20 por execução e no máximo 6 execuções por hora: abaixo do limite diário da conta do Google.
+#
+# O REPOSITÓRIO É PÚBLICO e este log também: o job só imprime contagens e categorias, nunca
+# endereço, nome ou texto do e-mail.
+#
+# Secrets do repositório:
+#   SUPABASE_URL                 https://<projeto>.supabase.co (o mesmo dos outros robôs)
+#   SUPABASE_SERVICE_ROLE_KEY    chave service_role do Supabase (a mesma dos outros robôs)
+#   CONVOCACOES_SMTP_HOST        smtp.gmail.com
+#   CONVOCACOES_SMTP_PORT        587
+#   CONVOCACOES_SMTP_FROM        o endereço da caixa institucional que envia
+#   CONVOCACOES_SMTP_USER        o mesmo endereço (login)
+#   CONVOCACOES_SMTP_PASSWORD    a senha de app dessa caixa (nunca a senha normal do Google)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "normal = envia a fila; diagnostico = só testa conexão, TLS e login (não envia)"
+        type: choice
+        options:
+          - normal
+          - diagnostico
+        default: normal
+      limite:
+        description: "Quantos envios nesta execução (1 a 100)"
+        type: string
+        required: false
+        default: "20"
+      disparado_por:
+        description: "Pedido do Yeendé = id do usuário; agenda do banco = AGENDA; em branco = GitHub"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  enviar:
+    name: Fila → e-mail
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Uma execução por vez: a fila já não entrega o mesmo envio a dois, mas assim não há corrida.
+    concurrency:
+      group: envios-de-convocacao
+      cancel-in-progress: false
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          show-progress: false
+          persist-credentials: false
+
+      # Só biblioteca padrão: sem pip install.
+      - name: Configurar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      # Os inputs vão por variável de ambiente (nunca interpolados no shell).
+      - name: Enviar
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CONVOCACOES_SMTP_HOST: ${{ secrets.CONVOCACOES_SMTP_HOST }}
+          CONVOCACOES_SMTP_PORT: ${{ secrets.CONVOCACOES_SMTP_PORT }}
+          CONVOCACOES_SMTP_FROM: ${{ secrets.CONVOCACOES_SMTP_FROM }}
+          CONVOCACOES_SMTP_USER: ${{ secrets.CONVOCACOES_SMTP_USER }}
+          CONVOCACOES_SMTP_PASSWORD: ${{ secrets.CONVOCACOES_SMTP_PASSWORD }}
+          MODO: ${{ inputs.modo || 'normal' }}
+          LIMITE: ${{ inputs.limite || '20' }}
+          DISPARADO_POR: ${{ inputs.disparado_por }}
+        run: |
+          if [ -z "$CONVOCACOES_SMTP_HOST" ] || [ -z "$CONVOCACOES_SMTP_PORT" ]; then
+            echo "::error::Faltam os segredos CONVOCACOES_SMTP_* do repositório."
+            exit 1
+          fi
+          case "$LIMITE" in
+            ''|*[!0-9]*) echo "::error::limite deve ser um número de 1 a 100."; exit 1 ;;
+          esac
+          if [ "$MODO" = "diagnostico" ]; then
+            python scripts/processar_envios_convocacao.py --diagnostico
+          else
+            python scripts/processar_envios_convocacao.py --limite "$LIMITE"
+          fi

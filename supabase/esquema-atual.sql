@@ -3997,6 +3997,50 @@ $$;
 COMMENT ON FUNCTION private."FC_DESEMPATE_CLASSIFICACAO_JSON"(p_desempate uuid) IS 'Um sorteio ou decisão manual registrado (para a tela).';
 
 --
+-- Name: FC_DESTINATARIOS_ENVIO_CONVOCACAO(uuid, text, uuid[]); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_DESTINATARIOS_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text, p_ids uuid[]) RETURNS TABLE(id uuid, nome text, email text, motivo text)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $_$
+  with elegiveis as (
+    select c.id, c.nome, c."CO_ANALISE_CURRICULAR" as analise
+      from public."TB_CANDIDATO_APROVADO" c
+      join public."TB_LISTA_APROVADO" l on l.id = c.lista_id
+     where p_tipo = 'contratacao' and l.edital_id = p_edital::text and l.ativo and l.vigente
+       and c.id = any(p_ids) and c.removido_em is null and (c.status is null or c.status = 'Convocado')
+    union all
+    select e."CO_ENTREVISTA", e."NO_CANDIDATO", e."CO_ANALISE_CURRICULAR"
+      from public."TB_ENTREVISTA" e
+     where p_tipo = 'entrevista' and e."CO_MONITORAMENTO" = p_edital
+       and e."CO_ENTREVISTA" = any(p_ids) and e."ST_ATIVO" = 'S' and e."TP_ORIGEM" = 'sistema'
+       and e."ST_COMPARECEU" is null and e."DT_CONCLUSAO" is null
+       and e."CO_ANALISE_CURRICULAR" in (select c.analise from private."FC_CONVOCADOS_DA_LISTA"(private."FC_LISTA_CONVOCACAO_VIGENTE"(p_edital)) as c(analise))
+  ), enderecos as (
+    select e.id, e.nome, contatos.email, contatos.quantidade
+      from elegiveis e
+      left join public."TB_ANALISE_CURRICULAR" a on a.id = e.analise and a.ativo
+      left join public."TB_MONITORAMENTO_INDIGENA" m on m.id = p_edital
+      cross join lateral (
+        select min(lower(btrim(c."DS_EMAIL"))) as email, count(distinct lower(btrim(c."DS_EMAIL"))) as quantidade
+          from public."TB_EMPREGARE_CANDIDATO" c
+         where c."CO_VAGA" = a.codigo_vaga and c."CO_CANDIDATO_EMPREGARE" = a.id_origem
+           and a."CO_AREA" = m."CO_AREA" and c."ST_REGISTRO_ATIVO" = 'S'
+           and length(btrim(c."DS_EMAIL")) <= 254 and btrim(c."DS_EMAIL") ~* '^[a-z0-9._%+!#$&=~-]+@[a-z0-9.-]+\.[a-z]{2,}$'
+           and lower(btrim(c."DS_EMAIL")) !~ '\.(invalid|test|localhost)$'
+      ) contatos
+  )
+  select pedido.id, coalesce(e.nome, 'Registro indisponível'),
+         case when e.quantidade = 1 then e.email end,
+         case when e.id is null then 'Fora da convocação vigente'
+              when e.quantidade = 0 then 'Sem e-mail verificável no Empregare'
+              when e.quantidade > 1 then 'Contatos divergentes no Empregare' end
+    from (select distinct u.id from unnest(p_ids) u(id)) pedido
+    left join enderecos e on e.id = pedido.id;
+$_$;
+
+--
 -- Name: FC_DIAS_DOS_INTERVALOS(jsonb, boolean, date); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -5496,6 +5540,28 @@ $$;
 --
 
 COMMENT ON FUNCTION private."FC_EXIGIR_ENTREVISTAS_EDITAL"(p_edital uuid, p_minimo integer) IS 'Barra quem não tem entrevistas no nível pedido (1 leitor, 2 editor) ou não tem a área/edital; devolve a área do edital.';
+
+--
+-- Name: FC_EXIGIR_ENVIO_CONVOCACAO(uuid, text); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text) RETURNS void
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+begin
+  if p_edital is null or (select auth.uid()) is null then
+    raise exception 'Sessão ou edital indisponível.' using errcode = '42501';
+  end if;
+  if p_tipo = 'entrevista' then
+    perform private."FC_EXIGIR_ENTREVISTAS_EDITAL"(p_edital, 2);
+  elsif p_tipo = 'contratacao' and coalesce(private.pode_recurso('aprovados', 2), false) then
+    perform private."FC_EXIGIR_AREA_EDITAL"(p_edital::text);
+  else
+    raise exception 'Sem permissão para as convocações deste edital.' using errcode = '42501';
+  end if;
+end;
+$$;
 
 --
 -- Name: FC_EXIGIR_EXECUCAO_CONFERENCIA(text); Type: FUNCTION; Schema: private; Owner: -
@@ -22884,6 +22950,26 @@ $$;
 COMMENT ON FUNCTION public.concluir_entrevista(p_entrevista uuid) IS 'Conclui a entrevista (só leitura até reabrir): entrevistas >= editor; exige o comparecimento, com presença todas as notas (parecer calculado) e, em Inapto ou falta, a justificativa da banca. Devolve obter_entrevistas_do_edital (20261117050000).';
 
 --
+-- Name: concluir_envio_convocacao(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.concluir_envio_convocacao(p_envio uuid, p_token uuid, p_resultado text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if p_resultado is null or p_resultado not in ('ACEITO_SMTP', 'REJEITADO_SMTP', 'DESTINATARIO_RECUSADO', 'SMTP_INDISPONIVEL', 'RESPOSTA_INDETERMINADA') then
+    raise exception 'Resultado inválido.' using errcode = '22023';
+  end if;
+  update private."TL_ENVIO_CONVOCACAO"
+     set "DS_RESULTADO" = p_resultado, "DT_RESULTADO" = now(),
+         "TP_SITUACAO" = case p_resultado when 'ACEITO_SMTP' then 'ENVIADO' when 'RESPOSTA_INDETERMINADA' then 'INCERTO' else 'FALHOU' end
+   where "CO_ENVIO" = p_envio and "CO_PROCESSAMENTO" = p_token and "TP_SITUACAO" = 'PROCESSANDO';
+  return found or exists (select 1 from private."TL_ENVIO_CONVOCACAO" where "CO_ENVIO" = p_envio and "CO_PROCESSAMENTO" = p_token and "DS_RESULTADO" = p_resultado);
+end;
+$$;
+
+--
 -- Name: concluir_ficha(uuid, integer, integer, jsonb, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -25048,6 +25134,49 @@ $$;
 --
 
 COMMENT ON FUNCTION public.distribuir_fichas(p_edital uuid, p_atribuicoes jsonb, p_motivo text) IS 'Distribuição inicial, redistribuição e devolução à fila pela coordenação (a prévia é da tela: src/lib/avaliacao-documental/distribuicao.js). p_atribuicoes [{ficha, versao, usuario}] (usuario nulo = devolver à fila): confere a versão de todas antes (40001, nada grava), recusa ficha concluída ou fora do lote (AM-6.3) e pessoa que não analisa a vaga; redistribuir e devolver exigem motivo (10 a 2.000); a reserva cai; tudo vai ao histórico. Só a coordenação do edital.';
+
+--
+-- Name: enfileirar_envios_convocacao(uuid, uuid, text, uuid[], text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enfileirar_envios_convocacao(p_lote uuid, p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text, p_confirmacao text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_previa jsonb;
+  v_lote private."TB_LOTE_ENVIO_CONVOCACAO";
+begin
+  perform private."FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital, p_tipo);
+  if p_lote is null or p_confirmacao is null then raise exception 'Confira a prévia antes de enfileirar.' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_lote::text, 0));
+  select * into v_lote from private."TB_LOTE_ENVIO_CONVOCACAO" l where l."CO_LOTE" = p_lote;
+  if found then
+    if v_lote."CO_EDITAL" = p_edital and v_lote."TP_CONVOCACAO" = p_tipo and v_lote."CO_AUTOR" = (select auth.uid()) and v_lote."DS_PREVIA" = p_confirmacao then return p_lote; end if;
+    raise exception 'Identificação de lote já usada.' using errcode = 'PT409';
+  end if;
+  if not coalesce((select "ST_FILA_ATIVA" from private."TB_CONFIG_ENVIO_CONVOCACAO"), false) then
+    raise exception 'Processamento de e-mails ainda indisponível.' using errcode = 'PT503';
+  end if;
+  v_previa := public.prever_envios_convocacao(p_edital, p_tipo, p_ids, p_assunto, p_mensagem);
+  if (v_previa ->> 'confirmacao') is distinct from p_confirmacao then
+    raise exception 'A prévia mudou. Confira novamente os destinatários e a mensagem.' using errcode = 'PT409';
+  end if;
+  if exists (select 1 from jsonb_array_elements(v_previa -> 'destinatarios') d where d ->> 'motivo' is not null or d ->> 'email' is null) then
+    raise exception 'Há destinatários impedidos. Revise a seleção.' using errcode = '22023';
+  end if;
+  insert into private."TB_LOTE_ENVIO_CONVOCACAO" values (p_lote, p_edital, (select auth.uid()), p_tipo, v_previa ->> 'assunto', v_previa ->> 'mensagem', p_confirmacao);
+  begin
+    insert into private."TL_ENVIO_CONVOCACAO" ("CO_LOTE", "CO_ORIGEM", "NO_DESTINATARIO", "DS_EMAIL", "DS_ENVIO")
+    select p_lote, d.id, d.nome, d.email,
+           encode(sha256(convert_to(jsonb_build_array(p_edital, p_tipo, d.email, v_previa ->> 'assunto', v_previa ->> 'mensagem')::text, 'UTF8')), 'hex')
+      from jsonb_to_recordset(v_previa -> 'destinatarios') as d(id uuid, nome text, email text);
+  exception when unique_violation then
+    raise exception 'Uma mensagem idêntica já foi registrada para um dos destinatários. Consulte o histórico.' using errcode = 'PT409';
+  end;
+  return p_lote;
+end;
+$$;
 
 --
 -- Name: escolher_lista_da_contratacao(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
@@ -32001,6 +32130,30 @@ $_$;
 COMMENT ON FUNCTION public.listar_eliminados_fila(p_edital uuid, p_vaga text, p_modalidade text, p_busca text, p_ordem text, p_sentido text, p_apos jsonb, p_limite integer) IS 'Aba Eliminados da fila em páginas (a tela pede 50): vaga, modalidade, busca e ordem no banco, cursor estável, total do recorte; linhas no formato da fila. Leitor da Avaliação documental (analista: só as vagas dele).';
 
 --
+-- Name: listar_envios_convocacao(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.listar_envios_convocacao(p_edital uuid, p_tipo text, p_offset integer DEFAULT 0) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform private."FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital, p_tipo);
+  return (select coalesce(jsonb_agg(to_jsonb(linha) order by linha.criado_em desc, linha.id), '[]'::jsonb)
+    from (
+      select e."CO_ENVIO" as id, e."NO_DESTINATARIO" as nome, e."DS_EMAIL" as email,
+             l."DS_ASSUNTO" as assunto, l."DS_MENSAGEM" as mensagem, l."DT_CRIACAO" as criado_em,
+             e."DT_RESULTADO" as atualizado_em,
+             case when e."TP_SITUACAO" = 'PROCESSANDO' and e."DT_PROCESSAMENTO" < now() - interval '15 minutes' then 'INCERTO' else e."TP_SITUACAO" end as situacao,
+             e."DS_RESULTADO" as resultado
+        from private."TB_LOTE_ENVIO_CONVOCACAO" l join private."TL_ENVIO_CONVOCACAO" e using ("CO_LOTE")
+       where l."CO_EDITAL" = p_edital and l."TP_CONVOCACAO" = p_tipo
+       order by l."DT_CRIACAO" desc, e."CO_ENVIO" offset greatest(coalesce(p_offset, 0), 0) limit 51
+    ) linha);
+end;
+$$;
+
+--
 -- Name: listar_erros_da_aplicacao(text, text, timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -38643,6 +38796,36 @@ end;
 $$;
 
 --
+-- Name: prever_envios_convocacao(uuid, text, uuid[], text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.prever_envios_convocacao(p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_assunto text := btrim(coalesce(p_assunto, ''));
+  v_mensagem text := btrim(coalesce(p_mensagem, ''));
+  v_destinatarios jsonb;
+begin
+  perform private."FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital, p_tipo);
+  if coalesce(cardinality(p_ids), 0) not between 1 and 100 or array_position(p_ids, null) is not null
+     or length(v_assunto) not between 1 and 200 or v_assunto ~ '[[:cntrl:]]'
+     or length(v_mensagem) not between 1 and 10000 then
+    raise exception 'Revise os destinatários, o assunto e a mensagem.' using errcode = '22023';
+  end if;
+  select jsonb_agg(jsonb_build_object('id', d.id, 'nome', d.nome, 'email', d.email, 'motivo',
+         coalesce(d.motivo, case when count_email > 1 then 'Mesmo e-mail em mais de uma linha da seleção' end)) order by d.id)
+    into v_destinatarios
+    from (select d.*, count(*) over (partition by d.email) as count_email
+            from private."FC_DESTINATARIOS_ENVIO_CONVOCACAO"(p_edital, p_tipo, p_ids) d) d;
+  return jsonb_build_object('assunto', v_assunto, 'mensagem', v_mensagem, 'destinatarios', v_destinatarios,
+    'fila_ativa', coalesce((select "ST_FILA_ATIVA" from private."TB_CONFIG_ENVIO_CONVOCACAO"), false),
+    'confirmacao', encode(sha256(convert_to(jsonb_build_array(p_edital, p_tipo, v_assunto, v_mensagem, v_destinatarios)::text, 'UTF8')), 'hex'));
+end;
+$$;
+
+--
 -- Name: previa_importacao_da_planilha(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -40986,6 +41169,38 @@ $$;
 --
 
 COMMENT ON FUNCTION public.reiniciar_fichas_do_edital(p_edital uuid, p_motivo text) IS 'Só admin global: volta ao início toda ficha iniciada do edital SEM ficha trabalhada (20261022210000): com ficha CONCLUIDA ou EM_ANALISE/REVISAR com lançamento, recusa (55000) e orienta o pedido com dois administradores (pedir/aprovar_reinicio_fichas_do_edital). Motivo de 10 a 2.000 e histórico REINICIAR por ficha; recusa edital congelado ou encerrado (FC_REINICIAR_FICHAS_DO_EDITAL).';
+
+--
+-- Name: reivindicar_envio_convocacao(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reivindicar_envio_convocacao() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_envio private."TL_ENVIO_CONVOCACAO";
+  v_lote private."TB_LOTE_ENVIO_CONVOCACAO";
+  v_token uuid := gen_random_uuid();
+begin
+  if not coalesce((select "ST_FILA_ATIVA" from private."TB_CONFIG_ENVIO_CONVOCACAO"), false) then return null; end if;
+  select e.* into v_envio from private."TL_ENVIO_CONVOCACAO" e
+    join private."TB_LOTE_ENVIO_CONVOCACAO" l using ("CO_LOTE")
+   where e."TP_SITUACAO" = 'NA_FILA'
+   order by l."DT_CRIACAO", e."CO_ENVIO" limit 1 for update of e skip locked;
+  if not found then return null; end if;
+  select * into strict v_lote from private."TB_LOTE_ENVIO_CONVOCACAO" l where l."CO_LOTE" = v_envio."CO_LOTE";
+  if not exists (select 1 from private."FC_DESTINATARIOS_ENVIO_CONVOCACAO"(v_lote."CO_EDITAL", v_lote."TP_CONVOCACAO", array[v_envio."CO_ORIGEM"]) d
+                  where d.motivo is null and d.email = v_envio."DS_EMAIL") then
+    update private."TL_ENVIO_CONVOCACAO" set "TP_SITUACAO" = 'CANCELADO', "DS_RESULTADO" = 'DESTINATARIO_ALTERADO', "DT_RESULTADO" = now()
+     where "CO_ENVIO" = v_envio."CO_ENVIO";
+    return jsonb_build_object('cancelado', true);
+  end if;
+  update private."TL_ENVIO_CONVOCACAO" set "TP_SITUACAO" = 'PROCESSANDO', "CO_PROCESSAMENTO" = v_token, "DT_PROCESSAMENTO" = now()
+   where "CO_ENVIO" = v_envio."CO_ENVIO";
+  return jsonb_build_object('id', v_envio."CO_ENVIO", 'token', v_token, 'email', v_envio."DS_EMAIL", 'assunto', v_lote."DS_ASSUNTO", 'mensagem', v_lote."DS_MENSAGEM");
+end;
+$$;
 
 --
 -- Name: remover_anexo_candidato_aprovado(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -48003,6 +48218,46 @@ COMMENT ON COLUMN private."TA_PAINEL_ENTREVISTA"."DT_GERACAO" IS 'Quando o pacot
 COMMENT ON COLUMN private."TA_PAINEL_ENTREVISTA"."NU_DURACAO_MS" IS 'Quanto levou para montar (ms).';
 
 --
+-- Name: TB_CONFIG_ENVIO_CONVOCACAO; Type: TABLE; Schema: private; Owner: -
+--
+
+CREATE TABLE private."TB_CONFIG_ENVIO_CONVOCACAO" (
+    "CO_CONFIG" boolean NOT NULL,
+    "ST_FILA_ATIVA" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "TB_CONFIG_ENVIO_CONVOCACAO_CO_CONFIG_check" CHECK ("CO_CONFIG")
+);
+
+--
+-- Name: TABLE "TB_CONFIG_ENVIO_CONVOCACAO"; Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON TABLE private."TB_CONFIG_ENVIO_CONVOCACAO" IS 'Ativação operacional da fila após disponibilizar o processador no relay SMTP autorizado.';
+
+--
+-- Name: TB_LOTE_ENVIO_CONVOCACAO; Type: TABLE; Schema: private; Owner: -
+--
+
+CREATE TABLE private."TB_LOTE_ENVIO_CONVOCACAO" (
+    "CO_LOTE" uuid NOT NULL,
+    "CO_EDITAL" uuid NOT NULL,
+    "CO_AUTOR" uuid NOT NULL,
+    "TP_CONVOCACAO" text NOT NULL,
+    "DS_ASSUNTO" text NOT NULL,
+    "DS_MENSAGEM" text NOT NULL,
+    "DS_PREVIA" text NOT NULL,
+    "DT_CRIACAO" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "TB_LOTE_ENVIO_CONVOCACAO_DS_ASSUNTO_check" CHECK (((length("DS_ASSUNTO") >= 1) AND (length("DS_ASSUNTO") <= 200))),
+    CONSTRAINT "TB_LOTE_ENVIO_CONVOCACAO_DS_MENSAGEM_check" CHECK (((length("DS_MENSAGEM") >= 1) AND (length("DS_MENSAGEM") <= 10000))),
+    CONSTRAINT "TB_LOTE_ENVIO_CONVOCACAO_TP_CONVOCACAO_check" CHECK (("TP_CONVOCACAO" = ANY (ARRAY['contratacao'::text, 'entrevista'::text])))
+);
+
+--
+-- Name: TABLE "TB_LOTE_ENVIO_CONVOCACAO"; Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON TABLE private."TB_LOTE_ENVIO_CONVOCACAO" IS 'Mensagem e escopo revisados pelo operador antes de colocar uma convocação na fila.';
+
+--
 -- Name: TB_PENDENCIA_COORDENADA_LOCAL; Type: TABLE; Schema: private; Owner: -
 --
 
@@ -48706,6 +48961,32 @@ COMMENT ON COLUMN private."TL_CHAVE_DA_CARGA"."DS_CHAVE_ORIGEM" IS 'A chave da l
 --
 
 COMMENT ON COLUMN private."TL_CHAVE_DA_CARGA"."DT_REGISTRO" IS 'Quando a chave foi gravada.';
+
+--
+-- Name: TL_ENVIO_CONVOCACAO; Type: TABLE; Schema: private; Owner: -
+--
+
+CREATE TABLE private."TL_ENVIO_CONVOCACAO" (
+    "CO_ENVIO" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "CO_LOTE" uuid NOT NULL,
+    "CO_ORIGEM" uuid NOT NULL,
+    "NO_DESTINATARIO" text NOT NULL,
+    "DS_EMAIL" text NOT NULL,
+    "DS_ENVIO" text NOT NULL,
+    "TP_SITUACAO" text DEFAULT 'NA_FILA'::text NOT NULL,
+    "DS_RESULTADO" text,
+    "CO_PROCESSAMENTO" uuid,
+    "DT_PROCESSAMENTO" timestamp with time zone,
+    "DT_RESULTADO" timestamp with time zone,
+    CONSTRAINT "TL_ENVIO_CONVOCACAO_DS_EMAIL_check" CHECK (((length("DS_EMAIL") >= 3) AND (length("DS_EMAIL") <= 254))),
+    CONSTRAINT "TL_ENVIO_CONVOCACAO_TP_SITUACAO_check" CHECK (("TP_SITUACAO" = ANY (ARRAY['NA_FILA'::text, 'PROCESSANDO'::text, 'ENVIADO'::text, 'FALHOU'::text, 'INCERTO'::text, 'CANCELADO'::text])))
+);
+
+--
+-- Name: TABLE "TL_ENVIO_CONVOCACAO"; Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON TABLE private."TL_ENVIO_CONVOCACAO" IS 'Resultado individual da tentativa SMTP. ENVIADO indica aceitação pelo servidor de correio.';
 
 --
 -- Name: TL_VERSAO_FONTE; Type: TABLE; Schema: private; Owner: -
@@ -64302,6 +64583,34 @@ ALTER TABLE ONLY private."TL_VERSAO_FONTE"
     ADD CONSTRAINT "PK_TL_VERSAO_FONTE" PRIMARY KEY ("CO_VERSAO_FONTE");
 
 --
+-- Name: TB_CONFIG_ENVIO_CONVOCACAO TB_CONFIG_ENVIO_CONVOCACAO_pkey; Type: CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private."TB_CONFIG_ENVIO_CONVOCACAO"
+    ADD CONSTRAINT "TB_CONFIG_ENVIO_CONVOCACAO_pkey" PRIMARY KEY ("CO_CONFIG");
+
+--
+-- Name: TB_LOTE_ENVIO_CONVOCACAO TB_LOTE_ENVIO_CONVOCACAO_pkey; Type: CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private."TB_LOTE_ENVIO_CONVOCACAO"
+    ADD CONSTRAINT "TB_LOTE_ENVIO_CONVOCACAO_pkey" PRIMARY KEY ("CO_LOTE");
+
+--
+-- Name: TL_ENVIO_CONVOCACAO TL_ENVIO_CONVOCACAO_DS_ENVIO_key; Type: CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private."TL_ENVIO_CONVOCACAO"
+    ADD CONSTRAINT "TL_ENVIO_CONVOCACAO_DS_ENVIO_key" UNIQUE ("DS_ENVIO");
+
+--
+-- Name: TL_ENVIO_CONVOCACAO TL_ENVIO_CONVOCACAO_pkey; Type: CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private."TL_ENVIO_CONVOCACAO"
+    ADD CONSTRAINT "TL_ENVIO_CONVOCACAO_pkey" PRIMARY KEY ("CO_ENVIO");
+
+--
 -- Name: TB_PENDENCIA_COORDENADA_MAPA UK_PENDCOORD_PONTO; Type: CONSTRAINT; Schema: private; Owner: -
 --
 
@@ -66447,6 +66756,24 @@ CREATE INDEX "IN_TLALTERCACHE_TPCACHE_AREA" ON private."TL_ALTERACAO_CACHE" USIN
 --
 
 CREATE INDEX "IN_TLVERSAOFONTE_NOFONTE" ON private."TL_VERSAO_FONTE" USING btree ("NO_FONTE") INCLUDE ("QT_ALTERACAO");
+
+--
+-- Name: IX_ENVIO_CONVOCACAO_FILA; Type: INDEX; Schema: private; Owner: -
+--
+
+CREATE INDEX "IX_ENVIO_CONVOCACAO_FILA" ON private."TL_ENVIO_CONVOCACAO" USING btree ("TP_SITUACAO", "DT_PROCESSAMENTO", "CO_ENVIO") WHERE ("TP_SITUACAO" = ANY (ARRAY['NA_FILA'::text, 'PROCESSANDO'::text]));
+
+--
+-- Name: IX_ENVIO_CONVOCACAO_LOTE; Type: INDEX; Schema: private; Owner: -
+--
+
+CREATE INDEX "IX_ENVIO_CONVOCACAO_LOTE" ON private."TL_ENVIO_CONVOCACAO" USING btree ("CO_LOTE");
+
+--
+-- Name: IX_LOTE_ENVIO_CONVOCACAO_EDITAL; Type: INDEX; Schema: private; Owner: -
+--
+
+CREATE INDEX "IX_LOTE_ENVIO_CONVOCACAO_EDITAL" ON private."TB_LOTE_ENVIO_CONVOCACAO" USING btree ("CO_EDITAL", "TP_CONVOCACAO", "DT_CRIACAO" DESC, "CO_LOTE");
 
 --
 -- Name: IN_ACESSOFICHA_FICHA; Type: INDEX; Schema: public; Owner: -
@@ -71509,6 +71836,13 @@ ALTER TABLE ONLY private."TH_COORDENADA_MAPA_SAUDE_INDIG"
     ADD CONSTRAINT "FK_THCOORD_DESFEITO" FOREIGN KEY ("CO_HISTORICO_DESFEITO") REFERENCES private."TH_COORDENADA_MAPA_SAUDE_INDIG"("CO_SEQ_HISTORICO");
 
 --
+-- Name: TL_ENVIO_CONVOCACAO TL_ENVIO_CONVOCACAO_CO_LOTE_fkey; Type: FK CONSTRAINT; Schema: private; Owner: -
+--
+
+ALTER TABLE ONLY private."TL_ENVIO_CONVOCACAO"
+    ADD CONSTRAINT "TL_ENVIO_CONVOCACAO_CO_LOTE_fkey" FOREIGN KEY ("CO_LOTE") REFERENCES private."TB_LOTE_ENVIO_CONVOCACAO"("CO_LOTE");
+
+--
 -- Name: RL_ABA_AREA FK_ABA_ABA_AREA; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -74150,6 +74484,18 @@ ALTER TABLE private."TA_PAINEL_ANALISE" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private."TA_PAINEL_ENTREVISTA" ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: TB_CONFIG_ENVIO_CONVOCACAO; Type: ROW SECURITY; Schema: private; Owner: -
+--
+
+ALTER TABLE private."TB_CONFIG_ENVIO_CONVOCACAO" ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: TB_LOTE_ENVIO_CONVOCACAO; Type: ROW SECURITY; Schema: private; Owner: -
+--
+
+ALTER TABLE private."TB_LOTE_ENVIO_CONVOCACAO" ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: TB_PENDENCIA_COORDENADA_LOCAL; Type: ROW SECURITY; Schema: private; Owner: -
 --
 
@@ -74202,6 +74548,12 @@ ALTER TABLE private."TL_ALTERACAO_CACHE" ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE private."TL_CHAVE_DA_CARGA" ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: TL_ENVIO_CONVOCACAO; Type: ROW SECURITY; Schema: private; Owner: -
+--
+
+ALTER TABLE private."TL_ENVIO_CONVOCACAO" ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: TL_VERSAO_FONTE; Type: ROW SECURITY; Schema: private; Owner: -
@@ -76435,6 +76787,12 @@ REVOKE ALL ON FUNCTION private."FC_DESATIVAR_ENTREVISTAS_REPETIDAS"(p_area text,
 REVOKE ALL ON FUNCTION private."FC_DESEMPATE_CLASSIFICACAO_JSON"(p_desempate uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION "FC_DESTINATARIOS_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text, p_ids uuid[]); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_DESTINATARIOS_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text, p_ids uuid[]) FROM PUBLIC;
+
+--
 -- Name: FUNCTION "FC_DIAS_DOS_INTERVALOS"(p_itens jsonb, p_unir boolean, p_limite date); Type: ACL; Schema: private; Owner: -
 --
 
@@ -76681,6 +77039,12 @@ REVOKE ALL ON FUNCTION private."FC_EXIGIR_EDITAR_QUADRO"(p_edital uuid) FROM PUB
 --
 
 REVOKE ALL ON FUNCTION private."FC_EXIGIR_ENTREVISTAS_EDITAL"(p_edital uuid, p_minimo integer) FROM PUBLIC;
+
+--
+-- Name: FUNCTION "FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_EXIGIR_ENVIO_CONVOCACAO"(p_edital uuid, p_tipo text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION "FC_EXIGIR_EXECUCAO_CONFERENCIA"(p_execucao text); Type: ACL; Schema: private; Owner: -
@@ -78751,6 +79115,13 @@ GRANT ALL ON FUNCTION public.concluir_entrevista(p_entrevista uuid) TO authentic
 GRANT ALL ON FUNCTION public.concluir_entrevista(p_entrevista uuid) TO service_role;
 
 --
+-- Name: FUNCTION concluir_envio_convocacao(p_envio uuid, p_token uuid, p_resultado text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.concluir_envio_convocacao(p_envio uuid, p_token uuid, p_resultado text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.concluir_envio_convocacao(p_envio uuid, p_token uuid, p_resultado text) TO service_role;
+
+--
 -- Name: FUNCTION concluir_ficha(p_ficha uuid, p_versao integer, p_versao_regra integer, p_lancamento jsonb, p_resultado jsonb, p_parecer text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -78992,6 +79363,13 @@ GRANT ALL ON FUNCTION public.disparar_robo(p_robo text, p_inputs jsonb) TO authe
 
 REVOKE ALL ON FUNCTION public.distribuir_fichas(p_edital uuid, p_atribuicoes jsonb, p_motivo text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.distribuir_fichas(p_edital uuid, p_atribuicoes jsonb, p_motivo text) TO authenticated;
+
+--
+-- Name: FUNCTION enfileirar_envios_convocacao(p_lote uuid, p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text, p_confirmacao text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enfileirar_envios_convocacao(p_lote uuid, p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text, p_confirmacao text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enfileirar_envios_convocacao(p_lote uuid, p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text, p_confirmacao text) TO authenticated;
 
 --
 -- Name: FUNCTION escolher_lista_da_contratacao(p_pendencia uuid, p_candidato uuid, p_motivo text); Type: ACL; Schema: public; Owner: -
@@ -79669,6 +80047,13 @@ GRANT ALL ON FUNCTION public.listar_editais_entrevista(p_area text, p_todos bool
 
 REVOKE ALL ON FUNCTION public.listar_eliminados_fila(p_edital uuid, p_vaga text, p_modalidade text, p_busca text, p_ordem text, p_sentido text, p_apos jsonb, p_limite integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.listar_eliminados_fila(p_edital uuid, p_vaga text, p_modalidade text, p_busca text, p_ordem text, p_sentido text, p_apos jsonb, p_limite integer) TO authenticated;
+
+--
+-- Name: FUNCTION listar_envios_convocacao(p_edital uuid, p_tipo text, p_offset integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.listar_envios_convocacao(p_edital uuid, p_tipo text, p_offset integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.listar_envios_convocacao(p_edital uuid, p_tipo text, p_offset integer) TO authenticated;
 
 --
 -- Name: FUNCTION listar_erros_da_aplicacao(p_referencia text, p_tipo text, p_desde timestamp with time zone, p_limite integer); Type: ACL; Schema: public; Owner: -
@@ -80467,6 +80852,13 @@ REVOKE ALL ON FUNCTION public.preparar_sync_analises_incremental(p_sync_id uuid,
 GRANT ALL ON FUNCTION public.preparar_sync_analises_incremental(p_sync_id uuid, p_total_ativos_local integer) TO service_role;
 
 --
+-- Name: FUNCTION prever_envios_convocacao(p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.prever_envios_convocacao(p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.prever_envios_convocacao(p_edital uuid, p_tipo text, p_ids uuid[], p_assunto text, p_mensagem text) TO authenticated;
+
+--
 -- Name: FUNCTION previa_importacao_da_planilha(p_edital uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -80706,6 +81098,13 @@ GRANT ALL ON FUNCTION public.reiniciar_edital_treinamento(p_edital uuid) TO serv
 
 REVOKE ALL ON FUNCTION public.reiniciar_fichas_do_edital(p_edital uuid, p_motivo text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reiniciar_fichas_do_edital(p_edital uuid, p_motivo text) TO authenticated;
+
+--
+-- Name: FUNCTION reivindicar_envio_convocacao(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reivindicar_envio_convocacao() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reivindicar_envio_convocacao() TO service_role;
 
 --
 -- Name: FUNCTION remover_anexo_candidato_aprovado(p_anexo_id uuid); Type: ACL; Schema: public; Owner: -
@@ -82275,6 +82674,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT REFERENCES,TRI
 -- agsus_aprovados_cache_por_area | 35 * * * * | ativa | call private."PR_REMONTAR_CACHE_AGENDADO"('APROVADOS');
 -- agsus_cron_limpar_historico | 52 6 * * * | ativa | select private."FC_LIMPAR_HISTORICO_DO_CRON"(14, 10) where pg_try_advisory_xact_lock(hashtext('agsus_cron_limpar_historico'));
 -- agsus_entrevistas_cache_do_painel | 25 * * * * | ativa | call private."PR_REMONTAR_CACHE_AGENDADO"('ENTREVISTAS');
+-- agsus_envios_de_convocacao | */10 * * * * | ativa | select private."FC_DISPARAR_ROBO"('envios-de-convocacao.yml', '{"limite": "20"}'::jsonb, null, 'AGENDA') where coalesce((select c."ST_FILA_ATIVA" from private."TB_CONFIG_ENVIO_CONVOCACAO" c limit 1), false) and exists (select 1 from private."TL_ENVIO_CONVOCACAO" e where e."TP_SITUACAO" = 'NA_FILA') and pg_try_advisory_xact_lock(hashtext('agsus_envios_de_convocacao'));
 -- agsus_eventos_acesso_limpeza_mensal | 0 6 1 * * | ativa | delete from public."TL_EVENTO_ACESSO" where created_at < now() - interval '30 days';
 -- agsus_fila_estatisticas | 45 * * * * | ativa | select private."FC_ESTATISTICAS_DA_FILA"();
 -- agsus_inativar_listas_vencidas | 5 3 * * * | ativa | select private."FC_INATIVAR_LISTAS_VENCIDAS"();
