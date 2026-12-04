@@ -19,12 +19,13 @@ em `supabase/ensaios/` e `supabase/rollback/`).
 
 Como está no `cron.job` do banco (conferido em 22/10/2026):
 
-| Tarefa do pg_cron                    | Agenda (UTC)            | Brasília                                  | Ativa                 | Workflow                      |
-| ------------------------------------ | ----------------------- | ----------------------------------------- | --------------------- | ----------------------------- |
-| `agsus_robo_sincronizar_entrevistas` | `5 0-10,15,21-23 * * *` | aos :05, de 18h a 7h, às 12h05            | **não** (desde 16/10) | `sincronizar-entrevistas.yml` |
-| `agsus_robo_sincronizar_selecao`     | `10 11,16,21 * * *`     | 8h10, 13h10 e 18h10                       | **não** (desde 16/10) | `sincronizar-selecao.yml`     |
-| `agsus_robo_conferencias`            | `0 9 * * *`             | 6h                                        | sim                   | `conferencias.yml`            |
-| `agsus_robo_conferir_disparos`       | `*/15 * * * *`          | a cada 15 min (lê as respostas do GitHub) | sim                   | —                             |
+| Tarefa do pg_cron                    | Agenda (UTC)            | Brasília                                           | Ativa                 | Workflow                      |
+| ------------------------------------ | ----------------------- | -------------------------------------------------- | --------------------- | ----------------------------- |
+| `agsus_robo_sincronizar_entrevistas` | `5 0-10,15,21-23 * * *` | aos :05, de 18h a 7h, às 12h05                     | **não** (desde 16/10) | `sincronizar-entrevistas.yml` |
+| `agsus_robo_sincronizar_selecao`     | `10 11,16,21 * * *`     | 8h10, 13h10 e 18h10                                | **não** (desde 16/10) | `sincronizar-selecao.yml`     |
+| `agsus_robo_conferencias`            | `0 9 * * *`             | 6h                                                 | sim                   | `conferencias.yml`            |
+| `agsus_robo_conferir_disparos`       | `*/15 * * * *`          | a cada 15 min (lê as respostas do GitHub)          | sim                   | —                             |
+| `agsus_envios_de_convocacao`         | `*/10 * * * *`          | a cada 10 min, só com a fila ativa e envio na fila | sim                   | `envios-de-convocacao.yml`    |
 
 Pacotes dos painéis: `agsus_analises_cache_do_painel` roda a cada 5 min (`*/5 * * * *`, desde
 20261024100000), `agsus_entrevistas_cache_do_painel` aos :25 e `agsus_aprovados_cache_por_area` aos :35.

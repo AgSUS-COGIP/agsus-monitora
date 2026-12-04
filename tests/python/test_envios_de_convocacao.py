@@ -42,3 +42,28 @@ def test_para_o_lote_se_o_smtp_estiver_indisponivel():
     rpc = Mock(side_effect=[ITEM, True])
     assert processar(rpc, Mock(return_value="SMTP_INDISPONIVEL"), 10) == {"SMTP_INDISPONIVEL": 1}
     assert rpc.call_count == 2
+
+
+def test_diagnostico_conecta_e_faz_login_sem_enviar(monkeypatch):
+    from scripts.processar_envios_convocacao import diagnosticar_smtp
+
+    cliente = Mock()
+    monkeypatch.setattr(smtplib, "SMTP", Mock(return_value=cliente))
+    opcoes = {"host": "smtp.example.org", "porta": 587, "usuario": "conta@example.org", "senha": "x"}
+    assert diagnosticar_smtp(**opcoes) == "SMTP_OK"
+    assert cliente.starttls.called
+    cliente.login.assert_called_once_with("conta@example.org", "x")
+    assert not cliente.send_message.called
+    assert cliente.close.called
+
+
+def test_diagnostico_separa_login_recusado_de_servidor_fora(monkeypatch):
+    from scripts.processar_envios_convocacao import diagnosticar_smtp
+
+    cliente = Mock()
+    cliente.login.side_effect = smtplib.SMTPAuthenticationError(535, b"recusado")
+    monkeypatch.setattr(smtplib, "SMTP", Mock(return_value=cliente))
+    opcoes = {"host": "smtp.example.org", "porta": 587, "usuario": "conta@example.org", "senha": "x"}
+    assert diagnosticar_smtp(**opcoes) == "LOGIN_RECUSADO"
+    monkeypatch.setattr(smtplib, "SMTP", Mock(side_effect=OSError("sem rota")))
+    assert diagnosticar_smtp(**opcoes) == "SMTP_INDISPONIVEL"

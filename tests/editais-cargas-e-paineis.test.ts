@@ -621,15 +621,28 @@ bloco("catalogo-dos-robos-migration", () => {
     it("todo FC_DISPARAR_ROBO('x.yml' das migrations do repositório (tarefas do pg_cron e funções) está no catálogo", () => {
       const pasta = "supabase/migrations";
       const pedidos = new Set<string>();
+      // Robô novo entra no catálogo pela própria migration (20261204120000: envios-de-convocacao.yml).
+      const registrados = new Set<string>();
       const arquivos = existsSync(pasta)
         ? readdirSync(pasta).filter((f) => f.endsWith(".sql"))
         : [];
-      for (const arquivo of arquivos)
-        for (const [, w = ""] of readFileSync(`${pasta}/${arquivo}`, "utf8")
-          .replace(/\r\n/g, "\n")
-          .matchAll(/"FC_DISPARAR_ROBO"\('{1,2}([a-z0-9-]+\.yml)'/g))
+      for (const arquivo of arquivos) {
+        const sql = readFileSync(`${pasta}/${arquivo}`, "utf8").replace(
+          /\r\n/g,
+          "\n",
+        );
+        for (const [, w = ""] of sql.matchAll(
+          /"FC_DISPARAR_ROBO"\('{1,2}([a-z0-9-]+\.yml)'/g,
+        ))
           pedidos.add(w);
-      for (const w of pedidos) expect(porWorkflow.has(w), w).toBe(true);
+        if (sql.includes('insert into public."TB_ROBO_WORKFLOW"'))
+          for (const [, w = ""] of sql.matchAll(
+            /\('([a-z0-9-]+\.yml)', '[^']+', (?:null|'\w+'),\s*'\{[a-z_,]*\}', 'S', '[SN]'\)/g,
+          ))
+            registrados.add(w);
+      }
+      for (const w of pedidos)
+        expect(porWorkflow.has(w) || registrados.has(w), w).toBe(true);
     });
 
     it("todo workflow que o banco pede ou deixa registrar existe em .github/workflows", () => {

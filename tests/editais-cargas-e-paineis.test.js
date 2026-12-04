@@ -7985,6 +7985,7 @@ bloco("workflows-dos-robos", () => {
     "classificacao.yml",
     "contratacao-dos-aprovados.yml",
     "pacotes-dos-paineis.yml",
+    "envios-de-convocacao.yml",
   ];
   const gatilhos = (texto) => {
     const bloco =
