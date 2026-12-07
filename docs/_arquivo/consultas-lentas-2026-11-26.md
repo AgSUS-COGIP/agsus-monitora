@@ -1,7 +1,7 @@
 ---
 tipo: referencia
 area: banco
-atualizado: 2026-11-26
+atualizado: 2026-12-04
 ---
 
 # Consultas lentas no banco: causas e proposta — 26/11/2026
@@ -120,7 +120,55 @@ quadro inteiro uma vez leva 253 ms.
 - O ensaio confere todos os pares e o relatório das três áreas antes × depois e traz o plano do
   relatório novo na Saúde Indígena.
 
+## Medido em 03 e 04/12/2026: o sync das análises e a memória do banco
+
+`finalizar_sync_analises_incremental` (o robô das planilhas, como `service_role`): ~220 chamadas
+por dia, média de 1,3 s (1,43 s em cada sync de 03/12). Em 3 dias, 13 de 636 syncs trouxeram
+análise nova ou alterada; nenhum mudou edital nem desativou ausente. Ninguém espera por ele: é
+custo do banco, ~7 min por dia.
+
+**Onde está o tempo:** um vigia em `DO` só leitura, lendo o `pg_locks` a cada 10 ms, deu a linha
+do tempo de dois finalizar reais (cada comando trava a tabela que toca ao começar). Até 75–106
+ms, tudo antes do dedup; de lá até 1.113–1.257 ms, **o `UPDATE … FROM` das duplicadas**
+(0 linhas mudadas); o resto (ausentes, manifesto, staging, registro) em ~50 ms.
+
+**Não é o SQL:** cronometrado como `service_role` numa transação que termina em `ROLLBACK`, o
+`UPDATE` de hoje levou 1.619 ms na 1ª vez e 49 ms nas seguintes. Na ordem invertida, a leitura dos
+ids (a forma "ler e só então atualizar") levou 232 ms na 1ª vez e o `UPDATE` de hoje, 49 ms. Paga
+quem toca a tabela primeiro, seja qual for o comando.
+
+**É a memória:** a mesma leitura (3.305 páginas de `TB_ANALISE_CURRICULAR`), numa conexão nova a
+cada 2 min, `EXPLAIN (ANALYZE, BUFFERS)`:
+
+| Hora (04/12) | Cálculo só de CPU | 1ª leitura | 2ª leitura |
+| ------------ | ----------------- | ---------- | ---------- |
+| 11:53        | 87 ms             | 53 ms      | 49 ms      |
+| 11:55        | 113 ms            | 482 ms     | 49 ms      |
+| 11:57        | 76 ms             | 163 ms     | 49 ms      |
+| 12:01        | 108 ms            | 2.094 ms   | 49 ms      |
+| 12:03        | 107 ms            | 1.725 ms   | 49 ms      |
+| 12:05        | 82 ms             | 1.740 ms   | 51 ms      |
+
+Sempre 100% `shared hit` (nada lido do disco pelo Postgres) e CPU normal: as páginas estão no
+cache do Postgres, mas o sistema da máquina as tirou da RAM (swap). `shared_buffers` 224 MB e
+`max_connections` 60 são do plano **Micro** do Supabase (1 GB de RAM); o banco tem 321 MB.
+
+- Reescrever o dedup não ganha nada: a 1ª leitura passa para o próximo passo que tocar a tabela.
+  Não há migration.
+- O mesmo custo frio deve pesar na 1ª abertura das telas depois de um tempo parado (as médias
+  altas da API de aprovados e da Lista de aprovados).
+- `track_functions` (a medição por função) não pode ser ligado pelo papel `postgres` no Supabase
+  (`permission denied to set parameter`); só dá para ligar na própria sessão.
+
+**Como medir o custo frio:** a mesma consulta duas vezes seguidas, depois de alguns minutos sem
+ninguém tocar a tabela, com `EXPLAIN (ANALYZE, BUFFERS)`. Se os buffers são todos `hit` e a 1ª é
+muito mais lenta, o caminho é a memória da instância, não o plano.
+
 ## Próximos passos
+
+- **Memória do banco:** conferir o swap no painel do Supabase (_Reports_ → _Database_) e, se
+  confirmar, subir o compute de Micro para Small (decisão do usuário). Antes de otimizar outra
+  consulta de média alta, separar o custo frio do custo do plano.
 
 - **Vínculos do quadro:** `agsus_vinculos_do_quadro` (diária, 39 s;
   `FC_PREENCHER_TODOS_VINCULOS_QUADRO`) é o próximo candidato: se o tempo dele estiver na ligação
