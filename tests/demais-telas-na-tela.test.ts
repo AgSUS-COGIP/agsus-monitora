@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { bloco } from "./apoio/bloco.ts";
+import { criarMotor } from "../src/modulos/jogo-da-aya/motor.ts";
+import type { TelaDoJogo } from "../src/modulos/jogo-da-aya/motor.ts";
+import { JogoDaAya } from "../src/modulos/jogo-da-aya/jogo-da-aya.tsx";
+import { criarEstadoDoJogo } from "../src/modulos/jogo-da-aya/estado.ts";
+import type { Partida } from "../src/lib/jogo-da-aya/progresso.ts";
 import * as reactDaBarraNs from "react";
 import * as alcanceDaBarraNs from "../src/lib/base/alcance-da-selecao.ts";
 import { BarraDeSelecao } from "../src/ui/barra-de-selecao.tsx";
@@ -3718,5 +3723,108 @@ bloco("modulos/avaliacao-documental-revogar-decisao-de-lote", () => {
     expect(aoRevogar).toHaveBeenCalledWith(
       "Não avaliado na planilha do edital",
     );
+  });
+});
+
+bloco("modulos/jogo-da-aya", () => {
+  /*
+    O Arquivo Sem Fim sem canvas (o jsdom não desenha): o motor roda a
+    partida inteira e a tela mostra menu, título e escolha por cima.
+  */
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("uma partida: andar 1, porta, bênção, chefe no 5 e a queda", () => {
+    const telas: TelaDoJogo[] = [];
+    const partidas: Partida[] = [];
+    let i = 0;
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (tela) => telas.push(tela),
+      aoTerminarPartida: (p) => partidas.push(p),
+      aleatorio: () => [0.13, 0.71, 0.42, 0.88, 0.05, 0.56][i++ % 6] ?? 0,
+    });
+    motor.comecar();
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "titulo",
+      andar: 1,
+      maisRapido: 0,
+    });
+    motor.avancar(101);
+    expect(motor.retrato()).toMatchObject({ estado: "jogo", andar: 1 });
+    expect(motor.retrato().surgimentos).toBeGreaterThan(0);
+
+    motor.paraTeste.derrotarTodos();
+    motor.avancar(10);
+    expect(motor.retrato()).toMatchObject({ estado: "limpo", porta: true });
+    motor.paraTeste.levarAya(160, 2);
+    motor.avancar(1);
+    const escolha = telas.at(-1);
+    expect(escolha?.tipo).toBe("escolha");
+    expect(escolha?.tipo === "escolha" && escolha.opcoes).toHaveLength(3);
+    motor.escolher(0);
+    expect(telas.at(-1)).toMatchObject({ tipo: "titulo", andar: 2 });
+
+    motor.paraTeste.irAoAndar(5);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "titulo",
+      chefe: true,
+      nome: "O Arquivo-Vivo",
+    });
+    motor.avancar(101);
+    expect(motor.retrato().chefe).toEqual({ vida: 70, max: 70, fase: 1 });
+    motor.paraTeste.derrotarTodos();
+    motor.avancar(80);
+    expect(motor.retrato()).toMatchObject({ chefe: null, porta: true });
+
+    for (let golpe = 0; golpe < 3; golpe += 1) {
+      motor.paraTeste.ferirAya();
+      motor.avancar(12);
+    }
+    expect(motor.retrato().estado).toBe("caindo");
+    motor.avancar(300);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "morte",
+      andar: 5,
+      chefesVencidos: 1,
+    });
+    expect(partidas).toEqual([
+      expect.objectContaining({ andar: 5, chefesVencidos: 1 }),
+    ]);
+    motor.destruir();
+  });
+
+  it("o modal abre no menu, começa no andar 1 e o Esc fecha", async () => {
+    const estado = criarEstadoDoJogo({
+      cliente: () => null,
+      armazenamento: () => null,
+    });
+    const aoFechar = vi.fn();
+    document.body.innerHTML = '<div id="jogo"></div>';
+    let desmontar = () => {};
+    await act(async () => {
+      ({ desmontar } = desenharNoTeste(
+        document.getElementById("jogo"),
+        createElement(JogoDaAya, { aoFechar, estado }),
+      ));
+    });
+    await esperar();
+    const dialogo = achar('[role="dialog"].jogo-aya');
+    expect(dialogo.getAttribute("aria-label")).toBe(
+      "Arquivo Sem Fim, o jogo da Aya",
+    );
+    expect(dialogo.textContent).toContain(
+      "Progresso guardado só neste navegador.",
+    );
+    const comecar = [...dialogo.querySelectorAll("button")].find(
+      (b) => b.textContent === "Começar",
+    );
+    await clicar(comecar);
+    expect(dialogo.textContent).toContain("Andar 1");
+    expect(dialogo.textContent).toContain("Corredor da Triagem");
+    await teclar(document, "Escape");
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+    await act(async () => desmontar());
   });
 });

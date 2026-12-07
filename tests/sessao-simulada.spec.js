@@ -115,6 +115,52 @@ test.describe("sessão simulada", () => {
     expect(erros).toEqual([]);
   });
 
+  test("três cliques na Aya do painel abrem o Arquivo Sem Fim, e a sequência também", async ({
+    page,
+  }) => {
+    const erros = await abrirComSessao(page, {
+      rpcs: {
+        obter_meu_progresso_no_jogo: {
+          melhor_andar: 4,
+          partidas: 2,
+          derrotados: 31,
+          chefes_vencidos: 0,
+        },
+      },
+    });
+    await page.goto("/saude-indigena/visao-geral", {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator("#ayaApp .aya-arara").click();
+    await page.locator(".aya-painel .aya-avatar").click({ clickCount: 3 });
+    const jogo = page.locator('[role="dialog"].jogo-aya');
+    await expect(jogo).toBeVisible();
+    await expect(jogo).toContainText("Arquivo Sem Fim");
+    await expect(jogo).toContainText("Melhor andar 4 · 2 partidas");
+    await jogo.getByRole("button", { name: "Começar" }).click();
+    await expect(jogo).toContainText("Corredor da Triagem");
+    await page.keyboard.down("ArrowUp");
+    await page.keyboard.press("Space");
+    await page.keyboard.up("ArrowUp");
+    await page.keyboard.press("Escape");
+    await expect(jogo).toBeHidden();
+    for (const tecla of [
+      "ArrowUp",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowLeft",
+      "ArrowRight",
+      "b",
+      "a",
+    ])
+      await page.keyboard.press(tecla);
+    await expect(jogo).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+
   /*
     O cabeçalho (src/app/casca/topo.tsx): no celular, só o ☰, a marca, o
     sininho e a foto; no desktop, a área, a busca e, à direita, sininho, Aya e

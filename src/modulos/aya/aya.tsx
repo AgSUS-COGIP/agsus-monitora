@@ -79,6 +79,8 @@ import {
   textoDasPerguntas,
 } from "../../lib/aya/perguntas-sem-resposta.ts";
 import { pedirFiltro } from "../../app/pedido-de-filtro.ts";
+import { jogoDaAya } from "../../app/jogo-da-aya.ts";
+import { criarContadorDeCliques } from "../../lib/jogo-da-aya/gatilho.ts";
 import { criarFontesDaAya } from "./fontes.ts";
 import {
   esquecerConversa,
@@ -908,6 +910,8 @@ export function Aya({
   const refCampo = useRef<HTMLTextAreaElement>(null);
   const refArara = useRef<HTMLButtonElement>(null);
   const refCorpo = useRef<HTMLDivElement>(null);
+  // Três cliques rápidos na Aya do painel abrem o jogo escondido (src/app/jogo-da-aya.ts).
+  const contarCliques = useRef(criarContadorDeCliques());
   const devolverFocoAArara = useRef(false);
   const idDoTitulo = useId();
   const idDoCampo = useId();
@@ -1414,7 +1418,13 @@ export function Aya({
               Aya, assistente do Yeendé
             </h2>
             <div className="aya-apresentacao">
-              <span className="aya-avatar aya-figura">
+              <span
+                className="aya-avatar aya-figura"
+                onClick={() => {
+                  if (contarCliques.current(performance.now()))
+                    jogoDaAya.abrir();
+                }}
+              >
                 <Mascote
                   ilustrada
                   tamanho={TAMANHO_NO_PAINEL}

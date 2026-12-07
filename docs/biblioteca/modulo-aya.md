@@ -104,4 +104,5 @@ chega como `unknown` e passa pelas leituras que já existiam; o resultado de cad
 - [[textos-da-interface]] — explicação é com a Aya, não na tela
 - [[robos-e-agenda]] — a mesma lista de cargas em atenção
 - [[modulo-configuracoes]] — prévia da mascote
+- [[modulo-jogo-da-aya]] — três cliques na Aya do painel abrem o jogo escondido
 - [[acessibilidade-e-mobile]] — foco preso, Esc, leitor de tela e movimento reduzido

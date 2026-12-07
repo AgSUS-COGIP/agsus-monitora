@@ -57,6 +57,7 @@ npm run test:e2e                         # Playwright (muito lento, só se pedid
 ## Biblioteca
 
 **Transversal (código e operação)**
+
 - Front: [[arquitetura-do-front]] · [[nova-tela-e-legado]] · [[regras-do-codigo]] ·
   [[mapa-do-repositorio]]
 - Visual: [[design-e-tokens]] · [[componentes-padrao]] · [[css]] · [[textos-da-interface]] ·
@@ -68,6 +69,7 @@ npm run test:e2e                         # Playwright (muito lento, só se pedid
 - Robôs e dados: [[python-e-jobs]] · [[robos-e-agenda]] · [[planilhas]]
 
 **Telas comuns às três áreas** (a área é dado, não estrutura: [[arquitetura-do-front]])
+
 - Acompanhar: [[modulo-visao-geral]] · [[modulo-pagina-do-edital]] · [[modulo-cronograma]] ·
   [[modulo-conferencias]] · [[modulo-paineis-de-dados]] (Relatórios) · [[modulo-paineis-externos]]
 - Processo seletivo, na ordem: [[modulo-editais]] · [[modulo-selecao]] · [[modulo-triagem]] ·
@@ -75,7 +77,7 @@ npm run test:e2e                         # Playwright (muito lento, só se pedid
   [[modulo-recursos]] · [[modulo-entrevistas]] · [[modulo-classificacao]]
   ([[classificacao-por-dentro]]) · [[modulo-aprovados]]
 - Administração e moldura: [[modulo-configuracoes]] · [[modulo-acessos]] ·
-  [[modulo-barra-lateral]] · [[modulo-aya]] ([[aya-base-de-conhecimento]]) · [[modulo-comemoracao]]
+  [[modulo-barra-lateral]] · [[modulo-aya]] ([[aya-base-de-conhecimento]]) · [[modulo-comemoracao]] · [[modulo-jogo-da-aya]]
 
 **Saúde Indígena** (só dela): [[modulo-mapa-saude-indigena]] · [[mapa-saude-indigena-contratos]] ·
 [[coordenadas]] · [[mapas-e-leaflet]] (vale para os dois mapas); a Aya sobre SasiSUS e DSEIs em
