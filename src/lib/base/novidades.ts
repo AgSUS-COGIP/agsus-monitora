@@ -25,6 +25,13 @@ export const NOVIDADES_PUBLICADAS = 5;
 
 export const NOVIDADES: readonly Novidade[] = [
   {
+    id: "2026-12-07-endereco-antigo-leva-ao-novo",
+    data: "2026-12-07",
+    texto:
+      "o endereço agsus-monitora.vercel.app agora abre o yeende.vercel.app",
+    visivel: true,
+  },
+  {
     id: "2026-11-23-aviso-de-versao-em-cartao",
     data: "2026-11-23",
     texto:
