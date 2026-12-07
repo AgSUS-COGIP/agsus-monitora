@@ -16,6 +16,7 @@
 import {
   criarLeituraPorVersao,
   type ChamadaDeRpc,
+  type CopiasPorChave,
   type LeituraPorVersao,
 } from "../../lib/avaliacao-documental/leitura-por-versao.ts";
 import { versaoDoPacote } from "../../lib/carga/versao-do-pacote";
@@ -42,7 +43,25 @@ export interface LeiturasGuardadas {
   guardarAcompanhamento(area: string, pacote: unknown): void;
   /** Os cargos dos editais pedidos (a chave da cópia é a área e os editais, em ordem). */
   lerCargos(area: string, editais: readonly string[]): Promise<unknown>;
+  /** Os últimos cargos guardados desses editais, sem ir à rede (ou null). */
+  cargosGuardados(area: string, editais: readonly string[]): Promise<unknown>;
 }
+
+function leituraDosCargos(area: string, copias: CopiasPorChave | null) {
+  let leitura = leiturasDosCargos.get(area);
+  if (!leitura) {
+    leitura = criarLeituraPorVersao({
+      nova: RPC_CARGOS_SE_MUDOU,
+      antiga: RPC_CARGOS,
+      copias,
+    });
+    leiturasDosCargos.set(area, leitura);
+  }
+  return leitura;
+}
+
+const chaveDosCargos = (area: string, pedidos: readonly string[]) =>
+  `${area}:${pedidos.length}:${assinaturaDoTexto([...pedidos].sort().join(","))}`;
 
 export function ligarLeiturasGuardadas(
   supabase: unknown,
@@ -70,18 +89,21 @@ export function ligarLeiturasGuardadas(
         void copiasDoAcompanhamento.guardar(area, pacote).catch(() => null);
     },
     lerCargos(area, editais) {
-      let leitura = leiturasDosCargos.get(area);
-      if (!leitura) {
-        leitura = criarLeituraPorVersao({
-          nova: RPC_CARGOS_SE_MUDOU,
-          antiga: RPC_CARGOS,
-          copias: copiasDosCargos,
-        });
-        leiturasDosCargos.set(area, leitura);
-      }
       const pedidos = editais.slice(0, 1000);
-      const chave = `${area}:${pedidos.length}:${assinaturaDoTexto([...pedidos].sort().join(","))}`;
-      return leitura.ler(chamar, { p_area: area, p_editais: pedidos }, chave);
+      return leituraDosCargos(area, copiasDosCargos).ler(
+        chamar,
+        { p_area: area, p_editais: pedidos },
+        chaveDosCargos(area, pedidos),
+      );
+    },
+    async cargosGuardados(area, editais) {
+      try {
+        return await leituraDosCargos(area, copiasDosCargos).guardado(
+          chaveDosCargos(area, editais.slice(0, 1000)),
+        );
+      } catch {
+        return null;
+      }
     },
   };
 }

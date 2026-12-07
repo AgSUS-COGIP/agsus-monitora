@@ -1236,6 +1236,30 @@ bloco("lib/http-security-headers", () => {
       );
     });
   });
+
+  it("guarda para sempre na Vercel só o que tem hash do Vite no nome", () => {
+    /* Os de public/assets (logo, fundo, modelo da planilha) não têm hash e mudam. */
+    const regra = loadConfig().headers?.find((r) =>
+      r.source.startsWith("/assets/:arquivo("),
+    );
+    expect(
+      new Map((regra?.headers ?? []).map((h) => [h.key, h.value])).get(
+        "Cache-Control",
+      ),
+    ).toBe("public, max-age=31536000, immutable");
+    const padrao = new RegExp(
+      `^${regra?.source.slice("/assets/:arquivo(".length, -1) ?? "$^"}$`,
+    );
+    for (const arquivo of ["main-QJvlLklo.js", "jogo-da-aya-C0jxSvDl.css"])
+      expect(padrao.test(arquivo), arquivo).toBe(true);
+    for (const arquivo of [
+      "agsus-logo.webp",
+      "access-background-default.svg",
+      "modelo-importacao-lista-aprovados.xlsx",
+      "sem-hash.js",
+    ])
+      expect(padrao.test(arquivo), arquivo).toBe(false);
+  });
 });
 
 bloco("links-da-biblioteca", () => {
