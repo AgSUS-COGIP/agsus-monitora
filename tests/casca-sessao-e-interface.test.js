@@ -5731,6 +5731,40 @@ bloco("rotas", () => {
       for (const fora of ["/api/", "/assets/", "/auth/", "/icons/", "/data/"])
         expect(areas.source.startsWith(fora)).toBe(false);
     });
+
+    it("o endereço antigo leva as telas ao novo e deixa a /api nos dois", () => {
+      const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
+      const [redirecionamento] = vercel.redirects;
+      expect(vercel.redirects).toEqual([
+        {
+          source: "/:caminho((?!api/|assets/|versao\\.json$).*)",
+          has: [{ type: "host", value: "agsus-monitora.vercel.app" }],
+          destination: "https://yeende.vercel.app/:caminho*",
+          permanent: false,
+        },
+      ]);
+      // Quem chama /api/... com a chave pelo endereço antigo fica onde está: ao
+      // seguir um redirecionamento para outro host, o Authorization se perde.
+      const parametro = redirecionamento.source.slice("/:caminho(".length, -1);
+      const caminho = new RegExp(`^/(?:${parametro})$`);
+      for (const tela of [
+        "/",
+        "/saude-indigena/editais",
+        "/auth/callback.html",
+      ])
+        expect(caminho.test(tela), tela).toBe(true);
+      // Os arquivos e o versao.json também: a aba já aberta no endereço antigo
+      // segue funcionando e vê o aviso de versão nova; ao recarregar, muda.
+      for (const fica of [
+        "/api/editais",
+        "/api/aprovados",
+        "/api/funai-wms",
+        "/assets/index-abc123.js",
+        "/versao.json",
+      ])
+        expect(caminho.test(fica), fica).toBe(false);
+      expect(caminho.test("/versao-json")).toBe(true);
+    });
   });
 });
 

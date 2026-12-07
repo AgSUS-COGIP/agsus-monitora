@@ -46,9 +46,17 @@ publicada; nenhum segredo no diff; novidade registrada quando muda algo para que
 ## Endereços
 
 - **`https://yeende.vercel.app`** é o endereço do sistema desde 12/11/2026 (o nome Yeendé).
-- **`https://agsus-monitora.vercel.app`** continua no mesmo projeto e na mesma produção, sem
-  redirecionar: os robôs, o Apps Script e os painéis externos chamam `/api/...` por ele. Passar a
-  redirecionar só depois de trocar o endereço nesses clientes.
+- **`https://agsus-monitora.vercel.app`** continua no mesmo projeto e, desde 07/12/2026, leva as
+  telas ao endereço novo (`redirects` do `vercel.json`: 307, com o caminho e a consulta). Ficam de
+  fora, respondendo nos dois endereços:
+  - `/api/...`: quem a chama com a chave pelo antigo não é redirecionado, porque o cabeçalho
+    `Authorization` se perde ao seguir para outro host;
+  - `/assets/` e `/versao.json`: a aba já aberta no antigo segue funcionando e vê o aviso de versão
+    nova; ao recarregar, vai para o novo.
+
+  Quando os clientes da API tiverem trocado de endereço, o redirecionamento pode valer para tudo e
+  virar permanente (308).
+
 - O código não guarda o endereço: o login volta para a origem da página
   (`getOAuthCallbackUrl`, `src/lib/sessao/auth-flow.ts`) e as funções comparam a origem com o próprio
   host. Domínio novo pede só duas configurações: o domínio na Vercel (Settings › Domains) e a URL
