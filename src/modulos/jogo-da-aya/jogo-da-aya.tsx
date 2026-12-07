@@ -2,19 +2,34 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PointerEvent as EventoDoPonteiro } from "react";
 import { FecharModal, Modal } from "../../ui/modal.tsx";
 import { Icone } from "../../componentes/icone.tsx";
-import { ALTURA, LARGURA } from "../../lib/jogo-da-aya/regras.ts";
+import type { Qualidade } from "./diorama.ts";
 import { criarMotor } from "./motor.ts";
 import type { Acao, Motor, TelaDoJogo } from "./motor.ts";
 import { criarEstadoDoJogo } from "./estado.ts";
 import type { EstadoDoJogo } from "./estado.ts";
 import { fecharSom } from "./som.ts";
+import {
+  elementoEmTelaCheia,
+  pedirTelaCheia,
+  sairDaTelaCheia,
+} from "./controle.ts";
+import {
+  BOTAO,
+  bencaoDoBotao,
+  familiaDoControle,
+  rotuloDoBotao,
+} from "../../lib/jogo-da-aya/controle.ts";
+import type { FamiliaDoControle } from "../../lib/jogo-da-aya/controle.ts";
 import "./jogo-da-aya.css";
 
 /*
   O Arquivo Sem Fim, o jogo escondido da Aya: um modal escuro com o canvas
   (o motor desenha) e, por cima, as telas em React (menu, título do andar,
   escolha da bênção, derrota). Abre por três cliques na Aya do painel ou por
-  ↑↑↓↓←→←→BA (src/app/jogo-da-aya.ts); Esc fecha.
+  ↑↑↓↓←→←→BA (src/app/jogo-da-aya.ts). Como no Corta!, do Take: tela cheia
+  (F), pausa (P, Esc com a partida rodando, ou sair da aba), controle com
+  vibração e a qualidade que cai sozinha para leve quando o aparelho não dá
+  conta. Esc fora da partida fecha.
 
   O progresso (melhor andar, partidas, derrotados, chefes) fica no perfil;
   sem o banco, neste navegador (estado.ts).
@@ -49,6 +64,24 @@ function estadoDoJogo() {
 
 const formatar = (n: number) => n.toLocaleString("pt-BR");
 
+const CHAVE_QUALIDADE = "agsus_monitora_jogo_da_aya_qualidade";
+function lerQualidade(): Qualidade {
+  try {
+    return globalThis.localStorage?.getItem(CHAVE_QUALIDADE) === "leve"
+      ? "leve"
+      : "alta";
+  } catch {
+    return "alta";
+  }
+}
+function gravarQualidade(q: Qualidade) {
+  try {
+    globalThis.localStorage?.setItem(CHAVE_QUALIDADE, q);
+  } catch {
+    /* sem armazenamento: vale só nesta abertura */
+  }
+}
+
 export function JogoDaAya({
   aoFechar,
   estado = estadoDoJogo(),
@@ -57,16 +90,28 @@ export function JogoDaAya({
   estado?: EstadoDoJogo;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const moldura = useRef<HTMLDivElement>(null);
   const placar = useRef<HTMLSpanElement>(null);
   const motor = useRef<Motor | null>(null);
   const [tela, definirTela] = useState<TelaDoJogo>({ tipo: "menu" });
   const [som, definirSom] = useState(false);
   const [recordeAntes, definirRecordeAntes] = useState(0);
+  const [cheia, definirCheia] = useState(false);
+  const [janelaCheia, definirJanelaCheia] = useState(false);
+  const [controle, definirControle] = useState<FamiliaDoControle | null>(null);
+  const [qualidade, definirQualidadeNaTela] = useState<Qualidade>(lerQualidade);
+  const [recado, definirRecado] = useState("");
   const { progresso, onde } = useSyncExternalStore(
     estado.assinar,
     estado.obter,
     estado.obter,
   );
+  /* O que o controle e o teclado consultam fora do React (valem sempre o último). */
+  const atual = useRef<{
+    tela: TelaDoJogo;
+    comecar: () => void;
+    escolher: (i: number) => void;
+  } | null>(null);
 
   useEffect(() => {
     void estado.carregar();
@@ -85,6 +130,37 @@ export function JogoDaAya({
       movimentoReduzido: Boolean(
         janela?.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       ),
+      qualidade: lerQualidade(),
+      aoCairAQualidade: () => {
+        definirQualidadeNaTela("leve");
+        definirRecado("Qualidade leve ligada para o jogo seguir fluido.");
+      },
+      aoMudarControle: (id) =>
+        definirControle(id === null ? null : familiaDoControle(id)),
+      aoBotaoDoControle: (botao) => {
+        const m = motor.current;
+        if (!m || !atual.current) return;
+        const { tela: agora, comecar, escolher } = atual.current;
+        if (botao === BOTAO.start) {
+          if (m.pausado()) m.continuar();
+          else if (
+            !m.pausar() &&
+            (agora.tipo === "menu" || agora.tipo === "morte")
+          )
+            comecar();
+          return;
+        }
+        if (agora.tipo === "pausa" && botao === BOTAO.embaixo) m.continuar();
+        else if (
+          (agora.tipo === "menu" || agora.tipo === "morte") &&
+          botao === BOTAO.embaixo
+        )
+          comecar();
+        else if (agora.tipo === "escolha") {
+          const i = bencaoDoBotao(botao);
+          if (i !== null) escolher(i);
+        }
+      },
     });
     motor.current = novo;
     novo.ligar();
@@ -99,15 +175,104 @@ export function JogoDaAya({
     motor.current?.definirSom(som);
   }, [som]);
 
-  /* O teclado do jogo: a tecla vai ao motor e não rola a página nem clica. */
+  useEffect(() => {
+    if (!recado) return undefined;
+    const id = setTimeout(() => definirRecado(""), 4000);
+    return () => clearTimeout(id);
+  }, [recado]);
+
+  /* A tela cheia de verdade avisa quando entra e sai (Esc do navegador inclusive). */
+  useEffect(() => {
+    const el = moldura.current;
+    if (!el) return undefined;
+    const doc = el.ownerDocument;
+    const aoMudar = () => definirCheia(elementoEmTelaCheia(doc) === el);
+    doc.addEventListener("fullscreenchange", aoMudar);
+    doc.addEventListener("webkitfullscreenchange", aoMudar);
+    return () => {
+      doc.removeEventListener("fullscreenchange", aoMudar);
+      doc.removeEventListener("webkitfullscreenchange", aoMudar);
+      sairDaTelaCheia(doc);
+    };
+  }, []);
+
+  /* Sair da aba ou da janela pausa a partida, como no Corta!. */
   useEffect(() => {
     const doc = canvas.current?.ownerDocument;
     if (!doc) return undefined;
+    const pausar = () => {
+      motor.current?.soltarTudo();
+      motor.current?.pausar();
+    };
+    const aoEsconder = () => {
+      if (doc.hidden) pausar();
+    };
+    doc.addEventListener("visibilitychange", aoEsconder);
+    doc.defaultView?.addEventListener("blur", pausar);
+    return () => {
+      doc.removeEventListener("visibilitychange", aoEsconder);
+      doc.defaultView?.removeEventListener("blur", pausar);
+    };
+  }, []);
+
+  async function alternarTelaCheia() {
+    const el = moldura.current;
+    if (!el) return;
+    const doc = el.ownerDocument;
+    if (elementoEmTelaCheia(doc) || janelaCheia) {
+      sairDaTelaCheia(doc);
+      definirJanelaCheia(false);
+    } else if (!(await pedirTelaCheia(el))) definirJanelaCheia(true);
+    canvas.current?.focus();
+  }
+
+  function alternarPausa() {
+    const m = motor.current;
+    if (!m) return;
+    if (m.pausado()) m.continuar();
+    else m.pausar();
+    canvas.current?.focus();
+  }
+
+  function trocarQualidade() {
+    const nova: Qualidade = qualidade === "alta" ? "leve" : "alta";
+    motor.current?.definirQualidade(nova);
+    definirQualidadeNaTela(nova);
+    gravarQualidade(nova);
+  }
+
+  /* O teclado do jogo: a tecla vai ao motor e não rola a página nem clica. */
+  const alternar = useRef({
+    telaCheia: alternarTelaCheia,
+    pausa: alternarPausa,
+  });
+  useEffect(() => {
+    alternar.current = { telaCheia: alternarTelaCheia, pausa: alternarPausa };
+    atual.current = { tela, comecar, escolher };
+  });
+  useEffect(() => {
+    const doc = canvas.current?.ownerDocument;
+    if (!doc) return undefined;
+    /* Esc com a partida rodando pausa (o modal só fecha fora dela): ouvido na
+       janela, na captura, antes do modal. */
+    const aoEsc = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape" || !motor.current?.jogando()) return;
+      evento.preventDefault();
+      motor.current.pausar();
+    };
     const aoApertar = (evento: KeyboardEvent) => {
       const m = motor.current;
-      if (!m) return;
+      if (!m || evento.ctrlKey || evento.metaKey || evento.altKey) return;
       if (evento.code === "KeyM") {
         definirSom((ligado) => !ligado);
+        return;
+      }
+      if (evento.code === "KeyF") {
+        void alternar.current.telaCheia();
+        return;
+      }
+      if (evento.code === "KeyP") {
+        alternar.current.pausa();
         return;
       }
       const numero = /^Digit([1-3])$/.exec(evento.code)?.[1];
@@ -116,7 +281,7 @@ export function JogoDaAya({
         return;
       }
       const acao = TECLAS[evento.code];
-      if (!acao || evento.ctrlKey || evento.metaKey || evento.altKey) return;
+      if (!acao || m.pausado()) return;
       if (m.jogando()) evento.preventDefault();
       m.apertar(acao, true);
     };
@@ -124,14 +289,13 @@ export function JogoDaAya({
       const acao = TECLAS[evento.code];
       if (acao) motor.current?.apertar(acao, false);
     };
-    const aoSair = () => motor.current?.soltarTudo();
+    doc.defaultView?.addEventListener("keydown", aoEsc, true);
     doc.addEventListener("keydown", aoApertar);
     doc.addEventListener("keyup", aoSoltar);
-    doc.defaultView?.addEventListener("blur", aoSair);
     return () => {
+      doc.defaultView?.removeEventListener("keydown", aoEsc, true);
       doc.removeEventListener("keydown", aoApertar);
       doc.removeEventListener("keyup", aoSoltar);
-      doc.defaultView?.removeEventListener("blur", aoSair);
     };
   }, []);
 
@@ -146,6 +310,9 @@ export function JogoDaAya({
     canvas.current?.focus();
   }
 
+  const emTelaCheia = cheia || janelaCheia;
+  const podePausar = tela.tipo === "jogo" || tela.tipo === "titulo";
+
   return (
     <Modal
       rotulo="Arquivo Sem Fim, o jogo da Aya"
@@ -153,46 +320,89 @@ export function JogoDaAya({
       className="jogo-aya"
       cartaoClassName="jogo-aya__cartao"
     >
-      <div className="jogo-aya__palco">
-        <canvas
-          ref={canvas}
-          className="jogo-aya__canvas"
-          width={LARGURA}
-          height={ALTURA}
-          tabIndex={0}
-          role="img"
-          aria-label="A Aya numa sala do Arquivo Sem Fim"
-        />
-        <span ref={placar} className="jogo-aya__placar" aria-hidden="true" />
-        <Sobreposicao
-          tela={tela}
-          progresso={progresso}
-          onde={onde}
-          recordeAntes={recordeAntes}
-          aoComecar={comecar}
-          aoEscolher={escolher}
-        />
-        <div className="jogo-aya__cantos">
-          <button
-            type="button"
-            className="jogo-aya__icone"
-            aria-pressed={som}
-            aria-label={som ? "Desligar o som" : "Ligar o som"}
-            title={som ? "Som ligado (M)" : "Som desligado (M)"}
-            onClick={() => definirSom((ligado) => !ligado)}
-          >
-            <Icone nome={som ? "volume-2" : "volume-x"} tamanho={16} />
-          </button>
-          <FecharModal
-            className="jogo-aya__icone"
-            aria-label="Fechar o jogo"
-            title="Fechar (Esc)"
-          >
-            <Icone nome="x" tamanho={16} />
-          </FecharModal>
+      <div
+        ref={moldura}
+        className={
+          janelaCheia
+            ? "jogo-aya__moldura jogo-aya__moldura--janela"
+            : "jogo-aya__moldura"
+        }
+      >
+        <div className="jogo-aya__palco">
+          <canvas
+            ref={canvas}
+            className="jogo-aya__canvas"
+            tabIndex={0}
+            role="img"
+            aria-label="A Aya numa sala do Arquivo Sem Fim"
+          />
+          <span ref={placar} className="jogo-aya__placar" aria-hidden="true" />
+          <Sobreposicao
+            tela={tela}
+            progresso={progresso}
+            onde={onde}
+            recordeAntes={recordeAntes}
+            controle={controle}
+            qualidade={qualidade}
+            aoComecar={comecar}
+            aoEscolher={escolher}
+            aoContinuar={alternarPausa}
+            aoTrocarQualidade={trocarQualidade}
+          />
+          {recado ? (
+            <p className="jogo-aya__recado" role="status">
+              {recado}
+            </p>
+          ) : null}
+          <div className="jogo-aya__cantos">
+            {podePausar || tela.tipo === "pausa" ? (
+              <button
+                type="button"
+                className="jogo-aya__icone"
+                aria-label={tela.tipo === "pausa" ? "Continuar" : "Pausar"}
+                title={tela.tipo === "pausa" ? "Continuar (P)" : "Pausar (P)"}
+                onClick={alternarPausa}
+              >
+                <Icone
+                  nome={tela.tipo === "pausa" ? "play" : "pause"}
+                  tamanho={16}
+                />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="jogo-aya__icone"
+              aria-pressed={som}
+              aria-label={som ? "Desligar o som" : "Ligar o som"}
+              title={som ? "Som ligado (M)" : "Som desligado (M)"}
+              onClick={() => definirSom((ligado) => !ligado)}
+            >
+              <Icone nome={som ? "volume-2" : "volume-x"} tamanho={16} />
+            </button>
+            <button
+              type="button"
+              className="jogo-aya__icone"
+              aria-pressed={emTelaCheia}
+              aria-label={emTelaCheia ? "Sair da tela cheia" : "Tela cheia"}
+              title={emTelaCheia ? "Sair da tela cheia (F)" : "Tela cheia (F)"}
+              onClick={() => void alternarTelaCheia()}
+            >
+              <Icone
+                nome={emTelaCheia ? "minimize" : "maximize"}
+                tamanho={16}
+              />
+            </button>
+            <FecharModal
+              className="jogo-aya__icone"
+              aria-label="Fechar o jogo"
+              title="Fechar (Esc)"
+            >
+              <Icone nome="x" tamanho={16} />
+            </FecharModal>
+          </div>
         </div>
+        <ControlesDeToque motor={motor} />
       </div>
-      <ControlesDeToque motor={motor} />
     </Modal>
   );
 }
@@ -202,17 +412,56 @@ function Sobreposicao({
   progresso,
   onde,
   recordeAntes,
+  controle,
+  qualidade,
   aoComecar,
   aoEscolher,
+  aoContinuar,
+  aoTrocarQualidade,
 }: {
   tela: TelaDoJogo;
   progresso: ReturnType<EstadoDoJogo["obter"]>["progresso"];
   onde: ReturnType<EstadoDoJogo["obter"]>["onde"];
   recordeAntes: number;
+  controle: FamiliaDoControle | null;
+  qualidade: Qualidade;
   aoComecar: () => void;
   aoEscolher: (i: number) => void;
+  aoContinuar: () => void;
+  aoTrocarQualidade: () => void;
 }) {
   if (tela.tipo === "jogo") return null;
+  const trocaDeQualidade = (
+    <button
+      type="button"
+      className="jogo-aya__qualidade"
+      onClick={aoTrocarQualidade}
+      title="Leve: sem desfoque, brilho nem luz, para aparelho mais simples"
+    >
+      Qualidade {qualidade === "alta" ? "alta" : "leve"}
+    </button>
+  );
+  if (tela.tipo === "pausa")
+    return (
+      <div className="jogo-aya__sobre" aria-live="polite">
+        <div className="jogo-aya__menu">
+          <p className="jogo-aya__rotulo">
+            Andar {tela.andar} · {tela.tempo}
+          </p>
+          <h3 className="jogo-aya__chamada jogo-aya__chamada--grande">
+            Pausado
+          </h3>
+          <button
+            type="button"
+            className="jogo-aya__botao"
+            onClick={aoContinuar}
+          >
+            Continuar
+          </button>
+          {trocaDeQualidade}
+        </div>
+      </div>
+    );
   if (tela.tipo === "titulo")
     return (
       <div
@@ -327,10 +576,23 @@ function Sobreposicao({
             <span className="jogo-aya__tecla">C</span>
           </dt>
           <dd>dash (fica intocável)</dd>
+          <dt>
+            <span className="jogo-aya__tecla">P</span>{" "}
+            <span className="jogo-aya__tecla">F</span>
+          </dt>
+          <dd>pausa e tela cheia</dd>
         </dl>
+        {controle ? (
+          <p className="jogo-aya__nota">
+            Controle ligado: {rotuloDoBotao(controle, BOTAO.embaixo)} bica,{" "}
+            {rotuloDoBotao(controle, BOTAO.esquerda)} pena,{" "}
+            {rotuloDoBotao(controle, BOTAO.direita)} dash, Start pausa.
+          </p>
+        ) : null}
         <button type="button" className="jogo-aya__botao" onClick={aoComecar}>
           Começar
         </button>
+        {trocaDeQualidade}
         {onde !== "lendo" && progresso.partidas > 0 ? (
           <p className="jogo-aya__nota">
             Melhor andar {formatar(progresso.melhorAndar)} ·{" "}

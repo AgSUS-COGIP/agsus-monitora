@@ -1,12 +1,12 @@
 /*
   O Arquivo Sem Fim (src/modulos/jogo-da-aya/): um console escuro nos dois
-  temas, como um fliperama. O palco é fixo em escuro (o canvas é pixel art e
+  temas, como um fliperama. O palco é fixo em escuro (o canvas é um diorama e
   não muda com o tema), por isso usa os primitivos neutros e o vidro por cima
   com transparência literal (exceções registradas na lista de cores).
   Movimento reduzido: o título do andar só aparece, sem subir.
 */
 .modal.jogo-aya {
-  /* Véu, palco e vidro: escuros nos dois temas (o canvas é pixel art). */
+  /* Véu, palco e vidro: escuros nos dois temas (o canvas é um diorama). */
   --jogo-aya-veu: #020408d1; /* acabamento: permitido(cor) — palco fixo do jogo */
   --jogo-aya-palco: #05070c; /* acabamento: permitido(cor) — palco fixo do jogo */
   --jogo-aya-sobre: #05070cc2; /* acabamento: permitido(cor) — palco fixo do jogo */
@@ -44,7 +44,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
   outline: none;
   touch-action: none;
 }
@@ -62,6 +61,83 @@
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+/* O recado da qualidade que caiu sozinha: some em 4 s. */
+.jogo-aya__recado {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  transform: translateX(-50%);
+  border-radius: var(--radius-md);
+  background: var(--jogo-aya-sobre);
+  color: var(--color-neutral-100);
+  font-size: var(--text-caption);
+  pointer-events: none;
+}
+
+.jogo-aya__qualidade {
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-neutral-400);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.jogo-aya__qualidade:hover,
+.jogo-aya__qualidade:focus-visible {
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-100);
+  outline: none;
+}
+
+/*
+  Tela cheia (como no Corta!): a moldura com o palco e os controles de toque
+  ocupa a tela; o palco fica no maior 16:9 que cabe. Sem a Fullscreen API
+  (iPhone), a mesma coisa pela janela inteira.
+*/
+.jogo-aya__moldura:fullscreen,
+.jogo-aya__moldura--janela {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--jogo-aya-palco);
+}
+
+.jogo-aya__moldura--janela {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+}
+
+.jogo-aya__moldura:fullscreen .jogo-aya__palco,
+.jogo-aya__moldura--janela .jogo-aya__palco {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  border-radius: 0;
+}
+
+/* Em tela cheia no toque, os controles ficam por cima do palco, nos cantos de baixo. */
+.jogo-aya__moldura:fullscreen .jogo-aya__toque,
+.jogo-aya__moldura--janela .jogo-aya__toque {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  margin: 0;
+  pointer-events: none;
+}
+
+.jogo-aya__moldura:fullscreen .jogo-aya__botao-toque,
+.jogo-aya__moldura--janela .jogo-aya__botao-toque {
+  pointer-events: auto;
 }
 
 .jogo-aya__cantos {
