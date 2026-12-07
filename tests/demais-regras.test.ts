@@ -3011,6 +3011,16 @@ bloco("app/pagina-aberta", () => {
     const esperar = () =>
       new Promise<void>((resolver) => setTimeout(resolver, 0));
 
+    /*
+      O acompanhamento da Visão geral chega por um módulo sob demanda
+      (src/modulos/visao-geral/leituras-guardadas.ts, #1013): no runner do CI, mais
+      lento, ele nem sempre carregava num tique e o pedido saía depois da
+      conferência (falha intermitente nos PRs do Dependabot em 07/12/2026). Carregado
+      antes, o tique basta, e "não pediu" passa a provar que não pediu.
+    */
+    beforeAll(async () => {
+      await import("../src/modulos/visao-geral/leituras-guardadas.ts");
+    });
     beforeEach(() => redefinirDadosDoMonitoramento());
     afterEach(() => {
       parar?.();
@@ -3055,11 +3065,12 @@ bloco("app/pagina-aberta", () => {
       const { chamadas, cliente } = montar("dashboard");
       await definido(carga).carregarEntrada();
       definido(carga).iniciarRealtime();
-      await esperar();
-      expect(chamadas).toContain("listar_monitoramento_operacional");
-      expect(chamadas).toContain(
-        "listar_acompanhamento_da_visao_geral_se_mudou",
+      await vi.waitFor(() =>
+        expect(chamadas).toContain(
+          "listar_acompanhamento_da_visao_geral_se_mudou",
+        ),
       );
+      expect(chamadas).toContain("listar_monitoramento_operacional");
       expect(
         chamadas.filter((nome) => nome === "listar_monitoramento_operacional"),
       ).toHaveLength(1);
@@ -3070,11 +3081,12 @@ bloco("app/pagina-aberta", () => {
     it("quem entra direto no Mapa tem as linhas e o acompanhamento (as mesmas contas da Visão geral)", async () => {
       const { chamadas } = montar("mapa");
       await definido(carga).carregarEntrada();
-      await esperar();
-      expect(chamadas).toContain("listar_monitoramento_operacional");
-      expect(chamadas).toContain(
-        "listar_acompanhamento_da_visao_geral_se_mudou",
+      await vi.waitFor(() =>
+        expect(chamadas).toContain(
+          "listar_acompanhamento_da_visao_geral_se_mudou",
+        ),
       );
+      expect(chamadas).toContain("listar_monitoramento_operacional");
     });
 
     it("o avaliador que abre Editais depois lê as linhas uma vez; a Visão geral escondida não pede nada", async () => {
