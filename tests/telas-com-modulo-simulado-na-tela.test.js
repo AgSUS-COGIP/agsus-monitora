@@ -6261,8 +6261,12 @@ bloco("modulos/visao-geral", async () => {
     await import("../src/modulos/visao-geral/visao-geral.tsx");
   const { criarCarregadorDeMunicipios } =
     await import("../src/modulos/mapa-de-projetos/carregador.ts");
-  const { criarEstadoDaVisaoGeral, CHAVE_DAS_COLUNAS, CHAVE_DOS_FILTROS } =
-    await import("../src/modulos/visao-geral/estado.ts");
+  const {
+    criarEstadoDaVisaoGeral,
+    esquecerVisaoGeral,
+    CHAVE_DAS_COLUNAS,
+    CHAVE_DOS_FILTROS,
+  } = await import("../src/modulos/visao-geral/estado.ts");
   // Os mapas chegam por import() (mapas-sob-demanda.tsx): já baixados, montam na hora.
   // O Leaflet é o falso de cada teste (globalThis.L), sem CDN.
   const { carregarMapasDaVisaoGeral } =
@@ -6451,6 +6455,11 @@ bloco("modulos/visao-geral", async () => {
     definirAreaAtual("saude-indigena");
     localStorage.clear();
     armazenamento = null;
+    /*
+      Cada teste é uma sessão nova: o acompanhamento guardado na memória por
+      outro teste viraria a prévia deste (a tela mostra a cópia na hora).
+    */
+    esquecerVisaoGeral();
   });
 
   afterEach(async () => {
