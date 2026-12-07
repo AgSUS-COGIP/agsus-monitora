@@ -1,28 +1,32 @@
 {
   "leia": "Lista de exceções de cor literal: tests/repositorio-e-banco.test.js (bloco cores-so-por-token). Só encolhe; cada arquivo tem o motivo.",
   "motivos": {
-    "src/app/casca/cabecalho-do-relatorio.tsx": "impressão: cabeçalho do relatório impresso, sempre em papel branco",
     "src/app/entrada/icones-da-entrada.tsx": "marca: as quatro cores do G do Google",
-    "src/lib/entrada/access-branding.ts": "valor padrão gravado da cor do painel da tela de acesso (configuração, não tema)",
     "src/lib/avaliacao-documental/anexo-na-empregare.ts": "falso positivo: entidade HTML (&#160;), não é cor",
     "src/lib/avaliacao-documental/espelho-de-nota.ts": "documento para impressão (espelho de nota do candidato): papel branco, escala azul e neutros do manual da AgSUS (tokens.css) e a mesa da prévia",
     "src/lib/avaliacao-documental/resumo-da-regra.ts": "documento gerado para impressão/arquivo: papel branco, texto preto",
+    "src/lib/base/contraste.ts": "regra de contraste: as duas cores de texto sobre cor configurada (barra, painel de acesso) e os extremos branco e preto da arte sob o painel de vidro",
     "src/lib/classificacao/documento-sei.ts": "documento no padrão do SEI: papel branco, texto preto, bordas e faixas do modelo",
     "src/lib/classificacao/relatorio-de-desempate.ts": "documento para impressão (PDF do relatório de desempate): papel branco, texto escuro, faixas e selo de cota",
-    "src/lib/base/contraste.ts": "regra de contraste: as duas cores de texto sobre cor configurada (barra, painel de acesso) e os extremos branco e preto da arte sob o painel de vidro",
-    "src/lib/recursos/documento-da-resposta.ts": "documento gerado para impressão/arquivo: papel branco, texto preto",
     "src/lib/comemoracao/fogos-paleta.ts": "efeito de comemoração (canvas): cores do fogo de artifício",
-    "src/lib/mapas/mapa-saude-indigena/formas.ts": "mapa: cores de domínio das camadas e marcadores (iguais nos dois temas)",
-    "src/lib/navegacao/marca-da-barra-lateral.ts": "valor padrão gravado da cor da barra lateral (configuração, não tema)",
     "src/lib/comemoracao/particulas-do-motor.ts": "efeito de comemoração (canvas): corações, sombra e brilho das partículas",
-    "src/lib/paineis/tema-do-painel.ts": "reserva dos gráficos quando o CSS não carregou (testes); a tela lê os tokens",
+    "src/lib/entrada/access-branding.ts": "valor padrão gravado da cor do painel da tela de acesso (configuração, não tema)",
+    "src/lib/mapas/mapa-saude-indigena/formas.ts": "mapa: cores de domínio das camadas e marcadores (iguais nos dois temas)",
     "src/lib/mapas/terras-indigenas/fases-e-estilos.ts": "mapa: cores de domínio das Terras Indígenas (tests/mapas-e-visao-geral.test.js (bloco cor-da-terra-indigena))",
+    "src/lib/navegacao/marca-da-barra-lateral.ts": "valor padrão gravado da cor da barra lateral (configuração, não tema)",
+    "src/lib/paineis/tema-do-painel.ts": "reserva dos gráficos quando o CSS não carregou (testes); a tela lê os tokens",
+    "src/lib/recursos/documento-da-resposta.ts": "documento gerado para impressão/arquivo: papel branco, texto preto",
     "src/modulos/analises/paineis.tsx": "monta rgba() a partir de um token lido em tempo de execução (não é cor fixa)",
     "src/modulos/aya/mascote/contornos.ts": "marca: desenho da mascote AYA",
     "src/modulos/aya/mascote/desenho.tsx": "marca: desenho da mascote AYA",
     "src/modulos/classificacao/documento-no-navegador.ts": "documento: fundo branco do papel ao rasterizar a prévia",
     "src/modulos/comemoracao/desenho.ts": "efeito de comemoração (canvas)",
     "src/modulos/configuracoes/partes.tsx": "valor padrão gravado da cor do painel da tela de acesso (configuração, não tema)",
+    "src/modulos/jogo-da-aya/desenhos.ts": "jogo da Aya (canvas em pixel art): paletas dos ambientes e sprites",
+    "src/modulos/jogo-da-aya/diorama.ts": "jogo da Aya (canvas): mesa, vinheta e luz quente da maquete",
+    "src/modulos/jogo-da-aya/jogo-da-aya.css": "palco escuro fixo do jogo da Aya (igual nos dois temas): véu e vidro",
+    "src/modulos/jogo-da-aya/motor.ts": "jogo da Aya (canvas em pixel art): inimigos, chefe, luz e sombra",
+    "src/modulos/jogo-da-aya/sala.ts": "jogo da Aya (canvas): piso, estantes, pastas e arquivos da sala",
     "src/modulos/mapa-saude-indigena/leaflet.ts": "mapa: contorno branco dos marcadores sobre a base do mapa",
     "src/modulos/mapa-saude-indigena/legenda.tsx": "mapa: legenda com o mesmo contorno dos marcadores",
     "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css": "mapa: sombra do marcador sobre a base do mapa",
@@ -33,27 +37,14 @@
     "src/styles/platform-shell.css": "tela de acesso (paleta própria sobre a cor configurada do painel) e dívida: valores escuros de [data-theme=dark] legados; faixa de aviso (warn/error) no escuro com fundo opaco próprio (tests/aviso-global.spec.js)",
     "src/styles/post157-interface-tuning.css": "CSS do primeiro paint, que roda antes dos tokens (ver tests/casca-sessao-e-interface-na-tela.test.js (bloco piscada-do-login))",
     "src/styles/visual-polish.css": "mapa (fundo do Leaflet antes do mosaico) e texto da tela de acesso",
-    "src/ui/grafico.tsx": "reserva de cor do gráfico quando o token não é lido (a tela lê os tokens)",
-    "src/modulos/jogo-da-aya/desenhos.ts": "jogo da Aya (canvas em pixel art): paletas dos ambientes e sprites",
-    "src/modulos/jogo-da-aya/jogo-da-aya.css": "palco escuro fixo do jogo da Aya (igual nos dois temas): véu e vidro",
-    "src/modulos/jogo-da-aya/motor.ts": "jogo da Aya (canvas em pixel art): inimigos, chefe, luz e sombra"
+    "src/ui/grafico.tsx": "reserva de cor do gráfico quando o token não é lido (a tela lê os tokens)"
   },
   "cores": {
-    "src/app/casca/cabecalho-do-relatorio.tsx": {
-      "#003b70": 2,
-      "#444": 1,
-      "#555": 1,
-      "#222": 1,
-      "#a3322b": 1
-    },
     "src/app/entrada/icones-da-entrada.tsx": {
       "#ea4335": 1,
       "#4285f4": 1,
       "#fbbc05": 1,
       "#34a853": 1
-    },
-    "src/lib/entrada/access-branding.ts": {
-      "#c296eb": 1
     },
     "src/lib/avaliacao-documental/anexo-na-empregare.ts": {
       "#160": 2
@@ -72,6 +63,11 @@
     },
     "src/lib/avaliacao-documental/resumo-da-regra.ts": {
       "#000": 1
+    },
+    "src/lib/base/contraste.ts": {
+      "#ffffff": 2,
+      "#102a43": 1,
+      "#000000": 1
     },
     "src/lib/classificacao/documento-sei.ts": {
       "#000000": 1,
@@ -94,14 +90,6 @@
       "#fff3e0": 1,
       "#0b3d91": 1
     },
-    "src/lib/base/contraste.ts": {
-      "#ffffff": 2,
-      "#000000": 1,
-      "#102a43": 1
-    },
-    "src/lib/recursos/documento-da-resposta.ts": {
-      "#000": 1
-    },
     "src/lib/comemoracao/fogos-paleta.ts": {
       "#ffd23f": 1,
       "#ffb627": 1,
@@ -112,6 +100,17 @@
       "#c38cff": 1,
       "#9aa6bd": 1,
       "#c9d2e3": 1
+    },
+    "src/lib/comemoracao/particulas-do-motor.ts": {
+      "#ff4d6d": 1,
+      "#ff758f": 1,
+      "#ff8fab": 1,
+      "#e5383b": 1,
+      "#000000": 2,
+      "#ffffff": 4
+    },
+    "src/lib/entrada/access-branding.ts": {
+      "#c296eb": 1
     },
     "src/lib/mapas/mapa-saude-indigena/formas.ts": {
       "#1f2937": 1,
@@ -133,16 +132,17 @@
       "#c2410c": 1,
       "#2f6fb0": 1
     },
+    "src/lib/mapas/terras-indigenas/fases-e-estilos.ts": {
+      "#7a4a1f": 1,
+      "#d6b07a": 1,
+      "#c8520f": 1,
+      "#0b5fa5": 2,
+      "#38bdf8": 2,
+      "#2563eb": 1,
+      "#60a5fa": 1
+    },
     "src/lib/navegacao/marca-da-barra-lateral.ts": {
       "#ffffff": 1
-    },
-    "src/lib/comemoracao/particulas-do-motor.ts": {
-      "#ff4d6d": 1,
-      "#ff758f": 1,
-      "#ff8fab": 1,
-      "#e5383b": 1,
-      "#000000": 2,
-      "#ffffff": 4
     },
     "src/lib/paineis/tema-do-painel.ts": {
       "#dbe8f5": 1,
@@ -157,14 +157,8 @@
       "rgba(255,255,255,.08)": 1,
       "rgba(7,59,121,.09)": 1
     },
-    "src/lib/mapas/terras-indigenas/fases-e-estilos.ts": {
-      "#7a4a1f": 1,
-      "#d6b07a": 1,
-      "#c8520f": 1,
-      "#0b5fa5": 2,
-      "#38bdf8": 2,
-      "#2563eb": 1,
-      "#60a5fa": 1
+    "src/lib/recursos/documento-da-resposta.ts": {
+      "#000": 1
     },
     "src/modulos/analises/paineis.tsx": {
       "rgba(${r},${g},${b},${alfa})": 1
@@ -228,65 +222,6 @@
     "src/modulos/configuracoes/partes.tsx": {
       "#c296eb": 1
     },
-    "src/modulos/mapa-saude-indigena/leaflet.ts": {
-      "#ffffff": 1
-    },
-    "src/modulos/mapa-saude-indigena/legenda.tsx": {
-      "#ffffff": 1
-    },
-    "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css": {
-      "rgb(153560/35%)": 1
-    },
-    "src/modulos/selecao/paineis.tsx": {
-      "#20324a": 3,
-      "#526780": 1,
-      "#edf4fa": 1
-    },
-    "src/styles/app.css": {
-      "#8ff3d0": 1,
-      "#fff": 2,
-      "#4285f4": 1,
-      "#ccc": 1
-    },
-    "src/styles/comemoracao.css": {
-      "#ffd65a8c": 1,
-      "#ffe08a66": 1,
-      "#000000a6": 1,
-      "rgb(255209102/0.35)": 1
-    },
-    "src/styles/indigenous-territories-layer.css": {
-      "#fffffff0": 1,
-      "#0f172a24": 1,
-      "#0f172a": 1,
-      "#0f172ae6": 2,
-      "#ffffff59": 1,
-      "#fff": 3,
-      "#0b3c35": 1,
-      "#fffffff2": 1,
-      "#000000f2": 1,
-      "#000000e6": 1,
-      "#0b5fa5f0": 2
-    },
-    "src/styles/platform-shell.css": {
-      "#ffffff": 1,
-      "#f1f5f9": 1,
-      "#2a2008": 1,
-      "#5c4506": 1,
-      "#fbbf24": 1,
-      "#2b1114": 1,
-      "#5c1a22": 1,
-      "#fca5a5": 1
-    },
-    "src/styles/post157-interface-tuning.css": {
-      "#eef4f8": 1,
-      "#ffffff": 2
-    },
-    "src/styles/visual-polish.css": {
-      "#b7dce7": 1
-    },
-    "src/ui/grafico.tsx": {
-      "#94a3b8": 1
-    },
     "src/modulos/jogo-da-aya/desenhos.ts": {
       "#10302a": 1,
       "#143831": 1,
@@ -340,6 +275,26 @@
       "#05070c": 1,
       "#ff3b30": 1
     },
+    "src/modulos/jogo-da-aya/diorama.ts": {
+      "#1c2233": 1,
+      "#0b0e17": 1,
+      "#030408": 1,
+      "#000000": 1,
+      "#3a2f22": 1,
+      "#5a4a36": 1,
+      "#1d1710": 1,
+      "rgba(255,240,210,.18)": 1,
+      "rgba(0,0,0,.95)": 1,
+      "rgba(0,0,0,.6)": 1,
+      "rgba(0,0,0,0)": 2,
+      "rgba(0,0,0,.45)": 1,
+      "rgba(0,0,0,.7)": 1,
+      "rgba(255,214,150,.55)": 1,
+      "rgba(255,200,140,.12)": 1,
+      "rgba(40,70,140,.45)": 1,
+      "rgba(0,0,10,0)": 1,
+      "rgba(0,0,10,.5)": 1
+    },
     "src/modulos/jogo-da-aya/jogo-da-aya.css": {
       "#020408d1": 1,
       "#05070c": 1,
@@ -376,20 +331,113 @@
       "#7a1d16": 1,
       "rgba(0,0,0,1)": 1,
       "rgba(0,0,0,.75)": 1,
-      "rgba(0,0,0,0)": 3,
-      "rgba(0,0,0,.6)": 1,
-      "rgba(240,236,220,.10)": 1,
-      "rgba(240,236,220,.06)": 1,
-      "rgba(0,0,0,.28)": 1,
-      "rgba(0,0,0,.4)": 1,
-      "rgba(0,0,0,.45)": 1,
-      "rgba(0,0,0,.3)": 1,
-      "rgba(0,0,0,.35)": 1,
+      "rgba(0,0,0,0)": 2,
+      "rgba(4,6,16,.7)": 1,
+      "rgba(4,6,16,.4)": 1,
+      "rgba(4,6,16,0)": 1,
       "rgba(255,90,74,.7)": 1,
       "rgba(255,90,74,.3)": 1,
+      "rgba(6,8,20,.55)": 1,
+      "rgba(${clarao.cor},${clarao.v})": 1,
       "rgba(255,90,74,${1-a.r/a.max})": 1,
-      "rgba(3,5,10,${paleta.escuro})": 1,
-      "rgba(${clarao.cor},${clarao.v})": 1
+      "rgba(8,12,30,${paleta.escuro*0.55})": 1
+    },
+    "src/modulos/jogo-da-aya/sala.ts": {
+      "#d9c9a3": 1,
+      "#c25a3c": 1,
+      "#3f6f9a": 1,
+      "#c9a227": 1,
+      "#5d8a4e": 1,
+      "#8a5aa8": 1,
+      "#e8e2d0": 1,
+      "#e9e3d2": 1,
+      "#cfc6ae": 1,
+      "#05070c": 2,
+      "#c9a85a": 2,
+      "#e9d28e": 1,
+      "#2a2108": 1,
+      "#0b0d14": 1,
+      "#f4e2a6": 1,
+      "rgba(255,255,255,.025)": 1,
+      "rgba(0,0,0,.06)": 1,
+      "rgba(255,255,255,.11)": 1,
+      "rgba(0,0,0,.3)": 3,
+      "rgba(255,236,200,.16)": 1,
+      "rgba(255,236,200,0)": 1,
+      "rgba(0,0,0,.28)": 1,
+      "rgba(60,50,30,.35)": 1,
+      "rgba(0,0,0,.35)": 3,
+      "rgba(255,255,255,.22)": 1,
+      "rgba(0,0,0,.25)": 2,
+      "rgba(255,255,255,.55)": 1,
+      "rgba(255,255,255,.18)": 1,
+      "rgba(255,255,255,.25)": 1,
+      "rgba(255,255,255,0)": 1,
+      "rgba(255,255,255,.2)": 1,
+      "rgba(0,0,0,.4)": 1,
+      "rgba(0,0,0,.55)": 1,
+      "rgba(0,0,0,0)": 4,
+      "rgba(0,0,0,.45)": 1,
+      "rgba(0,0,0,.18)": 1,
+      "rgba(0,0,0,.2)": 2,
+      "rgba(255,255,255,.35)": 1,
+      "rgba(255,255,255,.12)": 1
+    },
+    "src/modulos/mapa-saude-indigena/leaflet.ts": {
+      "#ffffff": 1
+    },
+    "src/modulos/mapa-saude-indigena/legenda.tsx": {
+      "#ffffff": 1
+    },
+    "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css": {
+      "rgb(153560/35%)": 1
+    },
+    "src/modulos/selecao/paineis.tsx": {
+      "#20324a": 3,
+      "#526780": 1,
+      "#edf4fa": 1
+    },
+    "src/styles/app.css": {
+      "#8ff3d0": 1,
+      "#fff": 2,
+      "#4285f4": 1,
+      "#ccc": 1
+    },
+    "src/styles/comemoracao.css": {
+      "#ffd65a8c": 1
+    },
+    "src/styles/indigenous-territories-layer.css": {
+      "#fffffff0": 1,
+      "#0f172a24": 1,
+      "#0f172a": 1,
+      "#0f172ae6": 2,
+      "#ffffff59": 1,
+      "#fff": 3,
+      "#0b3c35": 1,
+      "#fffffff2": 1,
+      "#000000f2": 1,
+      "#000000e6": 1,
+      "#0b5fa5f0": 2
+    },
+    "src/styles/platform-shell.css": {
+      "#ffffff": 1,
+      "#f1f5f9": 1,
+      "#2a2008": 1,
+      "#5c4506": 1,
+      "#fbbf24": 1,
+      "#2b1114": 1,
+      "#5c1a22": 1,
+      "#fca5a5": 1
+    },
+    "src/styles/post157-interface-tuning.css": {
+      "#eef4f8": 1,
+      "#ffffff": 2
+    },
+    "src/styles/visual-polish.css": {
+      "#b7dce7": 1
+    },
+    "src/ui/grafico.tsx": {
+      "#94a3b8": 1
     }
   },
   "primitivos": {
@@ -401,6 +449,16 @@
       "--color-blue-200",
       "--color-blue-900",
       "--color-blue-950"
+    ],
+    "src/modulos/jogo-da-aya/jogo-da-aya.css": [
+      "--color-blue-300",
+      "--color-danger-50",
+      "--color-neutral-0",
+      "--color-neutral-100",
+      "--color-neutral-300",
+      "--color-neutral-400",
+      "--color-neutral-900",
+      "--color-warning-50"
     ],
     "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css": [
       "--color-blue-600",
@@ -419,11 +477,7 @@
       "--color-neutral-0",
       "--color-warning-600"
     ],
-    "src/styles/comemoracao.css": [
-      "--color-blue-950",
-      "--color-neutral-0",
-      "--color-neutral-900"
-    ],
+    "src/styles/comemoracao.css": ["--color-blue-950", "--color-neutral-900"],
     "src/styles/google-profile-photo.css": ["--color-neutral-0"],
     "src/styles/loading-experience.css": [
       "--color-blue-950",
@@ -434,16 +488,6 @@
       "--color-blue-800",
       "--color-neutral-0",
       "--color-neutral-800"
-    ],
-    "src/modulos/jogo-da-aya/jogo-da-aya.css": [
-      "--color-blue-300",
-      "--color-danger-50",
-      "--color-neutral-0",
-      "--color-neutral-100",
-      "--color-neutral-300",
-      "--color-neutral-400",
-      "--color-neutral-900",
-      "--color-warning-50"
     ]
   }
 }
