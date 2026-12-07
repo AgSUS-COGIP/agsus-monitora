@@ -1,0 +1,1785 @@
+import {
+  ALTURA,
+  ATRIBUTOS_INICIAIS,
+  INIMIGOS,
+  LARGURA,
+  PILARES,
+  SALA,
+  chanceDeElite,
+  ehAndarDeChefe,
+  faseDoChefe,
+  lugarLivre,
+  montarLevas,
+  relogio,
+  saiuPelaPorta,
+  sortearBencaos,
+  velocidadeDoAndar,
+  vidaDoChefe,
+  vidaDoInimigo,
+} from "../../lib/jogo-da-aya/regras.ts";
+import type {
+  Atributos,
+  Bencao,
+  Retangulo,
+  TipoDeInimigo,
+} from "../../lib/jogo-da-aya/regras.ts";
+import type { Partida } from "../../lib/jogo-da-aya/progresso.ts";
+import {
+  AYA,
+  AYA_ANDANDO,
+  AYA_NO_DASH,
+  COR,
+  CORACAO,
+  CORES_DA_AYA,
+  ESTILHACOS,
+  paletaDoAndar,
+} from "./desenhos.ts";
+import type { Paleta } from "./desenhos.ts";
+import { tocar } from "./som.ts";
+import type { Efeito } from "./som.ts";
+
+/*
+  O motor do Arquivo Sem Fim: o laço de 60 quadros por segundo, a física, os
+  inimigos, o chefe e o desenho no canvas (320×180, pixel art). As regras
+  (curva, bênçãos, colisão) vêm de src/lib/jogo-da-aya/regras.ts; as telas
+  por cima do canvas (menu, escolha, derrota) são do React, avisadas por
+  `aoMudarTela`.
+
+  Sem canvas (o teste, no jsdom), o jogo roda igual e só não desenha.
+  Com movimento reduzido, a tela não treme nem pisca.
+*/
+
+export type Acao =
+  "cima" | "baixo" | "esquerda" | "direita" | "bicar" | "pena" | "dash";
+
+export type TelaDoJogo =
+  | { tipo: "menu" }
+  | {
+      tipo: "titulo";
+      andar: number;
+      nome: string;
+      chefe: boolean;
+      maisRapido: number;
+    }
+  | { tipo: "jogo" }
+  | {
+      tipo: "escolha";
+      andar: number;
+      tempo: string;
+      opcoes: readonly Pick<Bencao, "id" | "nome" | "descricao">[];
+    }
+  | ({ tipo: "morte"; tempo: string } & Partida);
+
+export interface OpcoesDoMotor {
+  aoMudarTela: (tela: TelaDoJogo) => void;
+  aoTerminarPartida: (partida: Partida) => void;
+  aoMudarPlacar?: (texto: string) => void;
+  movimentoReduzido?: boolean;
+  aleatorio?: () => number;
+}
+
+type Estado =
+  "menu" | "titulo" | "jogo" | "limpo" | "escolha" | "caindo" | "morte";
+
+interface Inimigo {
+  tipo: TipoDeInimigo;
+  x: number;
+  y: number;
+  r: number;
+  vida: number;
+  max: number;
+  vx: number;
+  vy: number;
+  kx: number;
+  ky: number;
+  fase: "" | "pula" | "mira";
+  espera: number;
+  flash: number;
+  elite: boolean;
+  vel: number;
+  ultimoGolpe: number;
+  ultimoDash: number;
+  angulo: number;
+  anim: number;
+  recuo: number;
+  morto: boolean;
+}
+
+interface Chefe {
+  x: number;
+  y: number;
+  r: number;
+  vida: number;
+  max: number;
+  t: number;
+  fase: 1 | 2 | 3;
+  flash: number;
+  intocavel: number;
+  vel: number;
+  ultimoGolpe: number;
+}
+
+interface Tiro {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  cor: string;
+  inimigo: boolean;
+  dano: number;
+  fura: boolean;
+  acertou: Set<object>;
+  vida: number;
+  morto: boolean;
+}
+
+interface Particula {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  v: number;
+  queda: number;
+  cor: string;
+  tam: number;
+  gravidade: number;
+  brilho: boolean;
+}
+
+interface Onda {
+  x: number;
+  y: number;
+  r: number;
+  max: number;
+  v: number;
+  cor: string;
+}
+
+interface Anel {
+  x: number;
+  y: number;
+  r: number;
+  max: number;
+  vel: number;
+}
+
+interface Surgimento {
+  tipo: TipoDeInimigo;
+  x: number;
+  y: number;
+  espera: number;
+  elite: boolean;
+  feito?: boolean;
+}
+
+interface PontoDeAmbiente {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  a: number;
+  v: number;
+  f: number;
+}
+
+interface Aya {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  kx: number;
+  ky: number;
+  fx: number;
+  fy: number;
+  olha: number;
+  intocavel: number;
+  bicada: number;
+  esperaBicada: number;
+  esperaPena: number;
+  dash: number;
+  esperaDash: number;
+  dx: number;
+  dy: number;
+  golpe: number;
+  dashId: number;
+  rastro: { x: number; y: number; v: number; o: number }[];
+}
+
+const TAU = Math.PI * 2;
+const TORCHAS = [56, 264] as const;
+const ACOES: readonly Acao[] = [
+  "cima",
+  "baixo",
+  "esquerda",
+  "direita",
+  "bicar",
+  "pena",
+  "dash",
+];
+
+function novaAya(): Aya {
+  return {
+    x: 160,
+    y: 150,
+    vx: 0,
+    vy: 0,
+    kx: 0,
+    ky: 0,
+    fx: 0,
+    fy: -1,
+    olha: 1,
+    intocavel: 0,
+    bicada: 0,
+    esperaBicada: 0,
+    esperaPena: 0,
+    dash: 0,
+    esperaDash: 0,
+    dx: 0,
+    dy: 0,
+    golpe: 0,
+    dashId: 0,
+    rastro: [],
+  };
+}
+
+type Contexto = CanvasRenderingContext2D;
+
+function criarCamada(doc: Document, w: number, h: number) {
+  const c = doc.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
+  const aleatorio = opcoes.aleatorio ?? Math.random;
+  const calmo = Boolean(opcoes.movimentoReduzido);
+  const doc = canvas.ownerDocument;
+  const janela = doc.defaultView;
+  const g = canvas.getContext("2d");
+
+  /* As camadas fixas: o chão do andar, a escuridão, o furo de luz e a vinheta. */
+  const fundo = g ? criarCamada(doc, LARGURA, ALTURA) : null;
+  const fg = fundo?.getContext("2d") ?? null;
+  const luz = g ? criarCamada(doc, LARGURA, ALTURA) : null;
+  const lg = luz?.getContext("2d") ?? null;
+  const furo = g ? criarCamada(doc, 64, 64) : null;
+  const vinheta = g ? criarCamada(doc, LARGURA, ALTURA) : null;
+  const brilhos = new Map<string, HTMLCanvasElement>();
+  if (g) {
+    g.imageSmoothingEnabled = false;
+    const fx = furo?.getContext("2d");
+    if (fx) {
+      const gr = fx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, "rgba(0,0,0,1)");
+      gr.addColorStop(0.5, "rgba(0,0,0,.75)");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      fx.fillStyle = gr;
+      fx.fillRect(0, 0, 64, 64);
+    }
+    const vx = vinheta?.getContext("2d");
+    if (vx) {
+      const gr = vx.createRadialGradient(160, 95, 60, 160, 95, 200);
+      gr.addColorStop(0, "rgba(0,0,0,0)");
+      gr.addColorStop(1, "rgba(0,0,0,.6)");
+      vx.fillStyle = gr;
+      vx.fillRect(0, 0, LARGURA, ALTURA);
+    }
+  }
+  function brilho(cor: string) {
+    const pronto = brilhos.get(cor);
+    if (pronto) return pronto;
+    const c = criarCamada(doc, 32, 32);
+    const x = c.getContext("2d");
+    if (x) {
+      const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, cor);
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = gr;
+      x.fillRect(0, 0, 32, 32);
+    }
+    brilhos.set(cor, c);
+    return c;
+  }
+
+  const teclas = new Set<Acao>();
+  let antes = new Set<Acao>();
+  let estado: Estado = "menu";
+  let t = 0;
+  let pausa = 0;
+  let tremor = 0;
+  let lento = 0;
+  let clarao: { cor: string; v: number } | null = null;
+  let espera = 0;
+  let andar = 1;
+  let paleta: Paleta = paletaDoAndar(1, false);
+  let pilares: readonly Retangulo[] = PILARES[1] ?? [];
+  let porta = false;
+  let chefe: Chefe | null = null;
+  let chefeVencidoNoAndar = 0;
+  let velocidade = 1;
+  let levas: TipoDeInimigo[][] = [];
+  let pausaEntreLevas = 0;
+  let tempo = 0;
+  let derrotados = 0;
+  let chefesVencidos = 0;
+  let somLigado = false;
+  let opcoesDaEscolha: Bencao[] = [];
+  let aya = novaAya();
+  let atr: Atributos = { ...ATRIBUTOS_INICIAIS };
+  let inimigos: Inimigo[] = [];
+  let tiros: Tiro[] = [];
+  let particulas: Particula[] = [];
+  let ondas: Onda[] = [];
+  let aneis: Anel[] = [];
+  let surgimentos: Surgimento[] = [];
+  let ambiente: PontoDeAmbiente[] = [];
+
+  const som = (efeito: Efeito) => {
+    if (somLigado) tocar(efeito);
+  };
+  const tremer = (n: number) => {
+    if (!calmo) tremor = Math.max(tremor, n);
+  };
+  const piscar = (cor: string, v: number) => {
+    if (!calmo) clarao = { cor, v };
+  };
+
+  function mudarTela(tela: TelaDoJogo) {
+    opcoes.aoMudarTela(tela);
+  }
+
+  function desenharFundo() {
+    if (!fg) return;
+    let s = andar * 97 + 13;
+    const r = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let x = Math.imul(s ^ (s >>> 15), 1 | s);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    const { x0, y0, x1, y1 } = SALA;
+    fg.clearRect(0, 0, LARGURA, ALTURA);
+    for (let y = y0; y < y1; y += 16)
+      for (let x = x0; x < x1; x += 16) {
+        fg.fillStyle = paleta.chao[((x >> 4) + (y >> 4)) % 2] ?? paleta.chao[0];
+        fg.fillRect(x, y, 16, 16);
+        fg.fillStyle = paleta.linha;
+        fg.fillRect(x, y, 16, 1);
+        fg.fillRect(x, y, 1, 16);
+      }
+    for (let i = 0; i < 70; i += 1) {
+      fg.fillStyle = paleta.linha;
+      fg.fillRect(
+        (x0 + r() * (x1 - x0)) | 0,
+        (y0 + r() * (y1 - y0)) | 0,
+        r() < 0.5 ? 3 : 1,
+        r() < 0.5 ? 1 : 2,
+      );
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const x = (x0 + r() * (x1 - x0 - 6)) | 0;
+      const y = (y0 + r() * (y1 - y0 - 6)) | 0;
+      fg.fillStyle = "rgba(240,236,220,.10)";
+      fg.fillRect(x, y, 5, 4);
+      fg.fillStyle = "rgba(240,236,220,.06)";
+      fg.fillRect(x + 1, y + 1, 3, 1);
+    }
+    fg.fillStyle = paleta.parede;
+    fg.fillRect(0, 0, LARGURA, y0);
+    fg.fillRect(0, y1, LARGURA, ALTURA - y1);
+    fg.fillRect(0, 0, x0, ALTURA);
+    fg.fillRect(x1, 0, LARGURA - x1, ALTURA);
+    fg.fillStyle = "rgba(0,0,0,.28)";
+    for (let y = 4, k = 0; y < y0; y += 5, k += 1) {
+      fg.fillRect(0, y, LARGURA, 1);
+      for (let x = (k % 2) * 8; x < LARGURA; x += 16)
+        fg.fillRect(x, y - 4, 1, 4);
+    }
+    for (let y = y1 + 4; y < ALTURA; y += 5) fg.fillRect(0, y, LARGURA, 1);
+    fg.fillStyle = paleta.topo;
+    fg.fillRect(0, 0, LARGURA, 2);
+    fg.fillRect(0, y1, LARGURA, 1);
+    fg.globalAlpha = 0.6;
+    fg.fillStyle = paleta.borda;
+    fg.fillRect(x0, y0 - 1, x1 - x0, 1);
+    fg.fillRect(x0 - 1, y0, 1, y1 - y0);
+    fg.fillRect(x1, y0, 1, y1 - y0);
+    fg.globalAlpha = 1;
+    fg.fillStyle = "rgba(0,0,0,.4)";
+    fg.fillRect(x0, y0, x1 - x0, 4);
+    fg.fillRect(x0, y0, 3, y1 - y0);
+    fg.fillRect(x1 - 3, y0, 3, y1 - y0);
+    for (const [x, y, w, h] of pilares) {
+      fg.fillStyle = "rgba(0,0,0,.45)";
+      fg.fillRect(x + 3, y + 4, w, h);
+      fg.fillStyle = paleta.parede;
+      fg.fillRect(x, y, w, h);
+      fg.fillStyle = paleta.topo;
+      fg.fillRect(x, y, w, 5);
+      fg.fillStyle = "rgba(0,0,0,.3)";
+      fg.fillRect(x, y + h - 2, w, 2);
+      fg.globalAlpha = 0.55;
+      fg.fillStyle = paleta.borda;
+      fg.fillRect(x, y, 1, h);
+      fg.fillRect(x, y, w, 1);
+      fg.globalAlpha = 1;
+    }
+  }
+
+  const livre = (x: number, y: number, r: number, jogadora = false) =>
+    lugarLivre(x, y, r, pilares, jogadora && porta);
+
+  function mover(
+    o: { x: number; y: number },
+    dx: number,
+    dy: number,
+    r: number,
+    jogadora = false,
+  ) {
+    let bateu = false;
+    if (livre(o.x + dx, o.y, r, jogadora)) o.x += dx;
+    else bateu = true;
+    if (livre(o.x, o.y + dy, r, jogadora)) o.y += dy;
+    else bateu = true;
+    return bateu;
+  }
+
+  function soltarParticulas(
+    x: number,
+    y: number,
+    n: number,
+    cores: readonly string[],
+    vel: number,
+    gravidade = 0,
+    tam = 0,
+    comBrilho = false,
+  ) {
+    for (let i = 0; i < n && particulas.length < 500; i += 1) {
+      const a = aleatorio() * TAU;
+      const s = aleatorio() * vel;
+      particulas.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - (gravidade ? 1 : 0),
+        v: 1,
+        queda: 0.02 + aleatorio() * 0.03,
+        cor: cores[i % cores.length] ?? COR.branco,
+        tam: tam || 1 + Math.floor(aleatorio() * 2),
+        gravidade,
+        brilho: comBrilho,
+      });
+    }
+  }
+
+  const onda = (x: number, y: number, max: number, cor: string) =>
+    ondas.push({ x, y, r: 2, max, v: 1, cor });
+
+  function placar() {
+    opcoes.aoMudarPlacar?.(
+      estado === "menu" ? "" : `Andar ${andar} · ${relogio(tempo)}`,
+    );
+  }
+
+  function proximoAndar() {
+    andar += 1;
+    const deChefe = ehAndarDeChefe(andar);
+    paleta = paletaDoAndar(andar, deChefe);
+    pilares = deChefe ? [] : (PILARES[(andar - 1) % PILARES.length] ?? []);
+    desenharFundo();
+    inimigos = [];
+    tiros = [];
+    aneis = [];
+    surgimentos = [];
+    ondas = [];
+    ambiente = [];
+    porta = false;
+    chefe = null;
+    Object.assign(aya, { x: 160, y: 150, dash: 0, kx: 0, ky: 0, rastro: [] });
+    velocidade = velocidadeDoAndar(andar);
+    levas = montarLevas(andar, aleatorio);
+    pausaEntreLevas = 0;
+    estado = "titulo";
+    espera = 100;
+    mudarTela({
+      tipo: "titulo",
+      andar,
+      nome: deChefe ? "O Arquivo-Vivo" : paleta.nome,
+      chefe: deChefe,
+      maisRapido: Math.round((velocidade - 1) * 100),
+    });
+  }
+
+  function lancarLeva() {
+    const leva = levas.shift() ?? [];
+    const chance = chanceDeElite(andar);
+    for (const tipo of leva) {
+      let x = 160;
+      let y = 80;
+      for (let k = 0; k < 40; k += 1) {
+        x = SALA.x0 + 20 + aleatorio() * (SALA.x1 - SALA.x0 - 40);
+        y = SALA.y0 + 16 + aleatorio() * (SALA.y1 - SALA.y0 - 46);
+        if (Math.hypot(x - aya.x, y - aya.y) > 80 && livre(x, y, 9)) break;
+      }
+      surgimentos.push({ tipo, x, y, espera: 50, elite: aleatorio() < chance });
+    }
+    som("surge");
+  }
+
+  function criarInimigo(s: Surgimento) {
+    const vida = vidaDoInimigo(s.tipo, andar, s.elite);
+    inimigos.push({
+      tipo: s.tipo,
+      x: s.x,
+      y: s.y,
+      r: INIMIGOS[s.tipo].raio,
+      vida,
+      max: vida,
+      vx: 0,
+      vy: 0,
+      kx: 0,
+      ky: 0,
+      fase: "",
+      espera: 30 + aleatorio() * 50,
+      flash: 0,
+      elite: s.elite,
+      vel: velocidade * (s.elite ? 1.15 : 1),
+      ultimoGolpe: -1,
+      ultimoDash: -1,
+      angulo: aleatorio() * TAU,
+      anim: aleatorio() * 10,
+      recuo: 0,
+      morto: false,
+    });
+    soltarParticulas(s.x, s.y, 10, [COR.branco, paleta.borda], 1.5, 0, 1, true);
+  }
+
+  function criarChefe() {
+    const vida = vidaDoChefe(andar);
+    chefe = {
+      x: 160,
+      y: 58,
+      r: 15,
+      vida,
+      max: vida,
+      t: 0,
+      fase: 1,
+      flash: 0,
+      intocavel: 80,
+      vel: velocidade,
+      ultimoGolpe: -1,
+    };
+    som("chefe");
+    tremer(6);
+    onda(160, 58, 70, COR.ouro);
+  }
+
+  function ferir(x: number, y: number) {
+    if (
+      aya.intocavel > 0 ||
+      aya.dash > 0 ||
+      (estado !== "jogo" && estado !== "limpo")
+    )
+      return;
+    atr = { ...atr, vida: atr.vida - 1 };
+    aya.intocavel = 75;
+    pausa = 10;
+    tremer(6);
+    piscar("255,90,74", 0.38);
+    const d = Math.hypot(aya.x - x, aya.y - y) || 1;
+    aya.kx = ((aya.x - x) / d) * 3;
+    aya.ky = ((aya.y - y) / d) * 3;
+    soltarParticulas(
+      aya.x,
+      aya.y,
+      18,
+      [COR.azul, COR.branco, COR.azulEscuro],
+      2.6,
+      0,
+      2,
+      true,
+    );
+    som("dano");
+    if (atr.vida <= 0) {
+      estado = "caindo";
+      espera = 80;
+      lento = 80;
+      soltarParticulas(
+        aya.x,
+        aya.y,
+        40,
+        [COR.azul, COR.ouro, COR.branco],
+        3.5,
+        0.05,
+        2,
+        true,
+      );
+    }
+  }
+
+  function bater(e: Inimigo, dano: number, fx: number, fy: number) {
+    if (e.morto) return;
+    e.vida -= dano;
+    e.flash = 6;
+    e.kx = fx * 2.4;
+    e.ky = fy * 2.4;
+    pausa = Math.max(pausa, 3);
+    tremer(1.5);
+    soltarParticulas(e.x, e.y, 6, [COR.branco, COR.ouro], 2, 0, 1, true);
+    som("acerto");
+    if (e.vida <= 0) {
+      e.morto = true;
+      derrotados += 1;
+      pausa = 5;
+      tremer(3);
+      onda(e.x, e.y, 22, COR.branco);
+      som("queda");
+      soltarParticulas(
+        e.x,
+        e.y,
+        e.elite ? 34 : 22,
+        ESTILHACOS[e.tipo] ?? [COR.branco],
+        3.2,
+        0.04,
+        2,
+        true,
+      );
+    }
+  }
+
+  function baterNoChefe(dano: number, x: number, y: number) {
+    const c = chefe;
+    if (!c) return;
+    if (c.intocavel > 0) {
+      soltarParticulas(x, y, 4, ["#c7d0dc"], 1.5, 0, 1);
+      return;
+    }
+    c.vida -= dano;
+    c.flash = 5;
+    pausa = Math.max(pausa, 2);
+    tremer(1.2);
+    soltarParticulas(x, y, 6, [COR.ouro, COR.branco], 2, 0, 1, true);
+    som("acerto");
+    const fase = faseDoChefe(c.vida, c.max);
+    if (fase !== c.fase && c.vida > 0) {
+      c.fase = fase;
+      c.intocavel = 60;
+      tiros = tiros.filter((tr) => !tr.inimigo);
+      tremer(7);
+      piscar("255,215,94", 0.4);
+      onda(c.x, c.y, 90, COR.ouro);
+      som("chefe");
+    }
+    if (c.vida <= 0) {
+      derrotados += 1;
+      chefesVencidos += 1;
+      chefe = null;
+      tiros = [];
+      lento = 70;
+      tremer(9);
+      piscar("255,255,255", 0.7);
+      for (let k = 0; k < 4; k += 1)
+        onda(c.x, c.y, 40 + k * 30, k % 2 ? COR.ouro : COR.branco);
+      soltarParticulas(
+        c.x,
+        c.y,
+        160,
+        [COR.ouro, COR.brasa, COR.branco, "#7a5f1c"],
+        5,
+        0.03,
+        2,
+        true,
+      );
+      som("queda");
+      som("chefe");
+    }
+  }
+
+  function atirar(
+    x: number,
+    y: number,
+    a: number,
+    v: number,
+    r: number,
+    cor: string,
+    inimigo: boolean,
+    dano = 1,
+  ) {
+    tiros.push({
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+      r,
+      cor,
+      inimigo,
+      dano,
+      fura: false,
+      acertou: new Set(),
+      vida: 400,
+      morto: false,
+    });
+  }
+
+  function abrirPorta() {
+    porta = true;
+    estado = "limpo";
+    onda(160, 8, 80, paleta.borda);
+    tremer(3);
+    som("porta");
+    soltarParticulas(160, 14, 30, [paleta.borda, COR.branco], 2.5, 0, 1, true);
+  }
+
+  function passoDosInimigos() {
+    for (const e of inimigos) {
+      if (e.morto) continue;
+      e.anim += 1;
+      if (e.flash > 0) e.flash -= 1;
+      const dx = aya.x - e.x;
+      const dy = aya.y - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const m = e.vel;
+      if (e.tipo === "traca") {
+        let tx: number;
+        let ty: number;
+        if (d < 140) {
+          tx = (dx / d) * 0.62 * m;
+          ty = (dy / d) * 0.62 * m;
+        } else {
+          e.espera -= 1;
+          if (e.espera <= 0) {
+            e.angulo = aleatorio() * TAU;
+            e.espera = 50 + aleatorio() * 50;
+          }
+          tx = Math.cos(e.angulo) * 0.4;
+          ty = Math.sin(e.angulo) * 0.4;
+        }
+        e.vx += (tx - e.vx) * 0.08;
+        e.vy += (ty - e.vy) * 0.08;
+      } else if (e.tipo === "clipe") {
+        if (e.fase !== "pula") {
+          e.vx *= 0.8;
+          e.vy *= 0.8;
+          e.espera -= 1;
+          if (e.espera <= 0) {
+            e.fase = "pula";
+            e.espera = 15;
+            const a = Math.atan2(dy + aya.vy * 8, dx + aya.vx * 8);
+            e.vx = Math.cos(a) * 2.7 * m;
+            e.vy = Math.sin(a) * 2.7 * m;
+          }
+        } else {
+          e.espera -= 1;
+          if (e.espera <= 0) {
+            e.fase = "";
+            e.espera = 48 / m;
+          }
+        }
+      } else if (e.tipo === "carimbo") {
+        if (e.fase === "") {
+          e.vx += ((dx / d) * 0.32 * m - e.vx) * 0.1;
+          e.vy += ((dy / d) * 0.32 * m - e.vy) * 0.1;
+          e.espera -= 1;
+          if (e.espera <= 0) {
+            e.fase = "mira";
+            e.espera = 32;
+          }
+        } else {
+          e.vx *= 0.7;
+          e.vy *= 0.7;
+          e.espera -= 1;
+          if (e.espera <= 0) {
+            e.fase = "";
+            e.espera = (110 + aleatorio() * 40) / m;
+            aneis.push({ x: e.x, y: e.y, r: 5, max: 54, vel: 1.55 * m });
+            tremer(2.5);
+            soltarParticulas(
+              e.x,
+              e.y + 4,
+              12,
+              [COR.vermelho, COR.ouro],
+              2,
+              0,
+              1,
+              true,
+            );
+            som("dano");
+          }
+        }
+      } else {
+        const s = d < 70 ? -0.55 : d > 105 ? 0.55 : 0;
+        const px = -dy / d;
+        const py = dx / d;
+        const lado = Math.sin(e.anim * 0.02) > 0 ? 1 : -1;
+        e.vx += (((dx / d) * s + px * 0.32 * lado) * m - e.vx) * 0.08;
+        e.vy += (((dy / d) * s + py * 0.32 * lado) * m - e.vy) * 0.08;
+        e.espera -= 1;
+        if (e.espera <= 0) {
+          const a = Math.atan2(dy, dx);
+          for (let k = -1; k <= 1; k += 1)
+            atirar(e.x, e.y, a + k * 0.26, 1.85 * m, 2, COR.vermelho, true);
+          e.espera = (95 + aleatorio() * 30) / m;
+          e.recuo = 6;
+          som("pena");
+        }
+        if (e.recuo > 0) e.recuo -= 1;
+      }
+      for (const o of inimigos) {
+        if (o === e || o.morto) continue;
+        const ax = e.x - o.x;
+        const ay = e.y - o.y;
+        const ad = Math.hypot(ax, ay);
+        if (ad < e.r + o.r && ad > 0) {
+          e.x += (ax / ad) * 0.4;
+          e.y += (ay / ad) * 0.4;
+        }
+      }
+      const bateu = mover(e, e.vx + e.kx, e.vy + e.ky, e.r);
+      e.kx *= 0.82;
+      e.ky *= 0.82;
+      if (bateu) {
+        if (e.tipo === "clipe") {
+          e.vx *= -0.6;
+          e.vy *= -0.6;
+        }
+        if (e.tipo === "traca") e.espera = 0;
+      }
+      if (d < e.r + 4) ferir(e.x, e.y);
+    }
+    inimigos = inimigos.filter((e) => !e.morto);
+  }
+
+  function passoDoChefe(c: Chefe) {
+    c.t += 1;
+    if (c.flash > 0) c.flash -= 1;
+    if (c.intocavel > 0) c.intocavel -= 1;
+    const m = c.vel;
+    const tc = c.t;
+    c.x = 160 + Math.sin(tc * 0.011) * (c.fase === 3 ? 100 : 80);
+    c.y = 58 + Math.sin(tc * 0.023) * 12;
+    if (c.intocavel > 0) return;
+    const mira = () => Math.atan2(aya.y - c.y, aya.x - c.x);
+    if (c.fase === 1) {
+      if (tc % 7 === 0) {
+        const a = tc * 0.12;
+        atirar(c.x, c.y, a, 1.35 * m, 2.5, COR.ouro, true);
+        atirar(c.x, c.y, a + Math.PI, 1.35 * m, 2.5, COR.ouro, true);
+      }
+      if (tc % 140 === 0)
+        for (let k = -2; k <= 2; k += 1)
+          atirar(c.x, c.y, mira() + k * 0.18, 2 * m, 3, COR.brasa, true);
+    } else if (c.fase === 2) {
+      if (tc % 8 === 0) {
+        const a = -tc * 0.1;
+        for (let k = 0; k < 3; k += 1)
+          atirar(c.x, c.y, a + (k * TAU) / 3, 1.55 * m, 2.5, COR.ouro, true);
+      }
+      if (tc % 110 === 0)
+        for (let k = -1; k <= 1; k += 1)
+          atirar(c.x, c.y + 8, mira() + k * 0.3, 1.1 * m, 5, COR.brasa, true);
+      if (tc % 200 === 0 && inimigos.length < 4)
+        for (let k = 0; k < 2; k += 1)
+          surgimentos.push({
+            tipo: "traca",
+            x: c.x + (k ? -30 : 30),
+            y: c.y + 20,
+            espera: 40,
+            elite: false,
+          });
+    } else {
+      if (tc % 6 === 0) {
+        const a = tc * 0.15;
+        atirar(c.x, c.y, a, 1.9 * m, 2.5, COR.ouro, true);
+        atirar(c.x, c.y, a + Math.PI, 1.9 * m, 2.5, COR.ouro, true);
+      }
+      if (tc % 55 === 0) {
+        const o = aleatorio() * TAU;
+        for (let k = 0; k < 18; k += 1)
+          atirar(c.x, c.y, o + (k * TAU) / 18, 1.25 * m, 3, COR.vermelho, true);
+        tremer(1.5);
+      }
+    }
+    if (Math.hypot(aya.x - c.x, aya.y - c.y) < c.r + 4) ferir(c.x, c.y);
+  }
+
+  const apertou = (acao: Acao) => teclas.has(acao) && !antes.has(acao);
+
+  function passo() {
+    const bicou = apertou("bicar");
+    const atirou = apertou("pena");
+    const disparou = apertou("dash");
+    if (pausa > 0) {
+      pausa -= 1;
+      return;
+    }
+    if (lento > 0) {
+      lento -= 1;
+      if (lento % 2) return;
+    }
+    if (estado === "caindo") {
+      espera -= 1;
+      if (espera <= 0) terminar();
+      return;
+    }
+    if (estado === "titulo") {
+      espera -= 1;
+      if (espera <= 0) {
+        estado = "jogo";
+        mudarTela({ tipo: "jogo" });
+        if (ehAndarDeChefe(andar)) criarChefe();
+        else lancarLeva();
+      }
+    }
+    if (estado !== "jogo" && estado !== "limpo") return;
+    tempo += 1;
+
+    let ix = (teclas.has("direita") ? 1 : 0) - (teclas.has("esquerda") ? 1 : 0);
+    let iy = (teclas.has("baixo") ? 1 : 0) - (teclas.has("cima") ? 1 : 0);
+    const il = Math.hypot(ix, iy);
+    if (il) {
+      ix /= il;
+      iy /= il;
+      aya.fx = ix;
+      aya.fy = iy;
+      if (ix) aya.olha = Math.sign(ix);
+    }
+    if (disparou && aya.esperaDash === 0) {
+      aya.dash = 11;
+      aya.esperaDash = atr.recargaDoDash;
+      aya.dx = aya.fx;
+      aya.dy = aya.fy;
+      aya.dashId += 1;
+      aya.intocavel = Math.max(aya.intocavel, 14);
+      som("dash");
+      soltarParticulas(
+        aya.x,
+        aya.y,
+        10,
+        [COR.azul, COR.branco],
+        1.6,
+        0,
+        1,
+        true,
+      );
+    }
+    if (aya.dash > 0) {
+      aya.dash -= 1;
+      mover(aya, aya.dx * 4.1, aya.dy * 4.1, 4, true);
+      aya.rastro.push({ x: aya.x, y: aya.y, v: 1, o: aya.olha });
+      if (atr.dashCorta)
+        for (const e of inimigos)
+          if (
+            e.ultimoDash !== aya.dashId &&
+            Math.hypot(e.x - aya.x, e.y - aya.y) < e.r + 6
+          ) {
+            e.ultimoDash = aya.dashId;
+            bater(e, 2, aya.dx, aya.dy);
+          }
+    } else {
+      const v = atr.velocidade * (aya.bicada > 0 ? 0.55 : 1);
+      aya.vx += (ix * v - aya.vx) * 0.35;
+      aya.vy += (iy * v - aya.vy) * 0.35;
+      mover(aya, aya.vx + aya.kx, aya.vy + aya.ky, 4, true);
+      aya.kx *= 0.8;
+      aya.ky *= 0.8;
+    }
+    for (const r of aya.rastro) r.v -= 0.08;
+    aya.rastro = aya.rastro.filter((r) => r.v > 0);
+    if (aya.intocavel > 0) aya.intocavel -= 1;
+    if (aya.esperaBicada > 0) aya.esperaBicada -= 1;
+    if (aya.esperaPena > 0) aya.esperaPena -= 1;
+    if (aya.esperaDash > 0) aya.esperaDash -= 1;
+
+    if (bicou && aya.esperaBicada === 0) {
+      aya.bicada = 11;
+      aya.esperaBicada = 19;
+      aya.golpe += 1;
+      som("bica");
+    }
+    if (aya.bicada > 0) {
+      aya.bicada -= 1;
+      if (aya.bicada >= 5 && aya.bicada <= 9) golpear();
+    }
+    if (atirou && aya.esperaPena === 0) {
+      aya.esperaPena = 30;
+      const a = Math.atan2(aya.fy, aya.fx);
+      const n = atr.penas;
+      for (let k = 0; k < n; k += 1) {
+        atirar(
+          aya.x + aya.fx * 6,
+          aya.y + aya.fy * 6,
+          a + (k - (n - 1) / 2) * 0.16,
+          3.4,
+          2,
+          COR.azul,
+          false,
+          1,
+        );
+        const ultimo = tiros[tiros.length - 1];
+        if (ultimo) ultimo.fura = atr.penaFura;
+      }
+      som("pena");
+    }
+
+    for (const s of surgimentos) {
+      s.espera -= 1;
+      if (s.espera <= 0) {
+        criarInimigo(s);
+        s.feito = true;
+      }
+    }
+    surgimentos = surgimentos.filter((s) => !s.feito);
+    passoDosInimigos();
+    if (chefe) passoDoChefe(chefe);
+    passoDosTiros();
+    for (const a of aneis) {
+      a.r += a.vel;
+      if (Math.abs(Math.hypot(aya.x - a.x, aya.y - a.y) - a.r) < 3.5)
+        ferir(a.x, a.y);
+    }
+    aneis = aneis.filter((a) => a.r < a.max);
+
+    if (
+      estado === "jogo" &&
+      !chefe &&
+      !inimigos.length &&
+      !surgimentos.length
+    ) {
+      if (levas.length) {
+        pausaEntreLevas += 1;
+        if (pausaEntreLevas > 40) {
+          pausaEntreLevas = 0;
+          lancarLeva();
+        }
+      } else if (!ehAndarDeChefe(andar) || chefeVencidoNoAndar !== andar) {
+        chefeVencidoNoAndar = andar;
+        abrirPorta();
+      }
+    }
+    if (estado === "limpo" && saiuPelaPorta(aya.x, aya.y)) abrirEscolha();
+  }
+
+  /* A bicada: um arco à frente da Aya que fere, e desfaz (ou devolve) tiros. */
+  function golpear() {
+    const alcance = 17 * atr.alcance;
+    for (const e of inimigos) {
+      if (e.ultimoGolpe === aya.golpe || e.morto) continue;
+      const dx = e.x - aya.x;
+      const dy = e.y - aya.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < alcance + e.r && (dx * aya.fx + dy * aya.fy) / d > 0.15) {
+        e.ultimoGolpe = aya.golpe;
+        bater(e, atr.dano, aya.fx, aya.fy);
+      }
+    }
+    const c = chefe;
+    if (c && c.ultimoGolpe !== aya.golpe) {
+      const dx = c.x - aya.x;
+      const dy = c.y - aya.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < alcance + c.r && (dx * aya.fx + dy * aya.fy) / d > 0.1) {
+        c.ultimoGolpe = aya.golpe;
+        baterNoChefe(atr.dano, aya.x + aya.fx * 12, aya.y + aya.fy * 12);
+      }
+    }
+    for (const tr of tiros) {
+      if (!tr.inimigo) continue;
+      const dx = tr.x - aya.x;
+      const dy = tr.y - aya.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < alcance + tr.r && (dx * aya.fx + dy * aya.fy) / d > 0.1) {
+        if (atr.reflete) {
+          tr.inimigo = false;
+          const v = Math.hypot(tr.vx, tr.vy) * 1.4;
+          tr.vx = aya.fx * v;
+          tr.vy = aya.fy * v;
+          tr.cor = COR.azul;
+          tr.dano = 2;
+        } else tr.morto = true;
+        soltarParticulas(
+          tr.x,
+          tr.y,
+          5,
+          [COR.branco, COR.azul],
+          1.8,
+          0,
+          1,
+          true,
+        );
+        som("rebate");
+      }
+    }
+  }
+
+  function passoDosTiros() {
+    for (const tr of tiros) {
+      if (tr.morto) continue;
+      tr.x += tr.vx;
+      tr.y += tr.vy;
+      tr.vida -= 1;
+      if (tr.vida <= 0 || !livre(tr.x, tr.y, 1)) {
+        tr.morto = true;
+        soltarParticulas(tr.x, tr.y, 3, [tr.cor], 1, 0, 1, true);
+        continue;
+      }
+      if (tr.inimigo) {
+        if (Math.hypot(tr.x - aya.x, tr.y - aya.y) < tr.r + 3) {
+          tr.morto = true;
+          ferir(tr.x, tr.y);
+        }
+        continue;
+      }
+      for (const e of inimigos) {
+        if (e.morto || tr.acertou.has(e)) continue;
+        if (Math.hypot(tr.x - e.x, tr.y - e.y) < tr.r + e.r) {
+          tr.acertou.add(e);
+          bater(e, tr.dano, tr.vx / 3.4, tr.vy / 3.4);
+          if (!tr.fura) {
+            tr.morto = true;
+            break;
+          }
+        }
+      }
+      const c = chefe;
+      if (
+        c &&
+        !tr.morto &&
+        !tr.acertou.has(c) &&
+        Math.hypot(tr.x - c.x, tr.y - c.y) < tr.r + c.r
+      ) {
+        tr.acertou.add(c);
+        baterNoChefe(tr.dano, tr.x, tr.y);
+        if (!tr.fura) tr.morto = true;
+      }
+    }
+    tiros = tiros.filter((tr) => !tr.morto);
+  }
+
+  function abrirEscolha() {
+    estado = "escolha";
+    opcoesDaEscolha = sortearBencaos(atr, aleatorio);
+    mudarTela({
+      tipo: "escolha",
+      andar,
+      tempo: relogio(tempo),
+      opcoes: opcoesDaEscolha.map(({ id, nome, descricao }) => ({
+        id,
+        nome,
+        descricao,
+      })),
+    });
+  }
+
+  function terminar() {
+    estado = "morte";
+    const partida: Partida = { andar, derrotados, chefesVencidos };
+    opcoes.aoTerminarPartida(partida);
+    mudarTela({ tipo: "morte", tempo: relogio(tempo), ...partida });
+  }
+
+  function passoDoAmbiente() {
+    const tipo = paleta.ambiente;
+    if (ambiente.length < 34 && aleatorio() < 0.5) {
+      ambiente.push({
+        x: SALA.x0 + aleatorio() * (SALA.x1 - SALA.x0),
+        y:
+          tipo === "brasa"
+            ? SALA.y1
+            : tipo === "neve"
+              ? SALA.y0
+              : SALA.y0 + aleatorio() * (SALA.y1 - SALA.y0),
+        vx: (aleatorio() - 0.5) * 0.2,
+        vy:
+          tipo === "brasa"
+            ? -0.25 - aleatorio() * 0.3
+            : tipo === "neve"
+              ? 0.2 + aleatorio() * 0.2
+              : (aleatorio() - 0.5) * 0.15,
+        a: 0,
+        v: 200 + aleatorio() * 200,
+        f: aleatorio() * TAU,
+      });
+    }
+    for (const a of ambiente) {
+      a.x += a.vx + (tipo === "vagalume" ? Math.sin(t * 0.03 + a.f) * 0.2 : 0);
+      a.y += a.vy;
+      a.v -= 1;
+      a.a =
+        Math.min(1, a.v / 60, (400 - a.v) / 60) *
+        (tipo === "vagalume" ? 0.5 + 0.5 * Math.sin(t * 0.08 + a.f) : 0.6);
+    }
+    ambiente = ambiente.filter(
+      (a) => a.v > 0 && a.y > SALA.y0 - 4 && a.y < SALA.y1 + 4,
+    );
+  }
+
+  function quadro() {
+    t += 1;
+    passo();
+    passoDoAmbiente();
+    for (const p of particulas) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.93;
+      p.vy = p.vy * 0.93 + p.gravidade;
+      p.v -= p.queda;
+    }
+    particulas = particulas.filter((p) => p.v > 0);
+    for (const o of ondas) {
+      o.r += (o.max - o.r) * 0.12;
+      o.v -= 0.04;
+    }
+    ondas = ondas.filter((o) => o.v > 0);
+    tremor *= 0.86;
+    if (tremor < 0.3) tremor = 0;
+    if (clarao) {
+      clarao.v -= 0.03;
+      if (clarao.v <= 0) clarao = null;
+    }
+    if (g) desenhar(g);
+    if (t % 10 === 0) placar();
+    antes = new Set(teclas);
+  }
+
+  /* ---------- desenho ---------- */
+
+  function sprite(
+    c: Contexto,
+    grade: readonly string[],
+    x: number,
+    y: number,
+    espelhar: boolean,
+    cores: Readonly<Record<string, string>>,
+    cor?: string,
+  ) {
+    const w = grade[0]?.length ?? 0;
+    grade.forEach((linha, j) => {
+      for (let i = 0; i < w; i += 1) {
+        const ch = linha[i];
+        if (!ch || ch === ".") continue;
+        c.fillStyle = cor ?? cores[ch] ?? COR.branco;
+        c.fillRect(x + (espelhar ? w - 1 - i : i), y + j, 1, 1);
+      }
+    });
+  }
+
+  function sombra(c: Contexto, x: number, y: number, w: number) {
+    c.fillStyle = "rgba(0,0,0,.35)";
+    c.fillRect(Math.round(x - w / 2), Math.round(y), w, 2);
+    c.fillRect(Math.round(x - w / 2 + 1), Math.round(y - 1), w - 2, 1);
+    c.fillRect(Math.round(x - w / 2 + 1), Math.round(y + 2), w - 2, 1);
+  }
+
+  function somar(c: Contexto, desenho: () => void) {
+    c.globalCompositeOperation = "lighter";
+    desenho();
+    c.globalCompositeOperation = "source-over";
+  }
+
+  function desenharInimigo(c: Contexto, e: Inimigo) {
+    const x = Math.round(e.x);
+    const y = Math.round(e.y);
+    const fl = e.flash > 0 && e.flash % 2 === 0;
+    const cor = (normal: string) => (fl ? COR.branco : normal);
+    if (e.elite)
+      somar(c, () =>
+        c.drawImage(brilho(COR.vermelhoVivo), x - 14, y - 14, 28, 28),
+      );
+    if (e.tipo === "traca") {
+      sombra(c, x, y + 6, 8);
+      const a = (e.anim >> 3) % 2;
+      c.fillStyle = cor("#c9b8a0");
+      c.fillRect(x - 6, y - 3 - a, 4, 4 + a);
+      c.fillRect(x + 2, y - 3 - a, 4, 4 + a);
+      c.fillStyle = cor("#8a7a60");
+      c.fillRect(x - 5, y - 1, 2, 2);
+      c.fillRect(x + 3, y - 1, 2, 2);
+      c.fillStyle = cor("#6b4520");
+      c.fillRect(x - 1, y - 3, 3, 7);
+      c.fillStyle = COR.branco;
+      c.fillRect(x - 1, y - 3, 1, 1);
+      c.fillRect(x + 1, y - 3, 1, 1);
+      c.fillStyle = cor("#6b4520");
+      c.fillRect(x - 2, y - 5, 1, 2);
+      c.fillRect(x + 2, y - 5, 1, 2);
+    } else if (e.tipo === "clipe") {
+      sombra(c, x, y + 6, 8);
+      const encolhe = e.fase !== "pula" && e.espera < 14 ? 1 : 0;
+      c.fillStyle = cor(encolhe && e.espera % 4 < 2 ? COR.ouro : "#c7d0dc");
+      const h = 10 - encolhe * 3;
+      const yy = y - 5 + encolhe * 3;
+      c.fillRect(x - 3, yy, 1, h);
+      c.fillRect(x + 2, yy, 1, h - 2);
+      c.fillRect(x - 3, yy, 6, 1);
+      c.fillRect(x - 1, yy + 2, 1, h - 3);
+      c.fillRect(x - 1, yy + h - 1, 4, 1);
+      c.fillStyle = COR.pupila;
+      c.fillRect(x - 1, yy + 3, 1, 1);
+      c.fillRect(x + 1, yy + 3, 1, 1);
+    } else if (e.tipo === "carimbo") {
+      sombra(c, x, y + 7, 12);
+      if (e.fase === "mira") {
+        const r = Math.round(((32 - e.espera) / 32) * 10) + 2;
+        c.fillStyle =
+          e.espera % 6 < 3 ? "rgba(255,90,74,.7)" : "rgba(255,90,74,.3)";
+        c.fillRect(x - r, y + 6, r * 2, 1);
+        c.fillRect(x - 1, y + 6 - r / 3, 2, ((r * 2) / 3) | 0);
+      }
+      const sobe = e.fase === "mira" ? -(((32 - e.espera) / 8) | 0) : 0;
+      c.fillStyle = cor("#854f0b");
+      c.fillRect(x - 2, y - 9 + sobe, 4, 6);
+      c.fillStyle = cor("#633806");
+      c.fillRect(x - 4, y - 11 + sobe, 8, 3);
+      c.fillStyle = cor("#a32d2d");
+      c.fillRect(x - 6, y - 3 + sobe, 12, 7);
+      c.fillStyle = cor("#791f1f");
+      c.fillRect(x - 6, y + 3 + sobe, 12, 2);
+      c.fillStyle = COR.ouro;
+      c.fillRect(x - 3, y - 1 + sobe, 2, 2);
+      c.fillRect(x + 1, y - 1 + sobe, 2, 2);
+    } else {
+      sombra(c, x, y + 5, 12);
+      const o = e.recuo > 0 ? -(Math.sign(aya.x - x) || 1) : 0;
+      c.fillStyle = cor("#2c3038");
+      c.fillRect(x - 6 + o, y - 1, 12, 5);
+      c.fillStyle = cor("#6b7685");
+      c.fillRect(x - 6 + o, y - 4, 11, 3);
+      c.fillStyle = cor("#8a94a6");
+      c.fillRect(x - 6 + o, y - 4, 11, 1);
+      c.fillStyle =
+        e.espera < 14 && e.espera % 4 < 2 ? COR.branco : COR.vermelho;
+      c.fillRect(x + 3 + o, y - 3, 2, 1);
+      c.fillRect(x - 4 + o, y + 1, 8, 1);
+    }
+    if (e.max > 3 && e.vida < e.max) {
+      c.fillStyle = "#000000";
+      c.fillRect(x - 5, y - 13, 10, 2);
+      c.fillStyle = e.elite ? COR.vermelho : COR.ouro;
+      c.fillRect(x - 5, y - 13, Math.ceil((10 * e.vida) / e.max), 2);
+    }
+  }
+
+  function desenharChefe(c: Contexto, ch: Chefe) {
+    const x = Math.round(ch.x);
+    const y = Math.round(ch.y);
+    const fl = ch.flash > 0 && ch.flash % 2 === 0;
+    const cor = (normal: string) => (fl ? COR.branco : normal);
+    sombra(c, x, y + 24, 30);
+    somar(c, () =>
+      c.drawImage(
+        brilho(ch.fase === 3 ? COR.vermelhoVivo : COR.ouro),
+        x - 40,
+        y - 40,
+        80,
+        80,
+      ),
+    );
+    const treme = ch.intocavel > 0 ? ((ch.t >> 1) % 2 ? 1 : -1) : 0;
+    c.fillStyle = cor("#2a2108");
+    c.fillRect(x - 17 + treme, y - 22, 34, 46);
+    c.fillStyle = cor("#463710");
+    c.fillRect(x - 16 + treme, y - 21, 32, 44);
+    for (let k = 0; k < 4; k += 1) {
+      const yy = y - 19 + k * 11;
+      const aberta = ch.fase >= 2 && ((ch.t >> 4) + k) % 3 === 0 ? 2 : 0;
+      c.fillStyle = cor("#7a5f1c");
+      c.fillRect(x - 14 + treme, yy + aberta, 28, 9);
+      c.fillStyle = cor("#5a4512");
+      c.fillRect(x - 14 + treme, yy + 8 + aberta, 28, 1);
+      c.fillStyle = "#fac775";
+      c.fillRect(x - 3 + treme, yy + 3 + aberta, 6, 2);
+    }
+    const olho =
+      ch.fase === 3 ? COR.vermelhoVivo : ch.fase === 2 ? COR.brasa : COR.ouro;
+    c.fillStyle = COR.pupila;
+    c.fillRect(x - 11 + treme, y - 18, 22, 5);
+    c.fillStyle = olho;
+    const ol = Math.round((aya.x - ch.x) / 60);
+    c.fillRect(x - 8 + treme + ol, y - 17, 3, 3);
+    c.fillRect(x + 5 + treme + ol, y - 17, 3, 3);
+    somar(c, () => {
+      c.drawImage(brilho(olho), x - 14 + ol, y - 22, 12, 12);
+      c.drawImage(brilho(olho), x - 1 + ol, y - 22, 12, 12);
+    });
+  }
+
+  function desenharAya(c: Contexto) {
+    const x = Math.round(aya.x);
+    const y = Math.round(aya.y);
+    sombra(c, x, y + 3, 9);
+    for (const r of aya.rastro) {
+      c.globalAlpha = r.v * 0.5;
+      sprite(
+        c,
+        AYA_NO_DASH,
+        Math.round(r.x) - 6,
+        Math.round(r.y) - 9,
+        r.o < 0,
+        CORES_DA_AYA,
+        COR.azul,
+      );
+    }
+    c.globalAlpha = 1;
+    if (aya.intocavel > 0 && aya.dash === 0 && (aya.intocavel >> 2) % 2)
+      c.globalAlpha = 0.35;
+    const anda = Math.hypot(aya.vx, aya.vy) > 0.3 && (t >> 3) % 2 === 1;
+    const grade = aya.dash > 0 ? AYA_NO_DASH : anda ? AYA_ANDANDO : AYA;
+    sprite(c, grade, x - 6, y - 9 - (anda ? 1 : 0), aya.olha < 0, CORES_DA_AYA);
+    c.globalAlpha = 1;
+    if (aya.bicada > 3) {
+      const a = Math.atan2(aya.fy, aya.fx);
+      const alcance = 17 * atr.alcance;
+      const pr = (11 - aya.bicada) / 7;
+      for (let k = -7; k <= 7; k += 1) {
+        const aa = a + k * 0.14 - 0.5 + pr;
+        const rr = alcance - Math.abs(k) * 0.4;
+        c.fillStyle = Math.abs(k) < 3 ? COR.branco : "#bfe0ff";
+        c.fillRect(
+          Math.round(x + Math.cos(aa) * rr),
+          Math.round(y - 2 + Math.sin(aa) * rr),
+          2,
+          2,
+        );
+      }
+    }
+  }
+
+  function desenhar(c: Contexto) {
+    const { portaX0, portaX1, y0 } = SALA;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = COR.fundo;
+    c.fillRect(0, 0, LARGURA, ALTURA);
+    c.translate(
+      Math.round((aleatorio() - 0.5) * tremor * 2),
+      Math.round((aleatorio() - 0.5) * tremor * 2),
+    );
+    if (fundo) c.drawImage(fundo, 0, 0);
+    if (porta) {
+      c.fillStyle = COR.fundo;
+      c.fillRect(portaX0, 0, portaX1 - portaX0, y0);
+      c.fillStyle = paleta.borda;
+      c.fillRect(portaX0 - 1, 0, 1, y0);
+      c.fillRect(portaX1, 0, 1, y0);
+      for (let k = 0; k < 4; k += 1) {
+        c.globalAlpha = 0.12 + 0.06 * Math.sin(t * 0.1 + k);
+        c.fillRect(portaX0 + 2 + k * 6, 2, 3, y0);
+      }
+      c.globalAlpha = 1;
+    } else {
+      c.fillStyle = COR.pupila;
+      c.fillRect(portaX0, 1, portaX1 - portaX0, y0 - 1);
+      c.fillStyle = "#3a3f4a";
+      for (let k = 0; k < 6; k += 1)
+        c.fillRect(portaX0 + 2 + k * 4, 1, 2, y0 - 1);
+      c.fillStyle = "#5a6070";
+      c.fillRect(portaX0, y0 - 3, portaX1 - portaX0, 2);
+    }
+    for (const tx of TORCHAS) {
+      c.fillStyle = "#3a2a12";
+      c.fillRect(tx - 2, 8, 5, 3);
+      const f = (t >> 2) % 3;
+      c.fillStyle = COR.brasa;
+      c.fillRect(tx - 1, 4 - (f % 2), 3, 4);
+      c.fillStyle = COR.ouro;
+      c.fillRect(tx, 5, 1, 3 - (f % 2));
+    }
+    for (const s of surgimentos) {
+      const r = Math.max(1, Math.round((s.espera / 50) * 12));
+      c.fillStyle =
+        s.espera % 6 < 3 ? (s.elite ? COR.vermelho : COR.branco) : paleta.borda;
+      c.fillRect(Math.round(s.x) - r, Math.round(s.y), r * 2, 1);
+      c.fillRect(Math.round(s.x), Math.round(s.y) - r, 1, r * 2);
+    }
+    for (const a of aneis) {
+      c.strokeStyle = `rgba(255,90,74,${1 - a.r / a.max})`;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(a.x, a.y, a.r, 0, TAU);
+      c.stroke();
+    }
+    for (const e of [...inimigos].sort((a, b) => a.y - b.y))
+      desenharInimigo(c, e);
+    if (chefe) desenharChefe(c, chefe);
+    const ayaVisivel =
+      estado !== "caindo" && estado !== "menu" && estado !== "morte";
+    if (ayaVisivel) desenharAya(c);
+    for (const tr of tiros) {
+      if (tr.inimigo) {
+        const lado = Math.ceil(tr.r);
+        c.fillStyle = COR.fundo;
+        c.fillRect(
+          Math.round(tr.x - tr.r / 2) - 1,
+          Math.round(tr.y - tr.r / 2) - 1,
+          lado + 2,
+          lado + 2,
+        );
+        c.fillStyle = tr.cor;
+        c.fillRect(
+          Math.round(tr.x - tr.r / 2),
+          Math.round(tr.y - tr.r / 2),
+          lado,
+          lado,
+        );
+        c.fillStyle = COR.branco;
+        c.fillRect(Math.round(tr.x), Math.round(tr.y), 1, 1);
+      } else {
+        c.fillStyle = COR.branco;
+        c.fillRect(Math.round(tr.x), Math.round(tr.y), 2, 2);
+        c.fillStyle = tr.cor;
+        c.fillRect(Math.round(tr.x - tr.vx), Math.round(tr.y - tr.vy), 2, 2);
+        c.fillRect(
+          Math.round(tr.x - tr.vx * 1.6),
+          Math.round(tr.y - tr.vy * 1.6),
+          1,
+          1,
+        );
+      }
+    }
+    for (const p of particulas) {
+      c.globalAlpha = Math.max(0, p.v);
+      c.fillStyle = p.cor;
+      c.fillRect(Math.round(p.x), Math.round(p.y), p.tam, p.tam);
+    }
+    for (const a of ambiente) {
+      c.globalAlpha = a.a;
+      c.fillStyle = paleta.corDoAmbiente;
+      c.fillRect(Math.round(a.x), Math.round(a.y), 1, 1);
+    }
+    c.globalAlpha = 1;
+    for (const o of ondas) {
+      c.strokeStyle = o.cor;
+      c.globalAlpha = Math.max(0, o.v);
+      c.lineWidth = 1;
+      c.beginPath();
+      c.arc(o.x, o.y, o.r, 0, TAU);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+
+    /* A escuridão, com furos de luz na Aya, nas tochas, na porta e nos tiros. */
+    if (lg && luz && furo) {
+      lg.globalCompositeOperation = "source-over";
+      lg.clearRect(0, 0, LARGURA, ALTURA);
+      lg.fillStyle = `rgba(3,5,10,${paleta.escuro})`;
+      lg.fillRect(0, 0, LARGURA, ALTURA);
+      lg.globalCompositeOperation = "destination-out";
+      const furar = (x: number, y: number, r: number, a: number) => {
+        lg.globalAlpha = a;
+        lg.drawImage(furo, x - r, y - r, r * 2, r * 2);
+      };
+      if (ayaVisivel) furar(aya.x, aya.y, 92, 1);
+      for (const tx of TORCHAS)
+        furar(tx, 8, 40 + Math.sin(t * 0.3 + tx) * 3, 0.8);
+      if (porta) furar(160, 10, 64, 0.9);
+      if (chefe) furar(chefe.x, chefe.y, 60, 0.6);
+      for (const tr of tiros) furar(tr.x, tr.y, 10, 0.5);
+      for (const e of inimigos) furar(e.x, e.y, 16, 0.35);
+      for (const s of surgimentos) furar(s.x, s.y, 20, 0.6);
+      lg.globalAlpha = 1;
+      lg.globalCompositeOperation = "source-over";
+      c.drawImage(luz, 0, 0);
+    }
+    somar(c, () => {
+      for (const tr of tiros)
+        c.drawImage(
+          brilho(tr.cor),
+          Math.round(tr.x) - 7,
+          Math.round(tr.y) - 7,
+          14,
+          14,
+        );
+      for (const p of particulas) {
+        if (!p.brilho) continue;
+        c.globalAlpha = Math.max(0, p.v) * 0.6;
+        c.drawImage(
+          brilho(p.cor),
+          Math.round(p.x) - 4,
+          Math.round(p.y) - 4,
+          8,
+          8,
+        );
+      }
+      for (const a of ambiente) {
+        c.globalAlpha = a.a * 0.7;
+        c.drawImage(
+          brilho(paleta.corDoAmbiente),
+          Math.round(a.x) - 3,
+          Math.round(a.y) - 3,
+          6,
+          6,
+        );
+      }
+      c.globalAlpha = 1;
+      for (const tx of TORCHAS)
+        c.drawImage(brilho(COR.brasa), tx - 10, -4, 21, 21);
+      if (porta) c.drawImage(brilho(paleta.borda), 136, -20, 48, 48);
+    });
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (vinheta) c.drawImage(vinheta, 0, 0);
+    if (clarao) {
+      c.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
+      c.fillRect(0, 0, LARGURA, ALTURA);
+    }
+    if (estado !== "menu") desenharPainel(c);
+  }
+
+  /* Corações, recarga da pena (azul) e do dash (ouro) e a vida do chefe. */
+  function desenharPainel(c: Contexto) {
+    for (let i = 0; i < atr.vidaMaxima; i += 1) {
+      const cheio = i < atr.vida;
+      sprite(c, CORACAO, 15 + i * 9, 5, false, {
+        x: cheio ? COR.vermelho : "#3a2226",
+      });
+      if (cheio) {
+        c.fillStyle = "#ffb3aa";
+        c.fillRect(16 + i * 9, 6, 1, 1);
+      }
+    }
+    const bx = 16 + atr.vidaMaxima * 9 + 6;
+    c.fillStyle = "#1b1f29";
+    c.fillRect(bx, 6, 16, 2);
+    c.fillRect(bx, 10, 16, 2);
+    c.fillStyle = COR.azul;
+    c.fillRect(bx, 6, Math.round(16 * (1 - aya.esperaPena / 30)), 2);
+    c.fillStyle = COR.ouro;
+    c.fillRect(
+      bx,
+      10,
+      Math.round(16 * (1 - aya.esperaDash / atr.recargaDoDash)),
+      2,
+    );
+    if (chefe) {
+      c.fillStyle = "#000000";
+      c.fillRect(100, 172, 120, 5);
+      c.fillStyle = "#7a1d16";
+      c.fillRect(101, 173, 118, 3);
+      c.fillStyle = chefe.fase === 3 ? COR.vermelhoVivo : COR.ouro;
+      c.fillRect(
+        101,
+        173,
+        Math.ceil((118 * Math.max(0, chefe.vida)) / chefe.max),
+        3,
+      );
+    }
+  }
+
+  /* ---------- laço ---------- */
+
+  let pedido = 0;
+  let acumulado = 0;
+  let ultimo = 0;
+  let parado = true;
+  function laco(agora: number) {
+    acumulado += Math.min(100, agora - ultimo);
+    ultimo = agora;
+    while (acumulado >= 1000 / 60) {
+      quadro();
+      acumulado -= 1000 / 60;
+    }
+    if (!parado) pedido = janela?.requestAnimationFrame(laco) ?? 0;
+  }
+
+  desenharFundo();
+  if (g) desenhar(g);
+
+  return {
+    /** Liga o laço (o canvas já está na tela). */
+    ligar() {
+      if (!parado || !janela) return;
+      parado = false;
+      ultimo = janela.performance.now();
+      pedido = janela.requestAnimationFrame(laco);
+    },
+    /** Nova partida, do andar 1. */
+    comecar() {
+      if (estado !== "menu" && estado !== "morte") return;
+      aya = novaAya();
+      atr = { ...ATRIBUTOS_INICIAIS };
+      andar = 0;
+      tempo = 0;
+      derrotados = 0;
+      chefesVencidos = 0;
+      chefeVencidoNoAndar = 0;
+      particulas = [];
+      proximoAndar();
+    },
+    /** Escolhe a bênção `i` (0 a 2) e desce ao próximo andar. */
+    escolher(i: number) {
+      const bencao = opcoesDaEscolha[i];
+      if (estado !== "escolha" || !bencao) return;
+      atr = bencao.aplicar(atr);
+      som("porta");
+      proximoAndar();
+    },
+    apertar(acao: Acao, ligado: boolean) {
+      if (ligado) teclas.add(acao);
+      else teclas.delete(acao);
+    },
+    soltarTudo() {
+      teclas.clear();
+    },
+    definirSom(ligado: boolean) {
+      somLigado = ligado;
+    },
+    /** Se uma tecla do jogo deve ser tomada do navegador agora. */
+    jogando: () =>
+      estado === "jogo" ||
+      estado === "limpo" ||
+      estado === "titulo" ||
+      estado === "caindo",
+    /** Avança quadros sem esperar o navegador (testes). */
+    avancar(quadros: number) {
+      for (let i = 0; i < quadros; i += 1) quadro();
+    },
+    /** O que os testes conferem. */
+    retrato: () => ({
+      estado,
+      andar,
+      vida: atr.vida,
+      inimigos: inimigos.length,
+      surgimentos: surgimentos.length,
+      levas: levas.length,
+      chefe: chefe
+        ? { vida: chefe.vida, max: chefe.max, fase: chefe.fase }
+        : null,
+      porta,
+      derrotados,
+      aya: { x: aya.x, y: aya.y },
+    }),
+    /** Atalhos dos testes: matar todos, ferir a Aya, pôr a Aya num lugar. */
+    paraTeste: {
+      derrotarTodos() {
+        for (const e of inimigos) bater(e, 999, 0, 0);
+        surgimentos = [];
+        levas = [];
+        if (chefe) {
+          chefe.intocavel = 0;
+          baterNoChefe(chefe.vida, chefe.x, chefe.y);
+        }
+      },
+      ferirAya() {
+        aya.intocavel = 0;
+        aya.dash = 0;
+        ferir(aya.x + 5, aya.y);
+      },
+      levarAya(x: number, y: number) {
+        aya.x = x;
+        aya.y = y;
+      },
+      irAoAndar(n: number) {
+        andar = n - 1;
+        proximoAndar();
+      },
+    },
+    destruir() {
+      parado = true;
+      if (pedido) janela?.cancelAnimationFrame(pedido);
+      teclas.clear();
+    },
+  };
+}
+
+export type Motor = ReturnType<typeof criarMotor>;
+export { ACOES };

@@ -1,6 +1,7 @@
 import {
   Suspense,
   lazy,
+  useEffect,
   useLayoutEffect,
   useState,
   useSyncExternalStore,
@@ -9,6 +10,8 @@ import type { Moldura } from "../moldura.ts";
 import { ErrorBoundary } from "../ErrorBoundary.tsx";
 import { carregarComemoracao } from "../comemoracao-sob-demanda.ts";
 import { filaDeComemoracoes } from "../fila-de-comemoracoes.ts";
+import { jogoDaAya } from "../jogo-da-aya.ts";
+import { criarLeitorDeSequencia } from "../../lib/jogo-da-aya/gatilho.ts";
 import { usarPecasDoApp } from "../contexto-do-app.ts";
 import { PessoasOnline } from "../../componentes/pessoas-online/pessoas-online.tsx";
 import { AvisoDeVersao } from "../../componentes/aviso-de-versao/aviso-de-versao.tsx";
@@ -208,6 +211,57 @@ export function ComemoracoesDoApp() {
     <ErrorBoundary nome="as comemorações">
       <Suspense fallback={null}>
         <ComemoracoesPreguicosas />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
+/*
+  O jogo escondido da Aya (src/modulos/jogo-da-aya/): só baixa quando abre —
+  três cliques na Aya do painel ou ↑↑↓↓←→←→BA com o app aberto (fora de
+  campo de texto). Fechar o desmonta; abrir de novo não baixa outra vez.
+*/
+const JogoDaAyaPreguicoso = lazy(() =>
+  import("../../modulos/jogo-da-aya/jogo-da-aya.tsx").then((m) => ({
+    default: m.JogoDaAya,
+  })),
+);
+
+export function JogoDaAyaDoApp() {
+  const pecas = usarPecasDoApp();
+  const aberto = useSyncExternalStore(
+    jogoDaAya.assinar,
+    jogoDaAya.obter,
+    jogoDaAya.obter,
+  );
+  const appAberto = pecas?.appAberto;
+  useEffect(() => {
+    if (!appAberto) return undefined;
+    const ler = criarLeitorDeSequencia();
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (jogoDaAya.obter() || !appAberto.obter()) return;
+      const alvo = evento.target as HTMLElement | null;
+      const digitando =
+        !!alvo &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(alvo.tagName) ||
+          alvo.isContentEditable);
+      if (!digitando && ler(evento.key)) jogoDaAya.abrir();
+    };
+    document.addEventListener("keydown", aoTeclar);
+    // Saiu da sessão com o jogo aberto: fecha.
+    const pararDeOuvir = appAberto.assinar(() => {
+      if (!appAberto.obter()) jogoDaAya.fechar();
+    });
+    return () => {
+      document.removeEventListener("keydown", aoTeclar);
+      pararDeOuvir();
+    };
+  }, [appAberto]);
+  if (!pecas || !aberto) return null;
+  return (
+    <ErrorBoundary nome="o jogo da Aya">
+      <Suspense fallback={null}>
+        <JogoDaAyaPreguicoso aoFechar={jogoDaAya.fechar} />
       </Suspense>
     </ErrorBoundary>
   );

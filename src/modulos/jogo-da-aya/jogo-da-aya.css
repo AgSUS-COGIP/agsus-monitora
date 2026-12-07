@@ -1,0 +1,376 @@
+/*
+  O Arquivo Sem Fim (src/modulos/jogo-da-aya/): um console escuro nos dois
+  temas, como um fliperama. O palco é fixo em escuro (o canvas é pixel art e
+  não muda com o tema), por isso usa os primitivos neutros e o vidro por cima
+  com transparência literal (exceções registradas na lista de cores).
+  Movimento reduzido: o título do andar só aparece, sem subir.
+*/
+.modal.jogo-aya {
+  /* Véu, palco e vidro: escuros nos dois temas (o canvas é pixel art). */
+  --jogo-aya-veu: #020408d1; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-palco: #05070c; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-sobre: #05070cc2; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-vidro: #ffffff14; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-vidro-forte: #ffffff29; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-linha: #ffffff29; /* acabamento: permitido(cor) — palco fixo do jogo */
+  --jogo-aya-azul: #7cc0ff38; /* acabamento: permitido(cor) — palco fixo do jogo */
+
+  z-index: var(--z-overlay);
+  padding: var(--space-4);
+  background: var(--jogo-aya-veu);
+}
+
+.modal-card.jogo-aya__cartao {
+  width: min(960px, calc(100vw - 32px), calc((100vh - 140px) * 16 / 9));
+  max-height: none;
+  padding: var(--space-3);
+  overflow: visible;
+  border: 1px solid var(--jogo-aya-linha);
+  border-radius: var(--radius-xl);
+  background: var(--color-neutral-900);
+  color: var(--color-neutral-0);
+  box-shadow: var(--shadow-overlay);
+}
+
+.jogo-aya__palco {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  background: var(--jogo-aya-palco);
+}
+
+.jogo-aya__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  outline: none;
+  touch-action: none;
+}
+
+.jogo-aya__canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-blue-300);
+}
+
+.jogo-aya__placar {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--color-neutral-300);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.jogo-aya__cantos {
+  position: absolute;
+  top: var(--space-1-5);
+  right: var(--space-1-5);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.jogo-aya__icone {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--jogo-aya-linha);
+  border-radius: var(--radius-md);
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-100);
+  cursor: pointer;
+}
+
+.jogo-aya__icone:hover,
+.jogo-aya__icone:focus-visible {
+  background: var(--jogo-aya-vidro-forte);
+  outline: none;
+}
+
+.jogo-aya__icone:focus-visible,
+.jogo-aya__botao:focus-visible,
+.jogo-aya__bencao:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-blue-300);
+}
+
+.jogo-aya__sobre {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+  overflow: auto;
+  background: var(--jogo-aya-sobre);
+  text-align: center;
+}
+
+.jogo-aya__sobre--livre {
+  background: transparent;
+  pointer-events: none;
+}
+
+.jogo-aya__menu {
+  max-width: 460px;
+}
+
+.jogo-aya__rotulo {
+  margin: 0;
+  color: var(--color-neutral-400);
+  font-size: var(--text-caption);
+}
+
+.jogo-aya__rotulo--ouro {
+  color: var(--color-warning-50);
+}
+
+.jogo-aya__rotulo--perigo {
+  color: var(--color-danger-50);
+}
+
+.jogo-aya__chamada {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--color-neutral-0);
+  font-size: var(--text-h3);
+  font-weight: 500;
+}
+
+.jogo-aya__chamada--grande {
+  font-size: var(--text-h1);
+}
+
+.jogo-aya__nome-do-andar {
+  margin: var(--space-0-5) 0 0;
+  color: var(--color-neutral-0);
+  font-size: var(--text-h2);
+  font-weight: 500;
+}
+
+.jogo-aya__texto {
+  margin: 0 0 var(--space-4);
+  color: var(--color-neutral-300);
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+
+.jogo-aya__nota {
+  margin: var(--space-2) 0 0;
+  color: var(--color-neutral-400);
+  font-size: var(--text-caption);
+}
+
+.jogo-aya__titulo {
+  animation: jogo-aya-titulo 1.7s var(--ease-standard) both; /* acabamento: permitido(curva) — o título do andar entra e sai sozinho, no tempo do motor (100 quadros) */
+}
+
+.jogo-aya__comandos {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-1-5) var(--space-3);
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto var(--space-4);
+  color: var(--color-neutral-300);
+  font-size: var(--text-body-sm);
+  text-align: left;
+}
+
+.jogo-aya__comandos dt,
+.jogo-aya__comandos dd {
+  margin: 0;
+}
+
+.jogo-aya__comandos dt {
+  text-align: right;
+}
+
+.jogo-aya__tecla {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-0);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+.jogo-aya__botao {
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--jogo-aya-linha);
+  border-radius: var(--radius-md);
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-0);
+  font-size: var(--text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.jogo-aya__botao:hover {
+  background: var(--jogo-aya-vidro-forte);
+}
+
+.jogo-aya__bencaos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.jogo-aya__bencao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 160px;
+  padding: var(--space-3) var(--space-3);
+  border: 1px solid var(--jogo-aya-linha);
+  border-radius: var(--radius-lg);
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-0);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jogo-aya__bencao:hover {
+  border-color: var(--color-blue-300);
+  background: var(--jogo-aya-vidro-forte);
+}
+
+.jogo-aya__bencao-nome {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.jogo-aya__bencao-texto {
+  color: var(--color-neutral-300);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+
+.jogo-aya__numeros {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-4);
+  color: var(--color-neutral-300);
+  font-size: var(--text-body-sm);
+}
+
+.jogo-aya__numeros div {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.jogo-aya__numeros dd {
+  margin: 0;
+  color: var(--color-neutral-0);
+  font-weight: 500;
+}
+
+.jogo-aya__recorde {
+  color: var(--color-warning-50);
+}
+
+/* Toque: só onde o ponteiro é grosso (celular, tablet). */
+.jogo-aya__toque {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .jogo-aya__toque {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    user-select: none;
+  }
+}
+
+.jogo-aya__direcional {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(2, 40px);
+  gap: var(--space-1);
+}
+
+.jogo-aya__botao-toque--cima {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.jogo-aya__botao-toque--esquerda {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.jogo-aya__botao-toque--baixo {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.jogo-aya__botao-toque--direita {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.jogo-aya__acoes-toque {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.jogo-aya__botao-toque {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--jogo-aya-linha);
+  border-radius: var(--radius-md);
+  background: var(--jogo-aya-vidro);
+  color: var(--color-neutral-0);
+  font-size: var(--text-body-sm);
+  touch-action: none;
+}
+
+.jogo-aya__botao-toque--principal {
+  min-width: 64px;
+  background: var(--jogo-aya-azul);
+}
+
+@keyframes jogo-aya-titulo {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes jogo-aya-aparece {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jogo-aya__titulo {
+    animation-name: jogo-aya-aparece;
+  }
+}

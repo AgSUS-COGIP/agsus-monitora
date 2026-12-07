@@ -8,6 +8,7 @@ import {
   AyaDoApp,
   ComemoracoesDoApp,
   EncerramentoDoEditalDoApp,
+  JogoDaAyaDoApp,
   MolduraNaPagina,
 } from "./pecas.tsx";
 import { usarTabelasEmCartoes } from "./tabelas-em-cartoes.ts";
@@ -73,6 +74,8 @@ export const Casca = memo(function Casca() {
         <Telas />
         {/* Comemorações: aviso e efeito, por portal no fim do body. */}
         <ComemoracoesDoApp />
+        {/* O jogo escondido da Aya, só baixado quando abre. */}
+        <JogoDaAyaDoApp />
       </main>
     </>
   );

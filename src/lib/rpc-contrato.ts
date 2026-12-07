@@ -450,6 +450,18 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "Liga ou desliga o resumo do dia ao entrar, para quem chama (o sininho continua).",
   },
+  obter_meu_progresso_no_jogo: {
+    argumentos: [],
+    critica: false,
+    resumo:
+      "Progresso de quem chama no Arquivo Sem Fim, o jogo escondido da Aya (20261207180000). Sem ela, o progresso fica no navegador.",
+  },
+  registrar_minha_partida_no_jogo: {
+    argumentos: ["p_andar", "p_derrotados", "p_chefes_vencidos"],
+    critica: false,
+    resumo:
+      "Soma uma partida do Arquivo Sem Fim ao progresso de quem chama e devolve o progresso.",
+  },
   salvar_responsaveis_do_edital: {
     argumentos: ["p_edital", "p_responsaveis"],
     critica: false,
