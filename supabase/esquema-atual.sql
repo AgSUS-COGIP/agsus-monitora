@@ -36572,6 +36572,43 @@ $$;
 COMMENT ON FUNCTION public.obter_matriz_acessos(p_busca text, p_offset integer, p_coordenacao text, p_grupo text) IS 'Configurações › Acessos: pessoas da página (30), níveis por módulo, áreas, grupos, coordenações, teto do gestor de acessos e histórico. ultimo_acesso = private."FC_ULTIMO_ACESSO" (login, uso ou presença); convite_pendente = nenhum acesso.';
 
 --
+-- Name: obter_meu_progresso_no_jogo(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.obter_meu_progresso_no_jogo() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_perfil uuid;
+  v_linha public."TB_PROGRESSO_JOGO_USUARIO";
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sessão não localizada.' using errcode = '28000';
+  end if;
+  select p.id into v_perfil from private.current_profile() p;
+  if v_perfil is null then
+    raise exception 'Perfil não encontrado.' using errcode = '42501';
+  end if;
+  select * into v_linha
+    from public."TB_PROGRESSO_JOGO_USUARIO" j
+   where j."CO_PERFIL_USUARIO" = v_perfil;
+  return jsonb_build_object(
+    'melhor_andar', coalesce(v_linha."NU_MELHOR_ANDAR", 0),
+    'partidas', coalesce(v_linha."QT_PARTIDA", 0),
+    'derrotados', coalesce(v_linha."QT_INIMIGO_DERROTADO", 0),
+    'chefes_vencidos', coalesce(v_linha."QT_CHEFE_VENCIDO", 0)
+  );
+end;
+$$;
+
+--
+-- Name: FUNCTION obter_meu_progresso_no_jogo(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.obter_meu_progresso_no_jogo() IS 'Progresso de quem chama no Arquivo Sem Fim (melhor_andar, partidas, derrotados, chefes_vencidos; zeros se nunca jogou). 20261207180000.';
+
+--
 -- Name: obter_meu_resumo_do_dia(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -40755,6 +40792,61 @@ $$;
 --
 
 COMMENT ON FUNCTION public.registrar_lista_pre_classificacao(p_edital uuid, p_tipo text, p_lote integer) IS 'Registra a lista PROVISORIA (por vaga: classificação, nome e nota da ART; os eliminados automáticos com o motivo) ou LOTE (os do lote; com p_lote, só aquele lote — uma reposição) em TB_LISTA_CLASSIFICACAO, montando o retrato a partir de TB_PRE_CLASSIFICACAO (sem conta: só leitura e ordem já gravadas; desde 20261007200000, quem entrou no lote por decisão da coordenação leva o motivo em "decisao", que o documento mostra em nota). Exige a coordenação da avaliação do edital ou Editor na Classificação, a regra de classificação do edital e a pré-classificação já gravada. Devolve os metadados e o retrato. Hash do conteúdo: FC_HASH_RETRATO_CLASSIFICACAO (20261024130000).';
+
+--
+-- Name: registrar_minha_partida_no_jogo(integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_perfil uuid;
+  v_linha public."TB_PROGRESSO_JOGO_USUARIO";
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sessão não localizada.' using errcode = '28000';
+  end if;
+  if p_andar is null or p_andar not between 1 and 999
+     or p_derrotados is null or p_derrotados not between 0 and 100000
+     or p_chefes_vencidos is null or p_chefes_vencidos not between 0 and 200 then
+    raise exception 'Partida fora dos limites do jogo.' using errcode = '22023';
+  end if;
+  select p.id into v_perfil from private.current_profile() p;
+  if v_perfil is null then
+    raise exception 'Perfil não encontrado.' using errcode = '42501';
+  end if;
+  insert into public."TB_PROGRESSO_JOGO_USUARIO" as j (
+    "CO_PERFIL_USUARIO", "NU_MELHOR_ANDAR", "DT_MELHOR_ANDAR",
+    "QT_PARTIDA", "QT_INIMIGO_DERROTADO", "QT_CHEFE_VENCIDO"
+  )
+  values (v_perfil, p_andar, now(), 1, p_derrotados, p_chefes_vencidos)
+  on conflict ("CO_PERFIL_USUARIO") do update set
+    "NU_MELHOR_ANDAR" = greatest(j."NU_MELHOR_ANDAR", excluded."NU_MELHOR_ANDAR"),
+    "DT_MELHOR_ANDAR" = case
+      when excluded."NU_MELHOR_ANDAR" > j."NU_MELHOR_ANDAR" then now()
+      else j."DT_MELHOR_ANDAR"
+    end,
+    "QT_PARTIDA" = j."QT_PARTIDA" + 1,
+    "QT_INIMIGO_DERROTADO" = j."QT_INIMIGO_DERROTADO" + excluded."QT_INIMIGO_DERROTADO",
+    "QT_CHEFE_VENCIDO" = j."QT_CHEFE_VENCIDO" + excluded."QT_CHEFE_VENCIDO",
+    "DT_ATUALIZACAO" = now()
+  returning * into v_linha;
+  return jsonb_build_object(
+    'melhor_andar', v_linha."NU_MELHOR_ANDAR",
+    'partidas', v_linha."QT_PARTIDA",
+    'derrotados', v_linha."QT_INIMIGO_DERROTADO",
+    'chefes_vencidos', v_linha."QT_CHEFE_VENCIDO"
+  );
+end;
+$$;
+
+--
+-- Name: FUNCTION registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer) IS 'Soma uma partida do Arquivo Sem Fim ao progresso de quem chama (andar 1 a 999, derrotados 0 a 100.000, chefes 0 a 200; fora disso, 22023) e devolve o progresso. 20261207180000.';
 
 --
 -- Name: registrar_navegacao_monitora(text, text, jsonb, text, text, text, text, boolean, text, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
@@ -56436,6 +56528,82 @@ COMMENT ON CONSTRAINT "CK_PRECLASSIF_STDIVERGENTE" ON public."TB_PRE_CLASSIFICAC
 COMMENT ON CONSTRAINT "CK_PRECLASSIF_TPSITUACAO" ON public."TB_PRE_CLASSIFICACAO" IS 'Situações válidas.';
 
 --
+-- Name: TB_PROGRESSO_JOGO_USUARIO; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."TB_PROGRESSO_JOGO_USUARIO" (
+    "CO_PERFIL_USUARIO" uuid NOT NULL,
+    "NU_MELHOR_ANDAR" integer DEFAULT 0 NOT NULL,
+    "DT_MELHOR_ANDAR" timestamp with time zone,
+    "QT_PARTIDA" integer DEFAULT 0 NOT NULL,
+    "QT_INIMIGO_DERROTADO" bigint DEFAULT 0 NOT NULL,
+    "QT_CHEFE_VENCIDO" integer DEFAULT 0 NOT NULL,
+    "DT_ATUALIZACAO" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "CK_PROGJOGOUSUARIO_NUMELHORANDAR" CHECK ((("NU_MELHOR_ANDAR" >= 0) AND ("NU_MELHOR_ANDAR" <= 999))),
+    CONSTRAINT "CK_PROGJOGOUSUARIO_QUANTIDADES" CHECK ((("QT_PARTIDA" >= 0) AND ("QT_INIMIGO_DERROTADO" >= 0) AND ("QT_CHEFE_VENCIDO" >= 0)))
+);
+
+--
+-- Name: TABLE "TB_PROGRESSO_JOGO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public."TB_PROGRESSO_JOGO_USUARIO" IS 'Progresso de cada pessoa no Arquivo Sem Fim, o jogo escondido da Aya (20261207180000), uma linha por perfil; sem linha = nunca jogou. Escrita só por registrar_minha_partida_no_jogo.';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."CO_PERFIL_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."CO_PERFIL_USUARIO" IS 'Pessoa (TB_PERFIL_USUARIO.id).';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."NU_MELHOR_ANDAR"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."NU_MELHOR_ANDAR" IS 'O andar mais fundo a que a pessoa chegou.';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."DT_MELHOR_ANDAR"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."DT_MELHOR_ANDAR" IS 'Quando o melhor andar foi alcançado.';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."QT_PARTIDA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."QT_PARTIDA" IS 'Partidas terminadas.';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."QT_INIMIGO_DERROTADO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."QT_INIMIGO_DERROTADO" IS 'Inimigos derrotados, somando as partidas (o chefe conta).';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."QT_CHEFE_VENCIDO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."QT_CHEFE_VENCIDO" IS 'Chefes vencidos, somando as partidas.';
+
+--
+-- Name: COLUMN "TB_PROGRESSO_JOGO_USUARIO"."DT_ATUALIZACAO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_PROGRESSO_JOGO_USUARIO"."DT_ATUALIZACAO" IS 'Última partida registrada.';
+
+--
+-- Name: CONSTRAINT "CK_PROGJOGOUSUARIO_NUMELHORANDAR" ON "TB_PROGRESSO_JOGO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_PROGJOGOUSUARIO_NUMELHORANDAR" ON public."TB_PROGRESSO_JOGO_USUARIO" IS 'De 0 (nunca jogou) a 999.';
+
+--
+-- Name: CONSTRAINT "CK_PROGJOGOUSUARIO_QUANTIDADES" ON "TB_PROGRESSO_JOGO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_PROGJOGOUSUARIO_QUANTIDADES" ON public."TB_PROGRESSO_JOGO_USUARIO" IS 'Contagens nunca negativas.';
+
+--
 -- Name: TB_RASCUNHO_REGRA; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -65326,6 +65494,19 @@ ALTER TABLE ONLY public."TB_PRE_CLASSIF_VAGA"
 COMMENT ON CONSTRAINT "PK_TB_PRE_CLASSIF_VAGA" ON public."TB_PRE_CLASSIF_VAGA" IS 'Uma linha por vaga do edital.';
 
 --
+-- Name: TB_PROGRESSO_JOGO_USUARIO PK_TB_PROGRESSO_JOGO_USUARIO; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TB_PROGRESSO_JOGO_USUARIO"
+    ADD CONSTRAINT "PK_TB_PROGRESSO_JOGO_USUARIO" PRIMARY KEY ("CO_PERFIL_USUARIO");
+
+--
+-- Name: CONSTRAINT "PK_TB_PROGRESSO_JOGO_USUARIO" ON "TB_PROGRESSO_JOGO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "PK_TB_PROGRESSO_JOGO_USUARIO" ON public."TB_PROGRESSO_JOGO_USUARIO" IS 'Uma linha por pessoa.';
+
+--
 -- Name: TB_QUADRO_VAGA_EDITAL PK_TB_QUADRO_VAGA_EDITAL; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -73656,6 +73837,19 @@ ALTER TABLE ONLY public."TB_PREFERENCIA_USUARIO"
 COMMENT ON CONSTRAINT "FK_PERFILUSUARIO_PREFUSUARIO" ON public."TB_PREFERENCIA_USUARIO" IS 'Perfil da pessoa; sai junto se o perfil for apagado.';
 
 --
+-- Name: TB_PROGRESSO_JOGO_USUARIO FK_PERFILUSUARIO_PROGJOGOUSUARIO; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TB_PROGRESSO_JOGO_USUARIO"
+    ADD CONSTRAINT "FK_PERFILUSUARIO_PROGJOGOUSUARIO" FOREIGN KEY ("CO_PERFIL_USUARIO") REFERENCES public."TB_PERFIL_USUARIO"(id) ON DELETE CASCADE;
+
+--
+-- Name: CONSTRAINT "FK_PERFILUSUARIO_PROGJOGOUSUARIO" ON "TB_PROGRESSO_JOGO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "FK_PERFILUSUARIO_PROGJOGOUSUARIO" ON public."TB_PROGRESSO_JOGO_USUARIO" IS 'Perfil da pessoa; sai junto se o perfil for apagado.';
+
+--
 -- Name: RL_DEMANDA_INTERNA_RESPONSAVEL FK_PERFILUSUARIO_RLDEMANDARESP; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -75257,6 +75451,12 @@ ALTER TABLE public."TB_PRE_CLASSIFICACAO" ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public."TB_PRE_CLASSIF_VAGA" ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: TB_PROGRESSO_JOGO_USUARIO; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public."TB_PROGRESSO_JOGO_USUARIO" ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: TB_QUADRO_VAGA_EDITAL; Type: ROW SECURITY; Schema: public; Owner: -
@@ -80587,6 +80787,13 @@ REVOKE ALL ON FUNCTION public.obter_matriz_acessos(p_busca text, p_offset intege
 GRANT ALL ON FUNCTION public.obter_matriz_acessos(p_busca text, p_offset integer, p_coordenacao text, p_grupo text) TO authenticated;
 
 --
+-- Name: FUNCTION obter_meu_progresso_no_jogo(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.obter_meu_progresso_no_jogo() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.obter_meu_progresso_no_jogo() TO authenticated;
+
+--
 -- Name: FUNCTION obter_meu_resumo_do_dia(p_data date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -81055,6 +81262,13 @@ GRANT ALL ON FUNCTION public.registrar_lista_classificacao(p_edital uuid, p_tipo
 
 REVOKE ALL ON FUNCTION public.registrar_lista_pre_classificacao(p_edital uuid, p_tipo text, p_lote integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.registrar_lista_pre_classificacao(p_edital uuid, p_tipo text, p_lote integer) TO authenticated;
+
+--
+-- Name: FUNCTION registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.registrar_minha_partida_no_jogo(p_andar integer, p_derrotados integer, p_chefes_vencidos integer) TO authenticated;
 
 --
 -- Name: FUNCTION registrar_navegacao_monitora(p_evento text, p_tela text, p_detalhes jsonb, p_client_session_id text, p_user_agent text, p_app_version text, p_origem text, p_presenca boolean, p_current_view text, p_eventos jsonb, p_listar boolean); Type: ACL; Schema: public; Owner: -
