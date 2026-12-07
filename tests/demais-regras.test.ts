@@ -4804,7 +4804,7 @@ bloco("lib/territorio-do-sigepsi", () => {
             "Bearer segredo",
           );
       expect(r.corpo).not.toContain("segredo");
-      expect(r.cabecalhos["Cache-Control"]).toMatch(/^private/);
+      expect(r.cabecalhos["Cache-Control"]).toBe("private, max-age=600");
       expect(r.json).toMatchObject({
         territorio: { ok: true, linhas: 3 },
         cnes: { ok: true, linhas: 2, campos: expect.arrayContaining(["cnes"]) },
@@ -4816,6 +4816,7 @@ bloco("lib/territorio-do-sigepsi", () => {
       globalThis.fetch = sigepsi({ "/api/mapa-dseis/territorio": 403 });
       const r = await chamar({ authorization: "Bearer sessao" });
       expect(r.codigo).toBe(200);
+      expect(r.cabecalhos["Cache-Control"]).toBe("private, no-store");
       expect(r.json).toMatchObject({
         territorio: {
           ok: false,
@@ -5116,6 +5117,42 @@ bloco("lib/territorio-na-tela", () => {
       );
       await carregarTerritorio(sessao, { buscar });
       expect(buscar).toHaveBeenCalledTimes(1);
+    });
+
+    it("uma fonte recusada volta a ser consultada após um minuto", async () => {
+      const { carregarTerritorio } =
+        await import("../src/modulos/mapa-saude-indigena/territorio.ts");
+      const sucesso = { ok: true, dados: [], linhas: 0, campos: [] };
+      const buscar = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(async () =>
+          Response.json({
+            territorio: { ok: false, status: 401, motivo: "negada" },
+            cnes: sucesso,
+          }),
+        )
+        .mockImplementation(async () =>
+          Response.json({
+            territorio: { ...sucesso, dados: {} },
+            cnes: sucesso,
+          }),
+        );
+      let agora = 0;
+      const relogio = () => agora;
+      expect(
+        (await carregarTerritorio(sessao, { buscar, relogio }))?.territorio.ok,
+      ).toBe(false);
+      agora = 59_999;
+      await carregarTerritorio(sessao, { buscar, relogio });
+      expect(buscar).toHaveBeenCalledTimes(1);
+      agora = 60_000;
+      expect(
+        (await carregarTerritorio(sessao, { buscar, relogio }))?.territorio.ok,
+      ).toBe(true);
+      expect(buscar).toHaveBeenCalledTimes(2);
+      agora = 60_001;
+      await carregarTerritorio(sessao, { buscar, relogio });
+      expect(buscar).toHaveBeenCalledTimes(2);
     });
 
     it("falha do pedido devolve null e não fica guardada", async () => {
