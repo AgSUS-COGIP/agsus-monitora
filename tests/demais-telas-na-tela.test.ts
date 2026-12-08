@@ -3953,6 +3953,109 @@ bloco("modulos/jogo-da-aya", () => {
     m.destruir();
   });
 
+  it("no escuro: ele ouve o dash, a Aya se esconde no arquivo, perde o fôlego e acha pilha", () => {
+    const novo = () => {
+      const m = criarMotor(document.createElement("canvas"), {
+        aoMudarTela: () => {},
+        aoTerminarPartida: () => {},
+        aleatorio: () => 0.3,
+      });
+      m.comecarNoEscuro();
+      m.avancar(101);
+      const e = m.retrato().escuro;
+      if (!e) throw new Error("sem o modo no escuro");
+      return { m, e };
+    };
+    const tocar = (m: ReturnType<typeof novo>["m"], acao: "bicar" | "dash") => {
+      m.apertar(acao, true);
+      m.avancar(1);
+      m.apertar(acao, false);
+    };
+    /* em frente à gaveta do primeiro arquivo da sala */
+    const naGaveta = (m: ReturnType<typeof novo>["m"]) => {
+      const p = m.retrato().escuro?.pilares[0];
+      if (!p) throw new Error("sala sem arquivo");
+      m.paraTeste.levarAya(
+        (p[0] ?? 0) + (p[2] ?? 0) / 2,
+        (p[1] ?? 0) + (p[3] ?? 0) + 5,
+      );
+    };
+
+    /* o dash faz barulho: da sala vizinha, ele vem */
+    const a = novo();
+    const portas = a.e.portas[a.e.inicio];
+    const vizinha = [portas?.cima, portas?.esquerda, portas?.direita].find(
+      (v) => (v ?? -1) >= 0,
+    );
+    if (vizinha === undefined) throw new Error("sem vizinha");
+    a.m.paraTeste.porOVivo(vizinha, 160, 40, 99999);
+    tocar(a.m, "dash");
+    expect(a.m.retrato().escuro?.vivo.alvo).toBe(a.e.inicio);
+    a.m.avancar(50);
+    expect(a.m.retrato().escuro?.vivo).toMatchObject({
+      sala: a.e.inicio,
+      fase: "caca",
+    });
+    a.m.destruir();
+
+    /* escondida longe da vista dele: ele procura, desiste e vai embora */
+    const b = novo();
+    naGaveta(b.m);
+    tocar(b.m, "bicar");
+    expect(b.m.retrato().escuro?.escondida).toBe(0);
+    b.m.paraTeste.porOVivo(b.e.inicio, 280, 150, 0);
+    b.m.avancar(3);
+    expect(b.m.retrato().escuro?.vivo.fase).toBe("procura");
+    b.m.avancar(305);
+    expect(b.m.retrato().escuro?.vivo.fase).toBe("foge");
+    expect(b.m.retrato()).toMatchObject({ vida: 3 });
+    b.m.avancar(20);
+    tocar(b.m, "bicar");
+    expect(b.m.retrato().escuro?.escondida).toBe(-1);
+    b.m.destruir();
+
+    /* escondida na frente dele: ele viu, abre a gaveta e alcança a Aya */
+    const c = novo();
+    naGaveta(c.m);
+    const aya = c.m.retrato().aya;
+    c.m.paraTeste.porOVivo(c.e.inicio, aya.x + 30, aya.y + 10, 0);
+    tocar(c.m, "bicar");
+    c.m.avancar(60);
+    expect(c.m.retrato().escuro?.escondida).toBe(-1);
+    expect(c.m.retrato().vida).toBe(2);
+    c.m.destruir();
+
+    /* sem fôlego, ela arfa, sai do arquivo e ele ouve da sala vizinha */
+    const d = novo();
+    d.m.paraTeste.porOVivo(vizinha, 160, 40, 99999);
+    naGaveta(d.m);
+    tocar(d.m, "bicar");
+    d.m.avancar(470);
+    expect(d.m.retrato().escuro?.escondida).toBe(0);
+    d.m.avancar(20);
+    expect(d.m.retrato().escuro).toMatchObject({ escondida: -1 });
+    expect(d.m.retrato().escuro?.vivo.alvo).toBe(d.e.inicio);
+    d.m.destruir();
+
+    /* o foco gasta a pilha; a pilha achada devolve */
+    const f = novo();
+    f.m.paraTeste.porOVivo(f.e.saida, 160, 40, 99999);
+    f.m.apertar("pena", true);
+    f.m.avancar(100);
+    f.m.apertar("pena", false);
+    const gasta = f.m.retrato().escuro?.pilha ?? 0;
+    expect(gasta).toBeLessThan(60);
+    f.m.paraTeste.irParaSala(f.e.pilhas[0] ?? 0);
+    f.m.paraTeste.porOVivo(f.e.saida, 160, 40, 99999);
+    const pc = f.m.retrato().escuro?.pilhaNoChao;
+    if (!pc) throw new Error("sala sem pilha");
+    f.m.paraTeste.levarAya(pc.x, pc.y);
+    f.m.avancar(2);
+    expect(f.m.retrato().escuro?.pilha).toBeGreaterThan(gasta + 40);
+    expect(f.m.retrato().escuro?.pilhaNoChao).toBeNull();
+    f.m.destruir();
+  });
+
   it("o toque rápido (apertar e soltar entre dois quadros) ainda bica", () => {
     const motor = criarMotor(document.createElement("canvas"), {
       aoMudarTela: () => {},

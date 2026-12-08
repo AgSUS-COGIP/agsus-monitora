@@ -21,6 +21,7 @@ export const COLUNAS = 3;
 export const LINHAS = 3;
 export const SALAS = COLUNAS * LINHAS;
 export const CHAVES = 3;
+export const PILHAS_NO_MAPA = 3;
 
 export type Lado = "cima" | "baixo" | "esquerda" | "direita";
 
@@ -40,6 +41,8 @@ export interface Mapa {
   saida: number;
   /** As salas com chave (sem repetir, nunca a do começo nem a da saída). */
   chaves: readonly number[];
+  /** As salas com uma pilha para a lanterna (nunca a do começo). */
+  pilhas: readonly number[];
 }
 
 /** O vizinho da sala `s` do lado `l` na grade, ou -1 fora dela. */
@@ -150,7 +153,15 @@ export function gerarMapa(aleatorio: () => number): Mapa {
     const i = Math.floor(aleatorio() * candidatas.length);
     chaves.push((candidatas.splice(i, 1)[0] as { s: number }).s);
   }
-  return { portas, inicio, saida, chaves };
+  const semChave = d
+    .map((_, s) => s)
+    .filter((s) => s !== inicio && !chaves.includes(s));
+  const pilhas: number[] = [];
+  while (pilhas.length < PILHAS_NO_MAPA && semChave.length) {
+    const i = Math.floor(aleatorio() * semChave.length);
+    pilhas.push(semChave.splice(i, 1)[0] as number);
+  }
+  return { portas, inicio, saida, chaves, pilhas };
 }
 
 /* ---------- a lanterna ---------- */
@@ -182,14 +193,102 @@ export function naLuz(
 }
 
 export const PILHA_CHEIA = 100;
-/** O foco gasta a pilha; solto, ela volta devagar. */
+/** Até onde a pilha volta sozinha; o resto, só achando pilha. */
+export const RECARGA_DA_PILHA = 30;
+/** Quanto uma pilha achada devolve. */
+export const PILHA_ACHADA = 45;
+
+/**
+  A pilha depois de um quadro: a lanterna acesa gasta pouco, o foco gasta
+  muito; abaixo de RECARGA_DA_PILHA ela volta devagar (sem foco).
+*/
 export function pilhaDepois(pilha: number, focando: boolean): number {
-  return focando
-    ? Math.max(0, pilha - 0.5)
-    : Math.min(PILHA_CHEIA, pilha + 0.18);
+  if (focando) return Math.max(0, pilha - 0.5);
+  if (pilha < RECARGA_DA_PILHA) return Math.min(RECARGA_DA_PILHA, pilha + 0.06);
+  return Math.max(RECARGA_DA_PILHA, pilha - 0.012);
 }
 
+/** O alcance da luz encolhe com a pilha fraca (abaixo de 20). */
+export const alcanceComPilha = (alcance: number, pilha: number) =>
+  pilha >= 20 ? alcance : alcance * (0.55 + 0.45 * (pilha / 20));
+
+/**
+  A interferência na lanterna quando ele está perto (0 longe, 1 colado): a
+  luz falha, e a Aya sabe que ele está ali antes de vê-lo.
+*/
+export const interferencia = (pixels: number) =>
+  pixels >= 120 ? 0 : (120 - pixels) / 120;
+
 /* ---------- o Arquivo-Vivo ---------- */
+
+/**
+  Cada chave pega o deixa pior: mais rápido, passando de sala mais depressa
+  e indo mais vezes atrás da Aya. Com as três, a caçada: sempre atrás dela.
+*/
+export function furiaDoVivo(chaves: number): {
+  velocidade: number;
+  passagem: number;
+  vemAtras: number;
+} {
+  const n = Math.max(0, Math.min(CHAVES, chaves));
+  if (n >= CHAVES) return { velocidade: 1.32, passagem: 110, vemAtras: 1 };
+  return {
+    velocidade: VELOCIDADE_DO_VIVO + 0.12 * n,
+    passagem: PASSAGEM - 50 * n,
+    vemAtras: 0.7 + 0.08 * n,
+  };
+}
+
+/** Até quantas salas cada barulho chega (andar não faz barulho). */
+export const ALCANCE_DO_RUIDO = { dash: 2, bicada: 1, folego: 2 } as const;
+export type Ruido = keyof typeof ALCANCE_DO_RUIDO;
+
+/** Se ele, a `salas` portas de distância, ouve o barulho. */
+export const ouve = (salas: number, ruido: Ruido) =>
+  salas >= 0 && salas <= ALCANCE_DO_RUIDO[ruido];
+
+/* ---------- o esconderijo ---------- */
+
+/** Quadros que a Aya aguenta escondida sem respirar. */
+export const FOLEGO = 480;
+/** Quadros que ele procura na sala antes de desistir e ir embora. */
+export const PROCURA = 300;
+/** Perto assim, ele vê a Aya entrar no arquivo e abre. */
+export const VISTA_DO_VIVO = 70;
+
+/**
+  O arquivo (pilar) em que a Aya pode se esconder: ela de frente para a
+  gaveta, logo abaixo da linha de baixo do pilar; -1 se nenhum.
+*/
+export function esconderijoPerto(
+  x: number,
+  y: number,
+  pilares: readonly Retangulo[],
+): number {
+  return pilares.findIndex(
+    ([px, py, w, h]) =>
+      x >= px - 2 && x <= px + w + 2 && y >= py + h && y <= py + h + 12,
+  );
+}
+
+/* ---------- o som com direção ---------- */
+
+/** Esquerda (-1) a direita (1), pela distância na horizontal. */
+export const panoramica = (dx: number) => Math.max(-1, Math.min(1, dx / 160));
+
+/**
+  O volume dos passos dele: na mesma sala, mais alto quanto mais perto; a
+  uma porta, baixo e abafado; mais longe, nada.
+*/
+export function volumeDosPassos(
+  salas: number,
+  pixels: number,
+): { volume: number; abafado: boolean } {
+  if (salas === 0)
+    return { volume: 1 - 0.6 * Math.min(1, pixels / 300), abafado: false };
+  if (salas === 1) return { volume: 0.3, abafado: true };
+  return { volume: 0, abafado: true };
+}
 
 /** Quadros que ele fica em cada sala antes de passar para a próxima. */
 export const PASSAGEM = 260;
@@ -209,12 +308,14 @@ export function proximaSalaDoVivo(
   onde: number,
   salaDaAya: number,
   aleatorio: () => number,
+  /** A chance de ir na direção dela (cresce com as chaves: furiaDoVivo). */
+  vemAtras = 0.7,
 ): number {
   const portas = mapa.portas[onde];
   if (!portas) return onde;
   const abertas = LADOS.map((l) => portas[l]).filter((v) => v >= 0);
   if (!abertas.length) return onde;
-  if (aleatorio() < 0.7) {
+  if (aleatorio() < vemAtras) {
     const l = caminho(mapa.portas, onde, salaDaAya);
     if (l) return portas[l];
   }

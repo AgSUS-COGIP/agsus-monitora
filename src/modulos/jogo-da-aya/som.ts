@@ -19,7 +19,11 @@ export type Efeito =
   | "rangido"
   | "chave"
   | "trancado"
-  | "vivo";
+  | "vivo"
+  | "passo"
+  | "folego"
+  | "portaLonge"
+  | "arrasto";
 
 /* tipo de onda, frequência inicial e final (Hz), duração (s), volume */
 const NOTAS: Readonly<
@@ -41,7 +45,18 @@ const NOTAS: Readonly<
   chave: ["triangle", 880, 1760, 0.3, 0.05],
   trancado: ["square", 120, 80, 0.12, 0.04],
   vivo: ["sawtooth", 70, 38, 1.1, 0.05],
+  passo: ["triangle", 95, 55, 0.09, 0.09],
+  folego: ["triangle", 320, 140, 0.45, 0.04],
+  portaLonge: ["square", 75, 38, 0.3, 0.07],
+  arrasto: ["sawtooth", 62, 54, 1.3, 0.035],
 };
+
+/** Onde o som está: esquerda (-1) a direita (1), o volume (0 a 1) e se vem abafado (atrás da porta). */
+export interface Posicao {
+  pan?: number;
+  volume?: number;
+  abafado?: boolean;
+}
 
 let audio: AudioContext | null = null;
 
@@ -53,7 +68,7 @@ export function abrirAudio(): AudioContext | null {
   return audio;
 }
 
-export function tocar(efeito: Efeito) {
+export function tocar(efeito: Efeito, posicao: Posicao = {}) {
   try {
     const audio = abrirAudio();
     if (!audio) return;
@@ -64,9 +79,23 @@ export function tocar(efeito: Efeito) {
     oscilador.type = onda;
     oscilador.frequency.setValueAtTime(de, agora);
     oscilador.frequency.exponentialRampToValueAtTime(ate, agora + duracao);
-    ganho.gain.setValueAtTime(volume, agora);
+    const v = Math.max(0.0002, volume * (posicao.volume ?? 1));
+    ganho.gain.setValueAtTime(v, agora);
     ganho.gain.exponentialRampToValueAtTime(0.0001, agora + duracao);
-    oscilador.connect(ganho).connect(audio.destination);
+    let saida: AudioNode = oscilador.connect(ganho);
+    if (posicao.abafado) {
+      /* atrás da porta: só os graves passam */
+      const filtro = audio.createBiquadFilter();
+      filtro.type = "lowpass";
+      filtro.frequency.value = 420;
+      saida = saida.connect(filtro);
+    }
+    if (posicao.pan && audio.createStereoPanner) {
+      const lado = audio.createStereoPanner();
+      lado.pan.value = Math.max(-1, Math.min(1, posicao.pan));
+      saida = saida.connect(lado);
+    }
+    saida.connect(audio.destination);
     oscilador.start(agora);
     oscilador.stop(agora + duracao + 0.02);
   } catch {

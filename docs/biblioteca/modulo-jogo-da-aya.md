@@ -82,7 +82,16 @@ nele por 40 quadros o deixa tonto, e então ele foge por uma porta. O **coraçã
 aviso: bate a uma sala de distância e dispara na mesma sala, com som e um vermelho na borda que
 pulsa (com movimento reduzido, a borda fica parada, mais forte quanto mais perto). Os olhos dele
 aparecem por cima do escuro, para que nada chegue sem aviso. Não há sangue nem susto barato.
-A música é própria, lenta e sem bumbo, porque a batida é o coração. O escuro não conta como
+A música é própria, lenta e sem bumbo, porque a batida é o coração. **Mais terror (08/12/2026):** o dash e a
+bicada fazem barulho (até 2 e 1 salas), e ele vai à sala do barulho; andar é silencioso. Bicar de
+frente para a gaveta de um arquivo **esconde** a Aya: longe da vista dele, ele procura pela sala e
+desiste; perto (70 px), ele viu e abre. O fôlego escondida acaba (8 s), e ela sai arfando, o que
+também se ouve. Cada chave o deixa mais rápido e mais insistente; com a terceira começa a caçada
+("Ele sabe onde você está"). A pilha não volta mais sozinha: a lanterna acesa gasta até a reserva
+de 30, o foco gasta o resto e só as três pilhas do mapa devolvem. Perto dele, a lanterna falha. Os
+passos dele vêm da esquerda ou da direita e chegam abafados da sala vizinha. De vez em quando, longe,
+bate uma porta ou algo se arrasta. Por cima de tudo, há um granulado de filme (parado com movimento
+reduzido). O escuro não conta como
 partida dos andares: não chama a RPC do progresso.
 
 ## Regras e contratos

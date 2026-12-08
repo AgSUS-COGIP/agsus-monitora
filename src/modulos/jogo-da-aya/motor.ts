@@ -46,22 +46,33 @@ import {
   CHAVES,
   FOCO_QUE_ATORDOA,
   LADOS,
+  FOLEGO,
   LANTERNA,
   OPOSTO,
   PASSAGEM,
+  PILHA_ACHADA,
   PILHA_CHEIA,
-  VELOCIDADE_DO_VIVO,
+  PROCURA,
+  VISTA_DO_VIVO,
+  alcanceComPilha,
   batidaDoCoracao,
+  caminho,
   distancias,
   entradaPela,
+  esconderijoPerto,
+  furiaDoVivo,
   gerarMapa,
+  interferencia,
   livreNoEscuro,
   naLuz,
+  ouve,
+  panoramica,
   pilhaDepois,
   proximaSalaDoVivo,
   saiuPor,
+  volumeDosPassos,
 } from "../../lib/jogo-da-aya/escuro.ts";
-import type { Lado, Mapa } from "../../lib/jogo-da-aya/escuro.ts";
+import type { Lado, Mapa, Ruido } from "../../lib/jogo-da-aya/escuro.ts";
 import { criarTocador } from "./musica.ts";
 import {
   AYA,
@@ -91,7 +102,7 @@ import {
 } from "../../lib/jogo-da-aya/controle.ts";
 import type { AcaoDoJogo } from "../../lib/jogo-da-aya/controle.ts";
 import { TORCHAS, desenharPilar, desenharSala } from "./sala.ts";
-import type { Efeito } from "./som.ts";
+import type { Efeito, Posicao } from "./som.ts";
 
 /*
   O motor do Arquivo Sem Fim: o laço de 60 quadros por segundo, a física, os
@@ -197,7 +208,7 @@ interface Vivo {
   sala: number;
   x: number;
   y: number;
-  fase: "vaga" | "caca" | "tonto" | "foge";
+  fase: "vaga" | "caca" | "procura" | "tonto" | "foge";
   /** Vagando: quadros até mudar de sala; caçando: até começar a andar; tonto: até fugir. */
   espera: number;
   /** Quadros seguidos no foco da lanterna. */
@@ -206,6 +217,13 @@ interface Vivo {
   /** Vem atrás da Aya pela porta por onde ela fugiu. */
   seguindo: boolean;
   saida: Lado | null;
+  /** A sala de onde veio um barulho (ele vai até lá), ou -1. */
+  alvo: number;
+  /** Viu a Aya entrar no arquivo: vai abrir. */
+  viu: boolean;
+  /** O ponto para onde anda enquanto procura. */
+  px: number;
+  py: number;
 }
 
 const novoVivo = (sala: number): Vivo => ({
@@ -218,6 +236,10 @@ const novoVivo = (sala: number): Vivo => ({
   t: 0,
   seguindo: false,
   saida: null,
+  alvo: -1,
+  viu: false,
+  px: 160,
+  py: 93,
 });
 
 /** O alçapão da saída, no meio da sala mais longe. */
@@ -357,6 +379,26 @@ function novaAya(): Aya {
 }
 
 type Contexto = CanvasRenderingContext2D;
+
+/* O granulado do escuro: ruído cinza miúdo, sorteado uma vez. */
+function criarGranulado(doc: Document) {
+  const c = doc.createElement("canvas");
+  c.width = 320;
+  c.height = 180;
+  const x = c.getContext("2d");
+  if (x) {
+    const img = x.createImageData(320, 180);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.floor(Math.random() * 255);
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = Math.random() < 0.35 ? 255 : 0;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  return c;
+}
 
 function criarCamada(doc: Document, w: number, h: number) {
   const c = doc.createElement("canvas");
@@ -508,6 +550,18 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   let pertoDoAlcapao = false;
   let fuga: "" | "venceu" = "";
   let vivo = novoVivo(0);
+  /* o arquivo em que a Aya está escondida (-1: fora) e o fôlego dela */
+  let escondida = -1;
+  let folego = FOLEGO;
+  /* as pilhas achadas e a desta sala */
+  let pilhasPegas = new Set<number>();
+  let lugaresDasPilhas = new Map<number, { x: number; y: number }>();
+  let pilhaNoChao: { x: number; y: number } | null = null;
+  /* os passos dele, o barulho longe e o aviso na tela */
+  let passos = 0;
+  let barulhoLonge = 1500;
+  let aviso: { texto: string; t: number } | null = null;
+  const granulados = g ? [criarGranulado(doc), criarGranulado(doc)] : [];
   const trilha = criarTocador(janela);
   /* A música do andar, só com o som ligado e a partida rodando. */
   function tocarMusica() {
@@ -520,8 +574,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     else trilha.tocar(temaDoAndar(andar, ehAndarDeChefe(andar)));
   }
 
-  const som = (efeito: Efeito) => {
-    if (somLigado) tocar(efeito);
+  const som = (efeito: Efeito, posicao?: Posicao) => {
+    if (somLigado) tocar(efeito, posicao);
   };
   const tremer = (n: number) => {
     if (n >= 2.5) vibrar(janela, pad, Math.min(1, n / 10), 30 + n * 15);
@@ -1062,7 +1116,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   const apertou = (acao: Acao) => guardados.has(acao);
 
   function passo() {
-    const bicou = apertou("bicar");
+    let bicou = apertou("bicar");
     const atirou = apertou("pena");
     const disparou = apertou("dash");
     if (pausa > 0) {
@@ -1092,6 +1146,19 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (estado !== "jogo" && estado !== "limpo") return;
     tempo += 1;
     tAndar += 1;
+    if (modo === "escuro") {
+      /* bicar perto da gaveta de um arquivo: entra (ou sai) */
+      if (bicou && aya.esperaBicada === 0 && alternarEsconderijo()) {
+        bicou = false;
+        guardados.delete("bicar");
+        aya.esperaBicada = 19;
+      }
+      if (escondida >= 0) {
+        passoEscondida();
+        return;
+      }
+      folego = Math.min(FOLEGO, folego + 2);
+    }
     passoDosPerigos();
     if (premio && Math.hypot(aya.x - premio.x, aya.y - premio.y) < 10)
       pegarPremio();
@@ -1115,6 +1182,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       aya.dashId += 1;
       aya.intocavel = Math.max(aya.intocavel, 14);
       som("dash");
+      fazerBarulho("dash");
       soltarParticulas(
         aya.x,
         aya.y,
@@ -1161,6 +1229,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       aya.esperaBicada = 19;
       aya.golpe += 1;
       som("bica");
+      fazerBarulho("bicada");
     }
     if (aya.bicada > 0) {
       aya.bicada -= 1;
@@ -1464,6 +1533,24 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     });
     camX = aya.x;
     camY = aya.y;
+    escondida = -1;
+    pilhaNoChao = null;
+    if (mapa.pilhas.includes(s) && !pilhasPegas.has(s)) {
+      let ponto = lugaresDasPilhas.get(s);
+      if (!ponto) {
+        ponto = { x: 100, y: 60 };
+        for (let k = 0; k < 60; k += 1) {
+          const x = SALA.x0 + 26 + aleatorio() * (SALA.x1 - SALA.x0 - 52);
+          const y = SALA.y0 + 20 + aleatorio() * (SALA.y1 - SALA.y0 - 40);
+          if (livre(x, y, 7) && Math.hypot(x - aya.x, y - aya.y) > 50) {
+            ponto = { x, y };
+            break;
+          }
+        }
+        lugaresDasPilhas.set(s, ponto);
+      }
+      pilhaNoChao = { ...ponto };
+    }
     chave = null;
     if (mapa.chaves.includes(s) && !chavesPegas.has(s)) {
       let ponto = lugaresDasChaves.get(s);
@@ -1497,6 +1584,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       vivo.fase = "caca";
       vivo.espera = 50;
       vivo.foco = 0;
+      vivo.viu = false;
+      vivo.alvo = -1;
       vivo.x = aya.x < 160 ? SALA.x1 - 30 : SALA.x0 + 30;
       vivo.y = aya.y < 93 ? SALA.y1 - 30 : SALA.y0 + 30;
       som("vivo");
@@ -1508,10 +1597,11 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     const cacava = vivo.sala === deOnde && vivo.fase === "caca";
     entrarNaSala(destino, pela);
     if (vivo.sala === deOnde) {
-      /* se cacava, vem atrás pela mesma porta, logo depois */
+      /* se caçava, vem atrás pela mesma porta, logo depois */
       vivo.fase = "vaga";
       vivo.seguindo = cacava;
-      vivo.espera = cacava ? 110 : PASSAGEM;
+      vivo.alvo = -1;
+      vivo.espera = cacava ? 110 : furiaDoVivo(chavesPegas.size).passagem;
     }
   }
 
@@ -1519,9 +1609,99 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   function entrarOVivo(de: number) {
     const lado = LADOS.find((l) => mapa?.portas[sala]?.[l] === de) ?? "cima";
     const p = entradaPela(lado);
-    Object.assign(vivo, { x: p.x, y: p.y, fase: "caca", espera: 24, foco: 0 });
+    Object.assign(vivo, {
+      x: p.x,
+      y: p.y,
+      fase: escondida >= 0 ? "procura" : "caca",
+      espera: escondida >= 0 ? PROCURA : 24,
+      foco: 0,
+      viu: false,
+      alvo: -1,
+    });
+    if (escondida >= 0) novoPontoDeProcura();
     som("rangido");
     som("vivo");
+  }
+
+  /*
+    Barulho: o dash e a bicada se ouvem de longe (andar não). Se ele ouve,
+    vem até a sala do barulho, sem demorar.
+  */
+  function fazerBarulho(ruido: Ruido) {
+    if (modo !== "escuro" || !mapa) return;
+    if (vivo.sala === sala) {
+      if (vivo.fase === "procura") vivo.fase = "caca";
+      return;
+    }
+    const d = distancias(mapa.portas, vivo.sala)[sala] ?? -1;
+    if (!ouve(d, ruido)) return;
+    vivo.alvo = sala;
+    vivo.espera = Math.min(vivo.espera, 45);
+  }
+
+  /* Bicar de frente para a gaveta de um arquivo: a Aya entra; de novo, sai. */
+  function alternarEsconderijo() {
+    if (escondida >= 0) {
+      sairDoEsconderijo();
+      return true;
+    }
+    const i = esconderijoPerto(aya.x, aya.y, pilares);
+    const p = pilares[i];
+    if (i < 0 || !p || aya.dash > 0) return false;
+    escondida = i;
+    focando = false;
+    aya.x = p[0] + p[2] / 2;
+    aya.y = p[1] + p[3] + 5;
+    aya.vx = 0;
+    aya.vy = 0;
+    som("rangido");
+    if (vivo.sala === sala && vivo.fase !== "foge" && vivo.fase !== "tonto") {
+      /* perto, ele viu: vai abrir; longe, procura pela sala */
+      const d = Math.hypot(vivo.x - aya.x, vivo.y - aya.y);
+      vivo.viu = d < VISTA_DO_VIVO;
+      if (!vivo.viu) {
+        vivo.fase = "procura";
+        vivo.espera = PROCURA;
+        novoPontoDeProcura();
+      } else vivo.fase = "caca";
+    }
+    return true;
+  }
+
+  function sairDoEsconderijo() {
+    escondida = -1;
+    aya.y += 4;
+    som("rangido");
+    if (vivo.sala === sala) vivo.viu = false;
+  }
+
+  /* Escondida: a lanterna apagada, o fôlego acabando; sem ar, ela arfa. */
+  function passoEscondida() {
+    folego -= 1;
+    if (aya.esperaBicada > 0) aya.esperaBicada -= 1;
+    pilha = pilhaDepois(pilha, false);
+    if (folego <= 0) {
+      folego = Math.round(FOLEGO * 0.4);
+      sairDoEsconderijo();
+      som("folego");
+      fazerBarulho("folego");
+      if (vivo.sala === sala && vivo.fase === "procura") vivo.fase = "caca";
+    }
+    passoDoVivo();
+    passoDoCoracao();
+    passoDoSomLonge();
+  }
+
+  function novoPontoDeProcura() {
+    for (let k = 0; k < 20; k += 1) {
+      const x = SALA.x0 + 24 + aleatorio() * (SALA.x1 - SALA.x0 - 48);
+      const y = SALA.y0 + 20 + aleatorio() * (SALA.y1 - SALA.y0 - 40);
+      if (livre(x, y, 9)) {
+        vivo.px = x;
+        vivo.py = y;
+        return;
+      }
+    }
   }
 
   function atordoar(quadros: number) {
@@ -1557,29 +1737,65 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     return melhor;
   }
 
+  /* Os passos dele, da esquerda ou da direita, abafados atrás da porta. */
+  function passoDoVivoSoa(salas: number, cada: number) {
+    passos += 1;
+    if (passos < cada) return;
+    passos = 0;
+    const px = Math.hypot(vivo.x - aya.x, vivo.y - aya.y);
+    const { volume, abafado } = volumeDosPassos(salas, px);
+    if (volume <= 0) return;
+    som("passo", {
+      volume,
+      abafado,
+      pan: salas === 0 ? panoramica(vivo.x - aya.x) : 0,
+    });
+  }
+
   function passoDoVivo() {
     if (!mapa) return;
     const v = vivo;
+    const furia = furiaDoVivo(chavesPegas.size);
     v.t += 1;
     if (v.sala !== sala) {
+      const salas = distancias(mapa.portas, sala)[v.sala] ?? 9;
+      if (salas === 1) passoDoVivoSoa(1, 50);
       v.espera -= 1;
       if (v.espera > 0) return;
       const vizinha = LADOS.some((l) => mapa?.portas[v.sala]?.[l] === sala);
       const de = v.sala;
-      v.sala =
-        v.seguindo && vizinha
-          ? sala
-          : proximaSalaDoVivo(mapa, v.sala, sala, aleatorio);
+      if (v.alvo >= 0 && v.alvo !== v.sala) {
+        /* vai atrás do barulho, porta a porta */
+        const l = caminho(mapa.portas, v.sala, v.alvo);
+        v.sala = l ? (mapa.portas[v.sala]?.[l] ?? v.sala) : v.sala;
+        if (v.sala === v.alvo) v.alvo = -1;
+      } else if (v.seguindo && vizinha) v.sala = sala;
+      else
+        v.sala = proximaSalaDoVivo(
+          mapa,
+          v.sala,
+          sala,
+          aleatorio,
+          furia.vemAtras,
+        );
       v.seguindo = false;
-      v.espera = PASSAGEM;
+      v.espera = furia.passagem;
       if (v.sala === sala) entrarOVivo(de);
       return;
     }
     const lanterna = { x: aya.x, y: aya.y, fx: aya.fx, fy: aya.fy };
-    const naLanterna = focando && naLuz(lanterna, v.x, v.y - 6, true);
+    const naLanterna =
+      escondida < 0 && focando && naLuz(lanterna, v.x, v.y - 6, true);
+    const distancia = Math.hypot(aya.x - v.x, aya.y - v.y);
     if (v.fase === "caca") {
       if (v.espera > 0) {
         v.espera -= 1;
+        return;
+      }
+      if (escondida >= 0 && !v.viu) {
+        v.fase = "procura";
+        v.espera = PROCURA;
+        novoPontoDeProcura();
         return;
       }
       v.foco = naLanterna ? v.foco + 1 : Math.max(0, v.foco - 2);
@@ -1587,12 +1803,35 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         atordoar(ATORDOADO);
         return;
       }
+      passoDoVivoSoa(0, 22);
       const dx = aya.x - v.x;
       const dy = aya.y - v.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const vel = VELOCIDADE_DO_VIVO * (naLanterna ? 0.35 : 1);
+      const d = distancia || 1;
+      const vel = furia.velocidade * (naLanterna ? 0.35 : 1);
       mover(v, (dx / d) * vel, (dy / d) * vel, 9);
-      if (d < 13 && ferir(v.x, v.y)) atordoar(70);
+      if (d < 13) {
+        /* viu onde ela se escondeu: abre a gaveta */
+        if (escondida >= 0) sairDoEsconderijo();
+        if (ferir(v.x, v.y)) atordoar(70);
+      }
+    } else if (v.fase === "procura") {
+      passoDoVivoSoa(0, 34);
+      v.espera -= 1;
+      /* ela saiu do arquivo perto dele: ele vê */
+      if (escondida < 0 && distancia < VISTA_DO_VIVO + 30) {
+        v.fase = "caca";
+        return;
+      }
+      const dx = v.px - v.x;
+      const dy = v.py - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 4) novoPontoDeProcura();
+      else if (mover(v, (dx / d) * 0.6, (dy / d) * 0.6, 9))
+        novoPontoDeProcura();
+      if (v.espera <= 0) {
+        v.fase = "foge";
+        v.saida = portaMaisLonge();
+      }
     } else if (v.fase === "tonto") {
       v.espera -= 1;
       if (v.espera <= 0) {
@@ -1606,6 +1845,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         v.fase = "caca";
         return;
       }
+      passoDoVivoSoa(0, 26);
       const alvo = entradaPela(lado);
       const fora = {
         x: alvo.x + (lado === "esquerda" ? -24 : lado === "direita" ? 24 : 0),
@@ -1617,7 +1857,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (d < 3) {
         v.sala = destino;
         v.fase = "vaga";
-        v.espera = Math.round(PASSAGEM * 1.5);
+        v.viu = false;
+        v.espera = Math.round(furia.passagem * 1.5);
         som("rangido");
         return;
       }
@@ -1652,6 +1893,18 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     }
   }
 
+  /* De vez em quando, longe: uma porta que bate, algo que se arrasta. */
+  function passoDoSomLonge() {
+    barulhoLonge -= 1;
+    if (barulhoLonge > 0) return;
+    barulhoLonge = 1200 + Math.round(aleatorio() * 1500);
+    som(aleatorio() < 0.5 ? "portaLonge" : "arrasto", {
+      volume: 0.7,
+      abafado: true,
+      pan: aleatorio() * 2 - 1,
+    });
+  }
+
   function passoDoEscuro() {
     if (!mapa) return;
     const lado = saiuPor(aya.x, aya.y);
@@ -1667,6 +1920,28 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       som("chave");
       onda(ch.x, ch.y, 26, COR.ouro);
       soltarParticulas(ch.x, ch.y, 16, [COR.ouro, COR.branco], 1.8, 0, 1, true);
+      /* cada chave o deixa pior; com a última, ele sabe onde ela está */
+      if (chavesPegas.size >= CHAVES) {
+        aviso = { texto: "Ele sabe onde você está", t: 150 };
+        if (vivo.sala !== sala) {
+          vivo.alvo = sala;
+          vivo.espera = Math.min(vivo.espera, 90);
+        }
+        som("vivo");
+      } else
+        aviso = {
+          texto:
+            chavesPegas.size === 1 ? "Algo acordou" : "Ele está mais rápido",
+          t: 120,
+        };
+    }
+    const pc = pilhaNoChao;
+    if (pc && Math.hypot(aya.x - pc.x, aya.y - pc.y) < 10) {
+      pilhasPegas.add(sala);
+      pilhaNoChao = null;
+      pilha = Math.min(PILHA_CHEIA, pilha + PILHA_ACHADA);
+      som("chave", { volume: 0.5 });
+      soltarParticulas(pc.x, pc.y, 8, [COR.branco], 1.2, 0, 1, true);
     }
     if (sala === mapa.saida) {
       const perto = Math.hypot(aya.x - ALCAPAO.x, aya.y - ALCAPAO.y) < 12;
@@ -1681,6 +1956,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     pilha = pilhaDepois(pilha, focando);
     passoDoVivo();
     passoDoCoracao();
+    passoDoSomLonge();
   }
 
   function vencer() {
@@ -1790,6 +2066,10 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     tremor *= 0.86;
     if (tremor < 0.3) tremor = 0;
     pulso *= 0.9;
+    if (aviso) {
+      aviso.t -= 1;
+      if (aviso.t <= 0) aviso = null;
+    }
     if (clarao) {
       clarao.v -= 0.03;
       if (clarao.v <= 0) clarao = null;
@@ -2151,8 +2431,10 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       g.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
       g.fillRect(0, 0, LARGURA, ALTURA);
     }
-    if (modo === "escuro") desenharPulso(g);
-    else if (estado === "jogo" || estado === "limpo") desenharMarcas(g, q);
+    if (modo === "escuro") {
+      desenharPulso(g);
+      desenharGranulado(g);
+    } else if (estado === "jogo" || estado === "limpo") desenharMarcas(g, q);
     if (estado !== "menu") desenharPainel(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -2204,6 +2486,46 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     gr.addColorStop(1, `rgba(120,10,16,${(forca * 0.45).toFixed(3)})`);
     c.fillStyle = gr;
     c.fillRect(0, 0, LARGURA, ALTURA);
+  }
+
+  /* O granulado de filme por cima do escuro (parado com movimento reduzido). */
+  function desenharGranulado(c: Contexto) {
+    const gr = granulados[calmo ? 0 : (t >> 2) % granulados.length];
+    if (!gr || estado === "menu") return;
+    const dx = calmo ? 0 : ((t * 37) % 7) - 3;
+    const dy = calmo ? 0 : ((t * 53) % 5) - 2;
+    c.globalAlpha = 0.035;
+    c.drawImage(gr, dx - 4, dy - 4, LARGURA + 8, ALTURA + 8);
+    c.globalAlpha = 1;
+  }
+
+  /* A pilha da lanterna, no chão. */
+  function desenharPilha(c: Contexto, p: { x: number; y: number }) {
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    sombra(c, x, y + 4, 5);
+    c.fillStyle = "#3a3f4a";
+    c.fillRect(x - 2, y - 4, 5, 8);
+    c.fillStyle = COR.ouro;
+    c.fillRect(x - 2, y - 4, 5, 2);
+    c.fillRect(x - 1, y - 5, 3, 1);
+    c.fillStyle = COR.branco;
+    c.fillRect(x - 2, y - 1, 1, 3);
+  }
+
+  /* Na gaveta do arquivo, os olhos da Aya pela fresta. */
+  function desenharEscondida(c: Contexto) {
+    const p = pilares[escondida];
+    if (!p) return;
+    const x = Math.round(p[0] + p[2] / 2);
+    const y = Math.round(p[1] + p[3] - 5);
+    c.fillStyle = COR.pupila;
+    c.fillRect(x - 5, y, 10, 2);
+    if ((t >> 5) % 7 !== 0) {
+      c.fillStyle = COR.ouro;
+      c.fillRect(x - 3, y, 1, 1);
+      c.fillRect(x + 2, y, 1, 1);
+    }
   }
 
   /* A chave, dourada, com o brilho que a denuncia no escuro. */
@@ -2303,10 +2625,31 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     furar: (x: number, y: number, r: number, a: number) => void,
     ayaVisivel: boolean,
   ) {
+    const pe = pilares[escondida];
+    if (pe) {
+      /* escondida: só a fresta da gaveta deixa ver um pouco da sala */
+      furar(pe[0] + pe[2] / 2, pe[1] + pe[3] + 8, 26, 0.35);
+      return;
+    }
     if (!ayaVisivel) return;
     furar(aya.x, aya.y, LANTERNA.aura * 1.3, 0.8);
-    const cone = focando ? LANTERNA.foco : LANTERNA.aberta;
-    const fraca = pilha < 15 && !calmo && (t >> 2) % 3 === 0;
+    const base = focando ? LANTERNA.foco : LANTERNA.aberta;
+    const cone = {
+      meiaAbertura: base.meiaAbertura,
+      alcance: alcanceComPilha(base.alcance, pilha),
+    };
+    /* perto dele a lanterna falha (com movimento reduzido, só enfraquece) */
+    const perto =
+      vivo.sala === sala
+        ? interferencia(Math.hypot(vivo.x - aya.x, vivo.y - aya.y))
+        : 0;
+    const falha = calmo
+      ? 1 - 0.5 * perto
+      : aleatorio() < perto * 0.45
+        ? 0.12
+        : 1;
+    const piscaDaPilha = pilha < 15 && !calmo && (t >> 2) % 3 === 0 ? 0.55 : 1;
+    const forca = Math.min(falha, piscaDaPilha);
     const a = Math.atan2(aya.fy, aya.fx);
     const gr = lg.createRadialGradient(
       aya.x,
@@ -2319,7 +2662,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     gr.addColorStop(0, "rgba(0,0,0,1)");
     gr.addColorStop(0.7, "rgba(0,0,0,.85)");
     gr.addColorStop(1, "rgba(0,0,0,0)");
-    lg.globalAlpha = fraca ? 0.55 : 1;
+    lg.globalAlpha = forca;
     lg.fillStyle = gr;
     lg.beginPath();
     lg.moveTo(aya.x, aya.y);
@@ -2337,6 +2680,13 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       const p = entradaPela(l);
       furar(p.x, p.y, 18, 0.3);
     }
+    if (pilhaNoChao)
+      furar(
+        pilhaNoChao.x,
+        pilhaNoChao.y,
+        7,
+        calmo ? 0.3 : 0.18 + 0.12 * Math.sin(t * 0.09),
+      );
     if (chave)
       furar(chave.x, chave.y, 9, calmo ? 0.4 : 0.25 + 0.2 * Math.sin(t * 0.08));
     if (mapa && sala === mapa.saida)
@@ -2464,7 +2814,10 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (modo === "escuro" && mapa && sala === mapa.saida) desenharAlcapao(c);
     /* Profundidade: pilares, inimigos, chefe e Aya pela linha do chão. */
     const ayaVisivel =
-      estado !== "caindo" && estado !== "menu" && estado !== "morte";
+      estado !== "caindo" &&
+      estado !== "menu" &&
+      estado !== "morte" &&
+      escondida < 0;
     const pecas: { y: number; desenhar: () => void }[] = [];
     pilares.forEach((p, i) =>
       pecas.push({
@@ -2503,6 +2856,15 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     const ck = chave;
     if (modo === "escuro" && ck)
       pecas.push({ y: ck.y + 5, desenhar: () => desenharChave(c, ck) });
+    const pn = pilhaNoChao;
+    if (modo === "escuro" && pn)
+      pecas.push({ y: pn.y + 4, desenhar: () => desenharPilha(c, pn) });
+    const pe = pilares[escondida];
+    if (modo === "escuro" && pe)
+      pecas.push({
+        y: pe[1] + pe[3] + 0.5,
+        desenhar: () => desenharEscondida(c),
+      });
     if (modo === "escuro" && vivo.sala === sala)
       pecas.push({ y: vivo.y + 14, desenhar: () => desenharVivo(c) });
     if (ayaVisivel)
@@ -2592,6 +2954,15 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     }
     if (modo === "escuro") {
       desenharOlhos(c);
+      if (aviso) {
+        c.globalAlpha = Math.min(1, aviso.t / 30);
+        c.font = "bold 6px sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillStyle = COR.vermelho;
+        c.fillText(aviso.texto, camX, camY - 40);
+        c.globalAlpha = 1;
+      }
       if (mapa && sala === mapa.saida && pertoDoAlcapao) {
         const faltam = CHAVES - chavesPegas.size;
         if (faltam > 0) {
@@ -2679,6 +3050,12 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       2,
     );
     if (modo === "escuro" && mapa) desenharPainelDoEscuro(c, bx + 22);
+    if (modo === "escuro" && escondida >= 0) {
+      c.fillStyle = "#1b1f29";
+      c.fillRect(140, 170, 40, 2);
+      c.fillStyle = folego < FOLEGO * 0.25 ? COR.vermelho : COR.azul;
+      c.fillRect(140, 170, Math.round((40 * folego) / FOLEGO), 2);
+    }
     if (chefe) {
       c.fillStyle = "#000000";
       c.fillRect(100, 172, 120, 5);
@@ -2918,6 +3295,14 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       pulso = 0;
       pertoDoAlcapao = false;
       fuga = "";
+      escondida = -1;
+      folego = FOLEGO;
+      pilhasPegas = new Set();
+      lugaresDasPilhas = new Map();
+      pilhaNoChao = null;
+      passos = 0;
+      barulhoLonge = 1500;
+      aviso = null;
       vivo = novoVivo(mapa.saida);
       entrarNaSala(mapa.inicio, null);
       estado = "titulo";
@@ -3030,7 +3415,18 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
               portas: mapa.portas.map((p) => ({ ...p })),
               pilha,
               focando,
-              vivo: { sala: vivo.sala, fase: vivo.fase, x: vivo.x, y: vivo.y },
+              vivo: {
+                sala: vivo.sala,
+                fase: vivo.fase,
+                x: vivo.x,
+                y: vivo.y,
+                alvo: vivo.alvo,
+              },
+              escondida,
+              folego,
+              pilhas: [...mapa.pilhas],
+              pilhaNoChao: pilhaNoChao ? { ...pilhaNoChao } : null,
+              pilares: pilares.map((p) => [...p]),
               venceu: fuga === "venceu",
             }
           : null,
@@ -3065,7 +3461,15 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       },
       /** No escuro: põe o Arquivo-Vivo numa sala (e, se for a da Aya, num lugar). */
       porOVivo(s: number, x = 160, y = 40, espera = 0) {
-        Object.assign(vivo, { sala: s, x, y, espera, foco: 0 });
+        Object.assign(vivo, {
+          sala: s,
+          x,
+          y,
+          espera,
+          foco: 0,
+          alvo: -1,
+          viu: false,
+        });
         vivo.fase = s === sala ? "caca" : "vaga";
       },
     },

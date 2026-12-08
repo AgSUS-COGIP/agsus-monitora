@@ -55,10 +55,21 @@ import {
 } from "../src/lib/jogo-da-aya/perigos.ts";
 import {
   CHAVES,
+  FOLEGO,
   LADOS,
   OPOSTO,
+  PILHAS_NO_MAPA,
   PILHA_CHEIA,
+  PROCURA,
+  RECARGA_DA_PILHA,
+  alcanceComPilha,
   batidaDoCoracao,
+  esconderijoPerto,
+  furiaDoVivo,
+  interferencia,
+  ouve,
+  panoramica,
+  volumeDosPassos,
   caminho,
   distancias,
   entradaPela,
@@ -9878,7 +9889,13 @@ bloco("lib/jogo-da-aya", () => {
 
     expect(pilhaDepois(10, true)).toBeLessThan(10);
     expect(pilhaDepois(0, true)).toBe(0);
-    expect(pilhaDepois(PILHA_CHEIA, false)).toBe(PILHA_CHEIA);
+    // Acesa, gasta devagar até a reserva; abaixo dela, volta só até a reserva.
+    expect(pilhaDepois(PILHA_CHEIA, false)).toBeLessThan(PILHA_CHEIA);
+    expect(pilhaDepois(RECARGA_DA_PILHA, false)).toBe(RECARGA_DA_PILHA);
+    expect(pilhaDepois(10, false)).toBeGreaterThan(10);
+    expect(pilhaDepois(RECARGA_DA_PILHA - 0.01, false)).toBe(RECARGA_DA_PILHA);
+    expect(alcanceComPilha(100, 50)).toBe(100);
+    expect(alcanceComPilha(100, 0)).toBeCloseTo(55, 10);
 
     /* o Arquivo-Vivo quase sempre vem para perto */
     const sempre = () => 0;
@@ -9889,6 +9906,49 @@ bloco("lib/jogo-da-aya", () => {
     expect(batidaDoCoracao(3, 0)).toBe(0);
     expect(batidaDoCoracao(1, 0)).toBeGreaterThan(batidaDoCoracao(0, 200));
     expect(batidaDoCoracao(0, 20)).toBeLessThan(batidaDoCoracao(0, 180));
+  });
+
+  it("o escuro: ele piora a cada chave, ouve o barulho e a Aya se esconde nos arquivos", () => {
+    const f = [0, 1, 2, 3].map(furiaDoVivo);
+    for (let k = 1; k < 4; k += 1) {
+      expect(f[k]!.velocidade).toBeGreaterThan(f[k - 1]!.velocidade);
+      expect(f[k]!.passagem).toBeLessThan(f[k - 1]!.passagem);
+    }
+    // Com as três, a caçada: sempre atrás dela, e ainda mais lento que a Aya (1,45).
+    expect(f[3]).toMatchObject({ vemAtras: 1 });
+    expect(f[3]!.velocidade).toBeLessThan(1.45);
+
+    expect(ouve(2, "dash")).toBe(true);
+    expect(ouve(3, "dash")).toBe(false);
+    expect(ouve(1, "bicada")).toBe(true);
+    expect(ouve(2, "bicada")).toBe(false);
+
+    const pilar = [100, 60, 16, 16] as const;
+    // De frente para a gaveta (logo abaixo do pilar): dá para entrar.
+    expect(esconderijoPerto(108, 80, [pilar])).toBe(0);
+    expect(esconderijoPerto(108, 50, [pilar])).toBe(-1);
+    expect(esconderijoPerto(140, 80, [pilar])).toBe(-1);
+    expect(FOLEGO).toBeGreaterThan(PROCURA);
+
+    expect(panoramica(-400)).toBe(-1);
+    expect(panoramica(80)).toBeCloseTo(0.5, 10);
+    expect(volumeDosPassos(0, 20).volume).toBeGreaterThan(
+      volumeDosPassos(0, 250).volume,
+    );
+    expect(volumeDosPassos(1, 0)).toMatchObject({ abafado: true });
+    expect(volumeDosPassos(2, 0).volume).toBe(0);
+    expect(interferencia(200)).toBe(0);
+    expect(interferencia(30)).toBeGreaterThan(interferencia(90));
+
+    // As pilhas do mapa: nunca na sala do começo nem numa sala de chave.
+    for (let semente = 1; semente <= 20; semente += 1) {
+      const mapa = gerarMapa(sorteioFixo(semente));
+      expect(mapa.pilhas).toHaveLength(PILHAS_NO_MAPA);
+      for (const s of mapa.pilhas) {
+        expect(s).not.toBe(mapa.inicio);
+        expect(mapa.chaves).not.toContain(s);
+      }
+    }
   });
 
   it("o escuro: as paredes só deixam passar pelo vão da porta que existe", () => {
