@@ -484,6 +484,11 @@ function Sobreposicao({
               Inimigos {tela.maisRapido}% mais rápidos
             </p>
           ) : null}
+          {tela.perigo ? (
+            <p className="jogo-aya__nota jogo-aya__nota--perigo">
+              {tela.perigo}
+            </p>
+          ) : null}
         </div>
       </div>
     );

@@ -3796,6 +3796,70 @@ bloco("modulos/jogo-da-aya", () => {
     motor.destruir();
   });
 
+  it("perigos: o vento empurra, a brasa queima quem fica e a gaveta secreta dá coração", () => {
+    const novo = () =>
+      criarMotor(document.createElement("canvas"), {
+        aoMudarTela: () => {},
+        aoTerminarPartida: () => {},
+        aleatorio: () => 0.3,
+      });
+    const tocar = (m: ReturnType<typeof novo>) => {
+      m.apertar("bicar", true);
+      m.apertar("bicar", false);
+      m.avancar(25);
+    };
+
+    /* andar 2, Sala dos Documentos: a rajada empurra a Aya para o lado */
+    const m = novo();
+    m.comecar();
+    m.paraTeste.irAoAndar(2);
+    m.avancar(101);
+    m.paraTeste.derrotarTodos();
+    expect(m.retrato().perigo).toBe("vento");
+    m.paraTeste.levarAya(160, 100);
+    m.avancar(358);
+    const antes = m.retrato().aya.x;
+    m.avancar(40);
+    expect(m.retrato().aya.x).toBeGreaterThan(antes + 15);
+
+    /* e a gaveta no pilar 1 (aleatório 0,3): três bicadas abrem */
+    expect(m.retrato().gaveta).toBe("fechada");
+    m.paraTeste.levarAya(224, 86);
+    tocar(m);
+    tocar(m);
+    expect(m.retrato().gaveta).toBe("fechada");
+    tocar(m);
+    const r = m.retrato();
+    expect(r.gaveta).toBe("aberta");
+    // Vida cheia: o coração aumenta o máximo.
+    m.paraTeste.levarAya(r.premio?.x ?? 0, r.premio?.y ?? 0);
+    m.avancar(2);
+    expect(m.retrato()).toMatchObject({
+      gaveta: "pega",
+      segredos: 1,
+      vidaMaxima: 5,
+      vida: 5,
+    });
+    m.destruir();
+
+    /* andar 3, Cartório dos Recursos: a brasa acende onde a Aya está */
+    const b = novo();
+    b.comecar();
+    b.paraTeste.irAoAndar(3);
+    b.avancar(101);
+    b.paraTeste.derrotarTodos();
+    b.paraTeste.levarAya(160, 120);
+    b.avancar(61);
+    expect(b.retrato().brasas).toBe(2);
+    const vida = b.retrato().vida;
+    // Parada no aviso, ainda não queima; quando acende, queima.
+    b.avancar(60);
+    expect(b.retrato().vida).toBe(vida);
+    b.avancar(20);
+    expect(b.retrato().vida).toBe(vida - 1);
+    b.destruir();
+  });
+
   it("o toque rápido (apertar e soltar entre dois quadros) ainda bica", () => {
     const motor = criarMotor(document.createElement("canvas"), {
       aoMudarTela: () => {},

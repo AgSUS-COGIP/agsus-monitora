@@ -25,6 +25,24 @@ import type {
 } from "../../lib/jogo-da-aya/regras.ts";
 import type { Partida } from "../../lib/jogo-da-aya/progresso.ts";
 import {
+  AVISO_DO_PERIGO,
+  CICLO_DO_VENTO,
+  FORCA_DO_VENTO,
+  GOLPES_DA_GAVETA,
+  INTERVALO_DAS_BRASAS,
+  RAIO_DA_BRASA,
+  aderencia,
+  brasasPorVez,
+  faseDaBrasa,
+  gavetaSecreta,
+  perigoDoAndar,
+  recompensaDaGaveta,
+  vento,
+} from "../../lib/jogo-da-aya/perigos.ts";
+import type { Perigo } from "../../lib/jogo-da-aya/perigos.ts";
+import { temaDoAndar } from "../../lib/jogo-da-aya/musica.ts";
+import { criarTocador } from "./musica.ts";
+import {
   AYA,
   AYA_ANDANDO,
   AYA_NO_DASH,
@@ -75,6 +93,8 @@ export type TelaDoJogo =
       nome: string;
       chefe: boolean;
       maisRapido: number;
+      /** O perigo do ambiente ("" quando não tem). */
+      perigo: string;
     }
   | { tipo: "jogo" }
   | {
@@ -127,6 +147,8 @@ interface Inimigo {
   anim: number;
   recuo: number;
   morto: boolean;
+  /** Quadros desde que surgiu (a entrada animada). */
+  idade: number;
 }
 
 interface Chefe {
@@ -231,6 +253,8 @@ interface Aya {
 }
 
 const TAU = Math.PI * 2;
+/** Quantos quadros dura a queda de um inimigo derrotado. */
+const QUEDA = 16;
 /** O alcance da bicada, em pixels da sala (antes 17: o golpe errava de perto). */
 const ALCANCE_DA_BICADA = 20;
 const ACOES: readonly Acao[] = [
@@ -384,6 +408,32 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   let aneis: Anel[] = [];
   let surgimentos: Surgimento[] = [];
   let ambiente: PontoDeAmbiente[] = [];
+  /* O perigo do ambiente, as brasas acesas e os quadros no andar. */
+  let perigo: Perigo = "nenhum";
+  let tAndar = 0;
+  let brasas: { x: number; y: number; idade: number }[] = [];
+  /* O segredo do andar: a gaveta num pilar e o coração que ela solta. */
+  let gaveta: {
+    pilar: number;
+    golpes: number;
+    aberta: boolean;
+    flash: number;
+    ultimoGolpe: number;
+  } | null = null;
+  let premio: { x: number; y: number } | null = null;
+  let segredos = 0;
+  /* Os inimigos derrotados, ainda caindo (a queda animada). */
+  let restos: { e: Inimigo; t: number }[] = [];
+  const trilha = criarTocador(janela);
+  /* A música do andar, só com o som ligado e a partida rodando. */
+  function tocarMusica() {
+    const rodando =
+      somLigado &&
+      !pausado &&
+      (estado === "titulo" || estado === "jogo" || estado === "limpo");
+    if (rodando) trilha.tocar(temaDoAndar(andar, ehAndarDeChefe(andar)));
+    else trilha.parar();
+  }
 
   const som = (efeito: Efeito) => {
     if (somLigado) tocar(efeito);
@@ -479,6 +529,16 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     Object.assign(aya, { x: 160, y: 150, dash: 0, kx: 0, ky: 0, rastro: [] });
     camX = aya.x;
     camY = aya.y;
+    perigo = perigoDoAndar(andar, deChefe);
+    tAndar = 0;
+    brasas = [];
+    restos = [];
+    premio = null;
+    const g = gavetaSecreta(andar, deChefe, pilares.length, aleatorio);
+    gaveta =
+      g >= 0
+        ? { pilar: g, golpes: 0, aberta: false, flash: 0, ultimoGolpe: -1 }
+        : null;
     velocidade = velocidadeDoAndar(andar);
     levas = montarLevas(andar, aleatorio);
     pausaEntreLevas = 0;
@@ -491,7 +551,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       chefe: deChefe,
       /* quanto mais rápidos que no andar 1 */
       maisRapido: Math.round((velocidade / velocidadeDoAndar(1) - 1) * 100),
+      perigo: AVISO_DO_PERIGO[perigo],
     });
+    tocarMusica();
   }
 
   function lancarLeva() {
@@ -534,6 +596,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       anim: aleatorio() * 10,
       recuo: 0,
       morto: false,
+      idade: 0,
     });
     soltarParticulas(s.x, s.y, 10, [COR.branco, paleta.borda], 1.5, 0, 1, true);
   }
@@ -586,6 +649,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     som("dano");
     if (atr.vida <= 0) {
       estado = "caindo";
+      trilha.parar();
       espera = 80;
       lento = 80;
       soltarParticulas(
@@ -618,6 +682,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (e.vida <= 0) {
       e.morto = true;
       derrotados += 1;
+      restos.push({ e: { ...e, flash: 8 }, t: 0 });
       pausa = 5;
       tremer(3);
       onda(e.x, e.y, 22, COR.branco);
@@ -722,6 +787,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     for (const e of inimigos) {
       if (e.morto) continue;
       e.anim += 1;
+      e.idade += 1;
       if (e.flash > 0) e.flash -= 1;
       const dx = aya.x - e.x;
       const dy = aya.y - e.y;
@@ -925,6 +991,10 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     }
     if (estado !== "jogo" && estado !== "limpo") return;
     tempo += 1;
+    tAndar += 1;
+    passoDosPerigos();
+    if (premio && Math.hypot(aya.x - premio.x, aya.y - premio.y) < 10)
+      pegarPremio();
 
     let ix = (teclas.has("direita") ? 1 : 0) - (teclas.has("esquerda") ? 1 : 0);
     let iy = (teclas.has("baixo") ? 1 : 0) - (teclas.has("cima") ? 1 : 0);
@@ -971,8 +1041,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
           }
     } else {
       const v = atr.velocidade * (aya.bicada > 0 ? 0.55 : 1);
-      aya.vx += (ix * v - aya.vx) * 0.35;
-      aya.vy += (iy * v - aya.vy) * 0.35;
+      const ade = aderencia(perigo);
+      aya.vx += (ix * v - aya.vx) * ade;
+      aya.vy += (iy * v - aya.vy) * ade;
       mover(aya, aya.vx + aya.kx, aya.vy + aya.ky, 4, true);
       aya.kx *= 0.8;
       aya.ky *= 0.8;
@@ -1055,9 +1126,98 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (estado === "limpo" && saiuPelaPorta(aya.x, aya.y)) abrirEscolha();
   }
 
+  /* O perigo do ambiente: o vento empurra, as brasas acendem e queimam. */
+  function passoDosPerigos() {
+    if (perigo === "vento") {
+      const v = vento(tAndar);
+      if (tAndar % CICLO_DO_VENTO === CICLO_DO_VENTO - 120) som("surge");
+      if (v.fase === "sopra") {
+        if (aya.dash === 0)
+          mover(aya, FORCA_DO_VENTO.aya * v.direcao, 0, 4, true);
+        for (const e of inimigos)
+          mover(e, FORCA_DO_VENTO.inimigo * v.direcao, 0, e.r);
+      }
+    } else if (perigo === "brasas") {
+      if (tAndar % INTERVALO_DAS_BRASAS === 60) acenderBrasas();
+      for (const b of brasas) b.idade += 1;
+      brasas = brasas.filter((b) => faseDaBrasa(b.idade) !== null);
+      for (const b of brasas)
+        if (
+          faseDaBrasa(b.idade) === "queima" &&
+          Math.hypot(aya.x - b.x, aya.y - b.y) < RAIO_DA_BRASA
+        )
+          ferir(b.x, b.y);
+    }
+  }
+
+  /* Uma brasa onde a Aya está (para ela sair) e as outras soltas pela sala. */
+  function acenderBrasas() {
+    const n = brasasPorVez(andar);
+    for (let i = 0; i < n; i += 1) {
+      let x = aya.x;
+      let y = aya.y;
+      if (i > 0)
+        for (let k = 0; k < 20; k += 1) {
+          x = SALA.x0 + 16 + aleatorio() * (SALA.x1 - SALA.x0 - 32);
+          y = SALA.y0 + 14 + aleatorio() * (SALA.y1 - SALA.y0 - 28);
+          if (livre(x, y, RAIO_DA_BRASA)) break;
+        }
+      brasas.push({ x, y, idade: 0 });
+    }
+    som("surge");
+  }
+
+  /* A bicada na gaveta secreta: três abrem, e o coração cai na frente. */
+  function bicarGaveta(alcance: number) {
+    const gv = gaveta;
+    const p = gv ? pilares[gv.pilar] : undefined;
+    if (!gv || !p || gv.aberta || gv.ultimoGolpe === aya.golpe) return;
+    const [px, py, w, h] = p;
+    const nx = Math.max(px, Math.min(aya.x, px + w));
+    const ny = Math.max(py, Math.min(aya.y, py + h));
+    const dx = nx - aya.x;
+    const dy = ny - aya.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > alcance + 2 || (dx * aya.fx + dy * aya.fy) / d < -0.1) return;
+    gv.ultimoGolpe = aya.golpe;
+    gv.golpes += 1;
+    gv.flash = 8;
+    tremer(1.5);
+    som("acerto");
+    soltarParticulas(nx, ny, 8, [COR.ouro, paleta.borda], 1.8, 0.05, 1, true);
+    if (gv.golpes < GOLPES_DA_GAVETA) return;
+    gv.aberta = true;
+    premio = { x: px + w / 2, y: py + h + 7 };
+    onda(px + w / 2, py + h / 2, 40, COR.ouro);
+    piscar("255,215,94", 0.25);
+    som("porta");
+    soltarParticulas(
+      px + w / 2,
+      py + h,
+      26,
+      [COR.ouro, COR.branco],
+      2.6,
+      0.04,
+      2,
+      true,
+    );
+  }
+
+  function pegarPremio() {
+    const p = premio;
+    if (!p) return;
+    premio = null;
+    segredos += 1;
+    atr = recompensaDaGaveta(atr).atributos;
+    onda(p.x, p.y, 30, COR.vermelho);
+    soltarParticulas(p.x, p.y, 20, [COR.vermelho, COR.branco], 2.2, 0, 1, true);
+    som("porta");
+  }
+
   /* A bicada: um arco à frente da Aya que fere, e desfaz (ou devolve) tiros. */
   function golpear() {
     const alcance = ALCANCE_DA_BICADA * atr.alcance;
+    bicarGaveta(alcance);
     for (const e of inimigos) {
       if (e.ultimoGolpe === aya.golpe || e.morto) continue;
       const dx = e.x - aya.x;
@@ -1169,6 +1329,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   function terminar() {
     estado = "morte";
+    trilha.parar();
     const partida: Partida = { andar, derrotados, chefesVencidos };
     opcoes.aoTerminarPartida(partida);
     mudarTela({ tipo: "morte", tempo: relogio(tempo), ...partida });
@@ -1227,6 +1388,29 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       o.v -= 0.04;
     }
     ondas = ondas.filter((o) => o.v > 0);
+    for (const r of restos) {
+      r.t += 1;
+      r.e.x += r.e.kx;
+      r.e.y += r.e.ky;
+      r.e.kx *= 0.85;
+      r.e.ky *= 0.85;
+      if (r.e.flash > 0) r.e.flash -= 1;
+    }
+    restos = restos.filter((r) => r.t < QUEDA);
+    if (gaveta && gaveta.flash > 0) gaveta.flash -= 1;
+    /* a gaveta ainda fechada brilha de vez em quando: quem repara, acha */
+    const gp = gaveta && !gaveta.aberta ? pilares[gaveta.pilar] : undefined;
+    if (gp && t % 70 === 0)
+      soltarParticulas(
+        gp[0] + 2 + aleatorio() * (gp[2] - 4),
+        gp[1] + gp[3] - 4,
+        1,
+        [COR.ouro],
+        0.4,
+        -0.01,
+        1,
+        true,
+      );
     tremor *= 0.86;
     if (tremor < 0.3) tremor = 0;
     if (clarao) {
@@ -1286,6 +1470,87 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     desenho();
     c.globalCompositeOperation = "source-over";
     c.shadowColor = antes;
+  }
+
+  /* Desenha com o corpo esticado ou amassado em volta do ponto (x, base). */
+  function comCorpo(
+    c: Contexto,
+    x: number,
+    base: number,
+    sx: number,
+    sy: number,
+    giro: number,
+    desenho: () => void,
+  ) {
+    c.save();
+    c.translate(x, base);
+    if (giro) c.rotate(giro);
+    c.scale(sx, sy);
+    c.translate(-x, -base);
+    desenho();
+    c.restore();
+  }
+
+  /* O inimigo vivo: surge crescendo, balança ao andar e amassa no golpe. */
+  function desenharInimigoVivo(c: Contexto, e: Inimigo) {
+    const nasce =
+      e.idade < 12
+        ? (e.idade / 12) * (1 + 0.35 * Math.sin((e.idade / 12) * Math.PI))
+        : 1;
+    const v = Math.hypot(e.vx, e.vy);
+    const anda = Math.sin(e.anim * 0.35) * Math.min(0.12, v * 0.14);
+    const golpe = e.flash > 0 ? (e.flash / 10) * 0.35 : 0;
+    comCorpo(
+      c,
+      e.x,
+      e.y + 5,
+      nasce * (1 + anda + golpe),
+      nasce * (1 - anda - golpe),
+      0,
+      () => desenharInimigo(c, e),
+    );
+  }
+
+  /* O derrotado: pisca, gira, encolhe e some. */
+  function desenharResto(c: Contexto, r: { e: Inimigo; t: number }) {
+    const p = r.t / QUEDA;
+    c.globalAlpha = 1 - p * p;
+    comCorpo(
+      c,
+      r.e.x,
+      r.e.y,
+      (1 - p) * (1 + p * 0.6),
+      1 - p,
+      p * 1.4 * (r.e.kx >= 0 ? 1 : -1),
+      () => desenharInimigo(c, r.e),
+    );
+    c.globalAlpha = 1;
+  }
+
+  /* A gaveta secreta na frente do pilar: um friso dourado que racha a cada bicada. */
+  function desenharGaveta(c: Contexto) {
+    const gv = gaveta;
+    const p = gv ? pilares[gv.pilar] : undefined;
+    if (!gv || !p) return;
+    const [x, y, w, h] = p;
+    const frente = y + h - 9;
+    if (gv.aberta) {
+      c.fillStyle = COR.pupila;
+      c.fillRect(x + 2, frente + 3, w - 4, 5);
+      c.fillStyle = COR.ouro;
+      c.fillRect(x + 2, frente + 8, w - 4, 1);
+      return;
+    }
+    c.fillStyle = gv.flash > 0 && gv.flash % 2 === 0 ? COR.branco : COR.ouro;
+    c.globalAlpha = 0.55 + 0.25 * Math.sin(t * 0.08);
+    c.fillRect(x + 3, frente + 5, w - 6, 1);
+    c.globalAlpha = 1;
+    c.fillStyle = COR.pupila;
+    for (let k = 0; k < gv.golpes; k += 1) {
+      const cx = x + 4 + ((k * 5) % (w - 6));
+      c.fillRect(cx, frente + 2, 1, 3);
+      c.fillRect(cx + 1, frente + 4, 1, 3);
+    }
   }
 
   function desenharInimigo(c: Contexto, e: Inimigo) {
@@ -1436,17 +1701,43 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       c.globalAlpha = 0.35;
     const anda = Math.hypot(aya.vx, aya.vy) > 0.3 && (t >> 3) % 2 === 1;
     const grade = aya.dash > 0 ? AYA_NO_DASH : anda ? AYA_ANDANDO : AYA;
-    /* a espessura da figura: a mesma silhueta, escura, um pixel abaixo */
-    sprite(
+    const movendo = Math.hypot(aya.vx, aya.vy);
+    const balanca = movendo > 0.3 ? Math.sin(t * 0.45) * 0.07 : 0;
+    const estica = aya.bicada > 6 ? 0.14 : aya.dash > 0 ? 0.18 : 0;
+    const amassa = aya.intocavel > 88 ? 0.2 : 0;
+    const lado = aya.olha < 0 ? -1 : 1;
+    const avanca = aya.bicada > 5 ? 2 : 0;
+    comCorpo(
       c,
-      grade,
-      x - 5.5,
-      y - 8 - (anda ? 1 : 0),
-      aya.olha < 0,
-      CORES_DA_AYA,
-      "rgba(6,8,20,.55)",
+      x + aya.fx * avanca,
+      y + 3,
+      1 + estica + amassa - balanca,
+      1 - estica * 0.6 - amassa + balanca,
+      Math.max(-0.18, Math.min(0.18, aya.vx * 0.07)) * (movendo > 0.3 ? 1 : 0) +
+        (aya.dash > 0 ? 0.12 * lado : 0),
+      () => {
+        const ox = aya.fx * avanca;
+        const oy = aya.fy * avanca;
+        /* a espessura da figura: a mesma silhueta, escura, um pixel abaixo */
+        sprite(
+          c,
+          grade,
+          x - 5.5 + ox,
+          y - 8 - (anda ? 1 : 0) + oy,
+          aya.olha < 0,
+          CORES_DA_AYA,
+          "rgba(6,8,20,.55)",
+        );
+        sprite(
+          c,
+          grade,
+          x - 6 + ox,
+          y - 9 - (anda ? 1 : 0) + oy,
+          aya.olha < 0,
+          CORES_DA_AYA,
+        );
+      },
     );
-    sprite(c, grade, x - 6, y - 9 - (anda ? 1 : 0), aya.olha < 0, CORES_DA_AYA);
     c.globalAlpha = 1;
     /* a bicada: um arco largo e claro que varre a frente da Aya */
     if (aya.bicada > 2) {
@@ -1519,6 +1810,70 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (porta) seta(160, 6, paleta.borda);
   }
 
+  /* As brasas (aviso pulsando, depois o fogo) e as rajadas de vento. */
+  function desenharPerigos(c: Contexto) {
+    for (const b of brasas) {
+      const fase = faseDaBrasa(b.idade);
+      if (fase === "aviso") {
+        const pulsa = (b.idade >> 2) % 2;
+        c.strokeStyle = pulsa ? COR.brasa : COR.vermelho;
+        c.globalAlpha = 0.35 + (b.idade / 70) * 0.5;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(b.x, b.y, RAIO_DA_BRASA * (0.5 + (b.idade / 70) * 0.5), 0, TAU);
+        c.stroke();
+        c.globalAlpha = 1;
+      } else if (fase === "queima") {
+        for (let k = 0; k < 7; k += 1) {
+          const a = (k / 7) * TAU + t * 0.05;
+          const r = ((k * 3 + t) % 7) + 1;
+          c.fillStyle = k % 2 ? COR.ouro : COR.brasa;
+          c.fillRect(
+            Math.round(b.x + Math.cos(a) * r),
+            Math.round(b.y + Math.sin(a) * r * 0.6 - ((t + k) % 5)),
+            2,
+            2,
+          );
+        }
+      }
+    }
+    if (perigo === "gelo") {
+      /* reflexos fixos em diagonal e uma faixa de brilho que passa devagar */
+      const { x0, x1, y0, y1 } = SALA;
+      c.save();
+      c.beginPath();
+      c.rect(x0, y0, x1 - x0, y1 - y0);
+      c.clip();
+      c.fillStyle = COR.branco;
+      c.globalAlpha = 0.07;
+      for (let k = 0; k < 9; k += 1) {
+        const bx = x0 + ((k * 71) % (x1 - x0));
+        const by = y0 + ((k * 43) % (y1 - y0 - 10));
+        for (let d = 0; d < 7; d += 1) c.fillRect(bx + d, by + 6 - d, 2, 1);
+      }
+      const faixa = (calmo ? 200 : t * 0.6) % 520;
+      c.globalAlpha = 0.05;
+      for (let d = 0; d < 160; d += 1)
+        c.fillRect(faixa - 100 + d, y0 + d, 14, 1);
+      c.restore();
+      c.globalAlpha = 1;
+    }
+    if (perigo === "vento") {
+      const v = vento(tAndar);
+      if (v.fase === "calmo") return;
+      const forte = v.fase === "sopra";
+      c.fillStyle = paleta.corDoAmbiente;
+      for (let k = 0; k < 16; k += 1) {
+        const yy = SALA.y0 + 6 + ((k * 37) % (SALA.y1 - SALA.y0 - 12));
+        const passo = (t * (forte ? 4 : 1.5) + k * 53) % 340;
+        const xx = v.direcao > 0 ? passo - 10 : 330 - passo;
+        c.globalAlpha = forte ? 0.45 : (t >> 3) % 2 ? 0.3 : 0.12;
+        c.fillRect(Math.round(xx), yy, forte ? 18 : 8, 1);
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
   function desenharCena(c: Contexto) {
     const { portaX0, portaX1, y0 } = SALA;
     c.setTransform(esc, 0, 0, esc, 0, 0);
@@ -1573,17 +1928,43 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       c.arc(a.x, a.y, a.r, 0, TAU);
       c.stroke();
     }
+    desenharPerigos(c);
     /* Profundidade: pilares, inimigos, chefe e Aya pela linha do chão. */
     const ayaVisivel =
       estado !== "caindo" && estado !== "menu" && estado !== "morte";
     const pecas: { y: number; desenhar: () => void }[] = [];
-    for (const p of pilares)
+    pilares.forEach((p, i) =>
       pecas.push({
         y: p[1] + p[3],
-        desenhar: () => desenharPilar(c, p, paleta),
-      });
+        desenhar: () => {
+          desenharPilar(c, p, paleta);
+          if (gaveta?.pilar === i) desenharGaveta(c);
+        },
+      }),
+    );
     for (const e of inimigos)
-      pecas.push({ y: e.y + 6, desenhar: () => desenharInimigo(c, e) });
+      pecas.push({ y: e.y + 6, desenhar: () => desenharInimigoVivo(c, e) });
+    for (const r of restos)
+      pecas.push({ y: r.e.y + 6, desenhar: () => desenharResto(c, r) });
+    const pr = premio;
+    if (pr)
+      pecas.push({
+        y: pr.y + 4,
+        desenhar: () => {
+          const sobe = Math.round(Math.sin(t * 0.12) * 2);
+          sombra(c, pr.x, pr.y + 4, 6);
+          sprite(
+            c,
+            CORACAO,
+            Math.round(pr.x) - 3,
+            Math.round(pr.y) - 6 + sobe,
+            false,
+            {
+              x: COR.vermelho,
+            },
+          );
+        },
+      });
     const ch = chefe;
     if (ch) pecas.push({ y: ch.y + 24, desenhar: () => desenharChefe(c, ch) });
     if (ayaVisivel)
@@ -1911,6 +2292,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       pausado = true;
       teclas.clear();
       guardados.clear();
+      tocarMusica();
       acoesDoPad = new Set();
       mudarTela({ tipo: "pausa", andar, tempo: relogio(tempo) });
       return true;
@@ -1920,6 +2302,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       pausado = false;
       acumulado = 0;
       guardados.clear();
+      tocarMusica();
       mudarTela({ tipo: "jogo" });
     },
     pausado: () => pausado,
@@ -1946,6 +2329,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     },
     definirSom(ligado: boolean) {
       somLigado = ligado;
+      tocarMusica();
     },
     /** Se uma tecla do jogo deve ser tomada do navegador agora. */
     jogando: () => emPartida() && !pausado,
@@ -1970,6 +2354,18 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       derrotados,
       aya: { x: aya.x, y: aya.y },
       bicando: aya.bicada > 0,
+      vidaMaxima: atr.vidaMaxima,
+      perigo,
+      brasas: brasas.length,
+      gaveta: gaveta
+        ? gaveta.aberta
+          ? premio
+            ? "aberta"
+            : "pega"
+          : "fechada"
+        : null,
+      premio: premio ? { ...premio } : null,
+      segredos,
     }),
     /** Atalhos dos testes: matar todos, ferir a Aya, pôr a Aya num lugar. */
     paraTeste: {
@@ -2000,6 +2396,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       parado = true;
       if (pedido) janela?.cancelAnimationFrame(pedido);
       observador?.disconnect();
+      trilha.parar();
       teclas.clear();
     },
   };

@@ -34,11 +34,18 @@ const NOTAS: Readonly<
 
 let audio: AudioContext | null = null;
 
+/** O áudio do jogo (um só, dos efeitos e da música); null sem WebAudio. */
+export function abrirAudio(): AudioContext | null {
+  const Audio = globalThis.AudioContext;
+  if (!Audio) return null;
+  audio ??= new Audio();
+  return audio;
+}
+
 export function tocar(efeito: Efeito) {
   try {
-    const Audio = globalThis.AudioContext;
-    if (!Audio) return;
-    audio ??= new Audio();
+    const audio = abrirAudio();
+    if (!audio) return;
     const [onda, de, ate, duracao, volume] = NOTAS[efeito];
     const agora = audio.currentTime;
     const oscilador = audio.createOscillator();
