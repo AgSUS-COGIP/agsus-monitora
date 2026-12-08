@@ -676,7 +676,8 @@ function Sobreposicao({
         </button>
         <p className="jogo-aya__nota">
           No escuro: só a lanterna (X segura o foco), três chaves e a saída. O
-          Arquivo-Vivo anda solto e o coração avisa quando ele chega perto.
+          Arquivo-Vivo anda solto e ouve o dash e a bicada. Bicar de frente para
+          a gaveta de um arquivo esconde a Aya, enquanto o fôlego durar.
         </p>
         {trocaDeQualidade}
         {onde !== "lendo" && progresso.partidas > 0 ? (
