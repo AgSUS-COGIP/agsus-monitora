@@ -141,6 +141,9 @@ export function esquecerVisaoGeral(
   estado.esquecer();
 }
 
+const ehPacote = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
 /** A busca do acompanhamento pelo cliente Supabase da tela. */
 export function buscarAcompanhamentoNoSupabase(
   supabase: ClienteDoAcompanhamento,
@@ -160,12 +163,84 @@ export function buscarAcompanhamentoNoSupabase(
     modulo ? modulo.ligarLeiturasGuardadas(supabase, chamar) : null,
   );
 
-  return async (area: string, editais: readonly string[] = []) => {
+  /*
+    O pacote que a tela recebe: o acompanhamento com a marcação manual e os
+    cargos. Sem mudança em nenhum dos três, volta o MESMO objeto (a prévia da
+    cópia e a resposta "inalterado" do banco não redesenham a tela).
+  */
+  function entregar(
+    area: string,
+    pacote: Record<string, unknown>,
+    marcados: unknown[],
+    vagasPorCargo: unknown,
+  ) {
+    const marcacao = JSON.stringify(marcados);
+    const anterior = entreguesPorArea.get(area);
+    /*
+      Os cargos inalterados voltam como o MESMO objeto da leitura por versão: a
+      comparação é por identidade (antes, JSON.stringify de ~1,4 MB a cada volta).
+    */
+    if (
+      anterior?.pacote === pacote &&
+      anterior.marcacao === marcacao &&
+      anterior.cargos === vagasPorCargo
+    )
+      return anterior.entregue;
+    const entregue = {
+      ...pacote,
+      criticos_manuais: marcados,
+      ...(vagasPorCargo ? { vagas_por_cargo: vagasPorCargo } : {}),
+    };
+    entreguesPorArea.set(area, {
+      pacote,
+      marcacao,
+      cargos: vagasPorCargo,
+      entregue,
+    });
+    return entregue;
+  }
+
+  /* A marcação manual da última entrega da área (a prévia usa a mesma). */
+  function marcadosDaUltimaEntrega(area: string): unknown[] {
+    try {
+      const lidos: unknown = JSON.parse(
+        entreguesPorArea.get(area)?.marcacao ?? "[]",
+      );
+      return Array.isArray(lidos) ? lidos : [];
+    } catch {
+      return [];
+    }
+  }
+
+  return async (
+    area: string,
+    editais: readonly string[] = [],
+    aoPrevia?: (guardado: unknown) => void,
+  ) => {
     const leituras = await ligadas;
     const conhecido =
       acompanhamentosConhecidos.get(area) ??
       (await leituras?.acompanhamentoGuardado(area)) ??
       null;
+    /*
+      Mostrar e revalidar: com a cópia guardada (a última resposta, desta aba
+      ou de antes de recarregar), a tela já desenha com ela, os cargos
+      guardados e a marcação da última entrega; a resposta do banco chega
+      depois e só redesenha se algo mudou.
+    */
+    if (aoPrevia && ehPacote(conhecido)) {
+      const cargosGuardados = editais.length
+        ? ((await leituras?.cargosGuardados(area, editais)) ?? null)
+        : null;
+      aoPrevia(
+        entregar(
+          area,
+          conhecido,
+          marcadosDaUltimaEntrega(area),
+          ehPacote(cargosGuardados) ? cargosGuardados : null,
+        ),
+      );
+    }
     /*
       Os cargos de cada edital, para contar uma vez só a vaga reaberta (com
       versão; sem o módulo, pela RPC de sempre). Se falhar, as vagas ficam
@@ -200,33 +275,9 @@ export function buscarAcompanhamentoNoSupabase(
     */
     const marcados =
       !criticos?.error && Array.isArray(criticos?.data) ? criticos.data : [];
-    if (!pacote || typeof pacote !== "object" || Array.isArray(pacote))
-      return pacote;
+    if (!ehPacote(pacote)) return pacote;
     const vagasPorCargo = cargos && typeof cargos === "object" ? cargos : null;
-    const marcacao = JSON.stringify(marcados);
-    const anterior = entreguesPorArea.get(area);
-    /*
-      Os cargos inalterados voltam como o MESMO objeto da leitura por versão: a
-      comparação é por identidade (antes, JSON.stringify de ~1,4 MB a cada volta).
-    */
-    if (
-      anterior?.pacote === pacote &&
-      anterior.marcacao === marcacao &&
-      anterior.cargos === vagasPorCargo
-    )
-      return anterior.entregue;
-    const entregue = {
-      ...pacote,
-      criticos_manuais: marcados,
-      ...(vagasPorCargo ? { vagas_por_cargo: vagasPorCargo } : {}),
-    };
-    entreguesPorArea.set(area, {
-      pacote,
-      marcacao,
-      cargos: vagasPorCargo,
-      entregue,
-    });
-    return entregue;
+    return entregar(area, pacote, marcados, vagasPorCargo);
   };
 }
 
@@ -481,6 +532,31 @@ export function criarEstadoDaVisaoGeral({
     carga ou área que já passou é descartada; erro deixa a página só com as
     linhas.
   */
+  /*
+    A resposta da busca vira o acompanhamento da tela. As vagas reabertas: o
+    módulo chega sob demanda, só com os cargos na resposta (fora do pacote de
+    entrada). Sem ele, as vagas ficam como cada edital publicou.
+  */
+  async function prepararAcompanhamento(resposta: unknown) {
+    const acompanhamento = acompanhamentoDaResposta(resposta);
+    const cargos = (resposta as { vagas_por_cargo?: unknown } | null)
+      ?.vagas_por_cargo;
+    if (acompanhamento && cargos) {
+      acompanhamento.reaberturas =
+        await import("../../lib/visao-geral/vagas-reabertas.ts").then(
+          (modulo) => modulo.reaberturasDosCargos(cargos),
+          () => undefined,
+        );
+      // A lista curta e os poucos aptos (Pede ação), dos mesmos cargos.
+      acompanhamento.listasCurtas =
+        await import("../../lib/visao-geral/lista-curta.ts").then(
+          (modulo) => modulo.listasCurtasDosCargos(cargos),
+          () => undefined,
+        );
+    }
+    return acompanhamento;
+  }
+
   function pedirAcompanhamento() {
     const { linhas, areaAtual, carregado } = dados.obter();
     // Página fechada não pede: ao abrir de novo (`definirAberta`), pede o que ficou para trás.
@@ -516,34 +592,35 @@ export function criarEstadoDaVisaoGeral({
       emVoo.editais === chaveDosEditais
         ? emVoo
         : null;
+    const publicarSeAtual = (
+      acompanhamento: Awaited<ReturnType<typeof prepararAcompanhamento>>,
+    ) => {
+      const atual = dados.obter();
+      if (atual.linhas !== linhas || atual.areaAtual !== areaAtual) return;
+      publicar({
+        acompanhamento: { area: areaAtual, linhas, dados: acompanhamento },
+      });
+    };
+    /*
+      A prévia (a cópia guardada) entra na tela na hora, só enquanto a
+      resposta do banco não chegou; a resposta igual a ela (o mesmo objeto
+      entregue) não redesenha.
+    */
+    let previa: unknown = undefined;
+    const aoPrevia = (guardado: unknown) => {
+      previa = guardado;
+      void prepararAcompanhamento(guardado).then((acompanhamento) => {
+        if (pedido !== este || !acompanhamento) return;
+        publicarSeAtual(acompanhamento);
+      });
+    };
     let promessa = reaproveitado?.promessa;
+    let resposta: Promise<unknown> | null = null;
     if (!promessa) {
-      promessa = Promise.resolve()
-        .then(() => buscar(areaAtual, editais))
-        .then(async (resposta) => {
-          const acompanhamento = acompanhamentoDaResposta(resposta);
-          /*
-            As vagas reabertas: o módulo chega sob demanda, só com os cargos na
-            resposta (fora do pacote de entrada). Sem ele, as vagas ficam como
-            cada edital publicou.
-          */
-          const cargos = (resposta as { vagas_por_cargo?: unknown } | null)
-            ?.vagas_por_cargo;
-          if (acompanhamento && cargos) {
-            acompanhamento.reaberturas =
-              await import("../../lib/visao-geral/vagas-reabertas.ts").then(
-                (modulo) => modulo.reaberturasDosCargos(cargos),
-                () => undefined,
-              );
-            // A lista curta e os poucos aptos (Pede ação), dos mesmos cargos.
-            acompanhamento.listasCurtas =
-              await import("../../lib/visao-geral/lista-curta.ts").then(
-                (modulo) => modulo.listasCurtasDosCargos(cargos),
-                () => undefined,
-              );
-          }
-          return acompanhamento;
-        });
+      resposta = Promise.resolve().then(() =>
+        buscar(areaAtual, editais, aoPrevia),
+      );
+      promessa = resposta.then(prepararAcompanhamento);
       const voo = {
         buscar,
         area: areaAtual,
@@ -556,19 +633,18 @@ export function criarEstadoDaVisaoGeral({
       };
       promessa.then(soltar, soltar);
     }
+    const respostaDaRede = resposta;
     promessa.then(
-      (acompanhamento) => {
+      async (acompanhamento) => {
         if (pedido !== este) return;
         pedido = null;
-        const atual = dados.obter();
-        if (atual.linhas !== linhas || atual.areaAtual !== areaAtual) return;
-        publicar({
-          acompanhamento: {
-            area: areaAtual,
-            linhas,
-            dados: acompanhamento,
-          },
-        });
+        const igualAPrevia =
+          previa !== undefined &&
+          respostaDaRede !== null &&
+          (await respostaDaRede) === previa &&
+          proprio.acompanhamento?.linhas === linhas &&
+          proprio.acompanhamento.area === areaAtual;
+        if (!igualAPrevia) publicarSeAtual(acompanhamento);
       },
       (erro) => {
         if (pedido === este) {

@@ -220,6 +220,11 @@ export type BuscaDoAcompanhamento = (
   area: string,
   /** Os editais da área (para os cargos das vagas reabertas). */
   editais?: readonly string[],
+  /**
+   * Chamada antes da rede com o que já está guardado (a cópia do navegador),
+   * para a tela mostrar na hora; a resposta da busca vem depois e vale mais.
+   */
+  aoPrevia?: (guardado: unknown) => void,
 ) => unknown | PromiseLike<unknown>;
 export type ClienteDoAcompanhamento = {
   rpc: {

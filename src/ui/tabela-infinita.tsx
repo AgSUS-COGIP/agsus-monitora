@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { AriaAttributes, KeyboardEvent, ReactNode, UIEvent } from "react";
 import { formatNumberBR } from "../lib/base/formatters";
 import { classes } from "./classes.ts";
@@ -296,9 +296,15 @@ export function TabelaInfinita<T>({
     if (!controlada) setBuscaPropria(nova);
     aoMudar?.(nova);
   };
+  /*
+    O campo mostra cada tecla na hora; o filtro das linhas vem logo depois,
+    num desenho que o React interrompe se chegar outra tecla (com milhares de
+    linhas, filtrar a cada letra travava a digitação).
+  */
+  const buscaAdiada = useDeferredValue(busca);
   const naTabela = useMemo(
-    () => (servidor ? itens : filtrarPelaBusca(itens, busca)),
-    [servidor, itens, busca, filtrarPelaBusca],
+    () => (servidor ? itens : filtrarPelaBusca(itens, buscaAdiada)),
+    [servidor, itens, buscaAdiada, filtrarPelaBusca],
   );
   /*
     Quantas linhas estão carregadas, guardado junto do recorte a que se refere:

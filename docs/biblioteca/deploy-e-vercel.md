@@ -57,6 +57,12 @@ publicada; nenhum segredo no diff; novidade registrada quando muda algo para que
   Quando os clientes da API tiverem trocado de endereço, o redirecionamento pode valer para tudo e
   virar permanente (308).
 
+- Os `.js` e `.css` de `/assets/` com o hash do Vite no nome ficam guardados no navegador para
+  sempre (`immutable`, 07/12/2026; antes `max-age=0`, um 304 por arquivo a cada abertura). Os sem
+  hash (logo, fundo da tela de acesso, modelo da lista) seguem revalidando. A mesma regra do
+  `COM_HASH` do servidor web; teste no bloco `lib/http-security-headers` de
+  `tests/repositorio-e-banco.test.ts`.
+
 - O código não guarda o endereço: o login volta para a origem da página
   (`getOAuthCallbackUrl`, `src/lib/sessao/auth-flow.ts`) e as funções comparam a origem com o próprio
   host. Domínio novo pede só duas configurações: o domínio na Vercel (Settings › Domains) e a URL

@@ -2882,7 +2882,11 @@ bloco("fronteiras-da-visao-geral", () => {
         expect(estado.obter().indicadores.reabertas).toBe(5),
       );
       // Os editais da área vão junto, para a leitura dos cargos.
-      expect(buscar).toHaveBeenCalledWith("sede", ["e1", "e2"]);
+      expect(buscar).toHaveBeenCalledWith(
+        "sede",
+        ["e1", "e2"],
+        expect.any(Function),
+      );
       expect(estado.obter().indicadores).toMatchObject({
         vagas: 10,
         contratadas: 4,
@@ -2893,6 +2897,38 @@ bloco("fronteiras-da-visao-geral", () => {
         estado.obter().linhasDaArea.find((l) => l.id === "e1")
           .textos_da_reabertura,
       ).toEqual(["5 vagas reabertas no edital 2/2026"]);
+    });
+
+    it("a prévia da cópia guardada entra na tela antes do banco responder", async () => {
+      const snapshot = {
+        linhas: [{ ...linha, id: "e1", vagas_total: 10, contratados: 4 }],
+        areaAtual: "sede",
+        carregado: true,
+      };
+      const guardado = { etapas: [], listas: [{ edital_id: "e1" }] };
+      let soltarBanco = (_valor) => {};
+      const buscar = vi.fn((_area, _editais, aoPrevia) => {
+        aoPrevia?.(guardado);
+        return new Promise((resolver) => {
+          soltarBanco = resolver;
+        });
+      });
+      const estado = criarEstadoDaVisaoGeral({
+        dados: { obter: () => snapshot, assinar: () => () => {} },
+        armazenamento: null,
+      });
+      let avisos = 0;
+      estado.assinar(() => avisos++);
+      estado.definirBuscaDoAcompanhamento(buscar);
+      // Com a cópia, não espera o banco: as vagas já saem sem o "aguardando".
+      await vi.waitFor(() =>
+        expect(estado.obter().aguardandoVagas).toBe(false),
+      );
+      const antesDoBanco = avisos;
+      // O banco devolve o mesmo pacote da prévia: a tela não redesenha.
+      soltarBanco(guardado);
+      await new Promise((resolver) => setTimeout(resolver, 0));
+      expect(avisos).toBe(antesDoBanco);
     });
 
     it("o acompanhamento pergunta pela versão que já tem; inalterado, volta o mesmo", async () => {
@@ -2998,6 +3034,45 @@ bloco("fronteiras-da-visao-geral", () => {
           )
           .map(([, argumentos]) => argumentos.p_versao),
       ).toEqual([null, "c1"]);
+    });
+
+    it("com a cópia guardada, entrega a prévia antes do banco; banco inalterado, o mesmo objeto", async () => {
+      const cargos = {
+        vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
+      };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [{ edital_id: "e1" }], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      // Sem cópia ainda: nenhuma prévia.
+      const semCopia = vi.fn();
+      const primeiro = await buscar("area-da-previa", ["e1"], semCopia);
+      expect(semCopia).not.toHaveBeenCalled();
+
+      let soltarBanco = () => {};
+      const bancoLento = new Promise((resolver) => {
+        soltarBanco = resolver;
+      });
+      rpc.mockImplementation(async (nome) => {
+        await bancoLento;
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [{ edital_id: "e1" }], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: { inalterado: true, versao: "c1" }, error: null };
+        return { data: { inalterado: true, versao: "v1" }, error: null };
+      });
+      const previas = [];
+      const resposta = buscar("area-da-previa", ["e1"], (p) => previas.push(p));
+      // A prévia sai com o banco ainda parado: a cópia, os cargos e a marcação.
+      await vi.waitFor(() => expect(previas).toHaveLength(1));
+      expect(previas[0]).toBe(primeiro);
+      soltarBanco();
+      expect(await resposta).toBe(primeiro);
     });
 
     it("banco sem a leitura dos cargos com versão: a de sempre", async () => {
