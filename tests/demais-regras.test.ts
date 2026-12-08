@@ -34,6 +34,25 @@ import {
   zoomDoAndar,
 } from "../src/lib/jogo-da-aya/camera.ts";
 import {
+  duracaoDoPasso,
+  frequencia,
+  musicaDoTema,
+  notaDoGrau,
+  temaDoAndar,
+} from "../src/lib/jogo-da-aya/musica.ts";
+import type { Tema } from "../src/lib/jogo-da-aya/musica.ts";
+import {
+  AVISO_DO_PERIGO,
+  CICLO_DO_VENTO,
+  aderencia,
+  brasasPorVez,
+  faseDaBrasa,
+  gavetaSecreta,
+  perigoDoAndar,
+  recompensaDaGaveta,
+  vento,
+} from "../src/lib/jogo-da-aya/perigos.ts";
+import {
   acoesDoControle,
   bencaoDoBotao,
   botoesApertados,
@@ -9699,6 +9718,98 @@ bloco("lib/jogo-da-aya", () => {
     expect(familiaDoControle("Xbox Wireless Controller")).toBe("letras");
     expect(rotuloDoBotao("nintendo", 0)).toBe("B");
     expect([2, 0, 1, 3].map(bencaoDoBotao)).toEqual([0, 1, 2, null]);
+  });
+
+  it("a trilha: um tema por ambiente, o do chefe mais rápido, notas em laço fechado", () => {
+    expect(frequencia(69)).toBe(440);
+    expect(frequencia(81)).toBeCloseTo(880, 10);
+    expect(duracaoDoPasso(120)).toBeCloseTo(0.125, 10);
+    // Grau que passa da escala sobe de oitava.
+    expect(notaDoGrau(60, [0, 2, 4, 5, 7, 9, 11], 7)).toBe(72);
+    expect(notaDoGrau(60, [0, 2, 4, 5, 7, 9, 11], 2)).toBe(64);
+    const temas: Tema[] = [
+      "triagem",
+      "documentos",
+      "recursos",
+      "entrevistas",
+      "chefe",
+    ];
+    const bpm = temas.map((tema) => musicaDoTema(tema).bpm);
+    expect(Math.max(...bpm)).toBe(musicaDoTema("chefe").bpm);
+    for (const tema of temas) {
+      const m = musicaDoTema(tema);
+      expect(m.passos).toBe(64);
+      expect(m.notas.filter((n) => n.voz === "melodia").length).toBeGreaterThan(
+        16,
+      );
+      for (const n of m.notas) {
+        // Toda nota começa e acaba dentro do laço.
+        expect(n.passo).toBeGreaterThanOrEqual(0);
+        expect(n.passo + n.passos).toBeLessThanOrEqual(m.passos);
+        if (n.voz === "melodia" || n.voz === "baixo") {
+          expect(n.midi).toBeGreaterThanOrEqual(28);
+          expect(n.midi).toBeLessThanOrEqual(96);
+        }
+      }
+    }
+    // O tema gira com o ambiente do andar; o chefe tem o dele.
+    expect([1, 2, 3, 4, 6].map((n) => temaDoAndar(n, false))).toEqual([
+      "triagem",
+      "documentos",
+      "recursos",
+      "entrevistas",
+      "documentos",
+    ]);
+    expect(temaDoAndar(5, true)).toBe("chefe");
+  });
+
+  it("cada ambiente tem o seu perigo, com aviso antes de ferir", () => {
+    expect([1, 2, 3, 4].map((n) => perigoDoAndar(n, false))).toEqual([
+      "nenhum",
+      "vento",
+      "brasas",
+      "gelo",
+    ]);
+    expect(perigoDoAndar(5, true)).toBe("nenhum");
+    expect(AVISO_DO_PERIGO.nenhum).toBe("");
+    expect(AVISO_DO_PERIGO.brasas).toContain("brasas");
+    // O vento avisa 1 s antes de soprar e troca de lado a cada ciclo.
+    expect(vento(0).fase).toBe("calmo");
+    expect(vento(CICLO_DO_VENTO - 120)).toEqual({ fase: "aviso", direcao: 1 });
+    expect(vento(CICLO_DO_VENTO - 1)).toEqual({ fase: "sopra", direcao: 1 });
+    expect(vento(CICLO_DO_VENTO * 2 - 1).direcao).toBe(-1);
+    // A brasa acende (aviso), queima e apaga.
+    expect([0, 69, 70, 119, 120].map(faseDaBrasa)).toEqual([
+      "aviso",
+      "aviso",
+      "queima",
+      "queima",
+      null,
+    ]);
+    expect(brasasPorVez(3)).toBe(2);
+    expect(brasasPorVez(80)).toBe(5);
+    // No gelo a Aya responde menos ao direcional (escorrega).
+    expect(aderencia("gelo")).toBeLessThan(aderencia("nenhum"));
+  });
+
+  it("a gaveta secreta: do andar 2, num pilar, e o coração que ela dá", () => {
+    expect(gavetaSecreta(1, false, 4, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(5, true, 4, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(2, false, 0, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(2, false, 4, () => 0.7)).toBe(-1);
+    expect(gavetaSecreta(2, false, 4, sequencia([0.2, 0.6]))).toBe(2);
+    const cheia = { ...ATRIBUTOS_INICIAIS };
+    expect(recompensaDaGaveta({ ...cheia, vida: 2 })).toMatchObject({
+      tipo: "cura",
+      atributos: { vida: 3, vidaMaxima: 4 },
+    });
+    expect(recompensaDaGaveta(cheia)).toMatchObject({
+      tipo: "coracao",
+      atributos: { vida: 5, vidaMaxima: 5 },
+    });
+    expect(recompensaDaGaveta({ ...cheia, vida: 6, vidaMaxima: 6 }).tipo).toBe(
+      "nada",
+    );
   });
 
   it("a câmera aproxima a Aya, não sai da sala e marca na borda quem está fora", () => {

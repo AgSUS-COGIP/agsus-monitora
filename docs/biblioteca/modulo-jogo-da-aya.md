@@ -27,6 +27,7 @@ tela.ts          a cena na tela: só o pedaço que a câmera enquadra, nítido, 
 controle.ts      tela cheia (Fullscreen API, deita o celular), vibração e o controle ligado
 desenhos.ts      só dados: paletas dos ambientes, sprites da Aya, cores do canvas
 som.ts           efeitos sintetizados com WebAudio; o jogo começa sem som
+musica.ts        o tocador da trilha: agenda no WebAudio, um pouco à frente, as notas do tema
 estado.ts        o progresso (perfil por RPC; sem ela, localStorage `agsus_monitora_jogo_da_aya`)
 jogo-da-aya.css  o palco escuro fixo (igual nos dois temas) e as telas por cima
 ```
@@ -34,7 +35,9 @@ jogo-da-aya.css  o palco escuro fixo (igual nos dois temas) e as telas por cima
 Regras puras em `src/lib/jogo-da-aya/`: `regras.ts` (sala, curva, inimigos, chefe, bênçãos,
 colisão), `gatilho.ts` (três cliques e a sequência), `progresso.ts` (leitura da RPC e soma da
 partida, os mesmos limites do banco), `camera.ts` (o quadro que segue a Aya, aproximado, e a
-seta na borda para o que está fora) e `controle.ts` (eixos e botões do controle → ações, família dos botões).
+seta na borda para o que está fora), `controle.ts` (eixos e botões do controle → ações, família dos botões),
+`musica.ts` (as partituras: escala, melodia, baixo e batida de cada tema) e `perigos.ts` (o perigo
+de cada ambiente e a gaveta secreta).
 
 ## Visual e jeito do Corta!
 
@@ -52,6 +55,17 @@ da tela ganha uma seta na borda (vermelha: inimigo; branca: o que vai surgir; ou
 porta aberta, na cor do andar). A escuridão caiu pela metade. O golpe se vê: arco largo e claro
 na bicada; no acerto, o inimigo pisca, é jogado para trás, sai uma faísca e o jogo para um
 instante.
+
+**Música, perigos, segredo e animação (08/12/2026).** Cada ambiente tem música própria, e o
+chefe também (composição própria, em laço, sintetizada; só toca com o som ligado, para na pausa
+e na derrota). Cada ambiente tem um perigo, avisado no título do andar: a Sala dos Documentos tem
+rajadas de vento de lado (1 s de aviso, a Aya vence andando contra), o Cartório dos Recursos
+tem brasas que acendem com um anel de aviso e queimam (uma sempre perto da Aya) e a Galeria das
+Entrevistas tem chão de gelo, que escorrega e brilha. Do andar 2 em diante, metade dos andares
+esconde uma gaveta num pilar (fresta dourada, brilho de vez em quando): três bicadas abrem e sai
+um coração, que cura 1 ou, com a vida cheia, dá +1 coração máximo (até 6). A Aya balança ao
+andar, estica na bicada e no dash e amassa no dano; o inimigo surge com um pulo, amassa ao andar
+e ao apanhar, e ao cair gira, encolhe e some.
 
 ## Regras e contratos
 
@@ -79,7 +93,7 @@ instante.
 
 `tests/demais-regras.test.ts` (bloco `lib/jogo-da-aya`) e `tests/demais-telas-na-tela.test.ts`
 (bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas, o toque rápido, a pausa e
-o modal).
+o modal; o vento empurra, a brasa queima e a gaveta dá coração).
 
 ## Relacionadas
 

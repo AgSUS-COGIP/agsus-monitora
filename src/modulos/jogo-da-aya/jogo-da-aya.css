@@ -239,6 +239,12 @@
   font-size: var(--text-caption);
 }
 
+/* o perigo do andar sobre a cena escura: o tom claro do aviso */
+.jogo-aya__nota--perigo {
+  color: var(--color-warning-50);
+  font-weight: 500;
+}
+
 .jogo-aya__titulo {
   animation: jogo-aya-titulo 1.7s var(--ease-standard) both; /* acabamento: permitido(curva) — o título do andar entra e sai sozinho, no tempo do motor (100 quadros) */
 }
