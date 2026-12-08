@@ -22,7 +22,8 @@ jogo-da-aya.tsx  <JogoDaAya>: o <Modal> escuro com o canvas, as telas por cima (
 motor.ts         criarMotor(canvas): o laço de 60 passos/s, física, inimigos, chefe, tiros, a cena
                  (sala de 320×180 em escala inteira, luz por camada de escuridão, brilho aditivo),
                  pausa, leitura do controle, tamanho real do canvas e a qualidade que cai sozinha
-sala.ts          a sala: piso com relevo, estantes, plaquinha do andar, pilares-arquivo
+sala.ts          a sala: piso com relevo, estantes, plaquinha do andar, pilares-arquivo (no escuro,
+                 os vãos das portas)
 tela.ts          a cena na tela: só o pedaço que a câmera enquadra, nítido, com vinheta leve
 controle.ts      tela cheia (Fullscreen API, deita o celular), vibração e o controle ligado
 desenhos.ts      só dados: paletas dos ambientes, sprites da Aya, cores do canvas
@@ -37,7 +38,8 @@ colisão), `gatilho.ts` (três cliques e a sequência), `progresso.ts` (leitura 
 partida, os mesmos limites do banco), `camera.ts` (o quadro que segue a Aya, aproximado, e a
 seta na borda para o que está fora), `controle.ts` (eixos e botões do controle → ações, família dos botões),
 `musica.ts` (as partituras: escala, melodia, baixo e batida de cada tema) e `perigos.ts` (o perigo
-de cada ambiente e a gaveta secreta).
+de cada ambiente e a gaveta secreta) e `escuro.ts` (o modo no escuro: mapa de salas, portas,
+lanterna, Arquivo-Vivo e coração).
 
 ## Visual e jeito do Corta!
 
@@ -67,6 +69,22 @@ um coração, que cura 1 ou, com a vida cheia, dá +1 coração máximo (até 6)
 andar, estica na bicada e no dash e amassa no dano; o inimigo surge com um pulo, amassa ao andar
 e ao apanhar, e ao cair gira, encolhe e some.
 
+**O Arquivo no Escuro (08/12/2026).** O segundo modo, de suspense, no botão "No escuro" do menu:
+um mapa novo de 3×3 salas a cada partida, ligadas por portas nas quatro paredes (uma árvore que
+passa por todas, mais duas portas para dar voltas). A Aya tem 3 corações e precisa achar três
+chaves e chegar ao alçapão da sala mais longe, que só abre com as três ("Faltam N chaves").
+Quase tudo é preto: só a aura em volta da Aya, o cone da lanterna para onde ela olha e um
+pouco de luz nas portas e no brilho da chave. X segura o **foco** (cone estreito e longo), que
+gasta a pilha (barra branca) e a pilha volta sozinha. O **Arquivo-Vivo** anda solto. Ele vaga
+de sala em sala, quase sempre na direção da Aya, e, na mesma sala, a persegue (um pouco mais
+devagar que ela; o dash escapa). Se a Aya foge por uma porta, ele vem atrás. Não morre: o foco
+nele por 40 quadros o deixa tonto, e então ele foge por uma porta. O **coração** da Aya é o
+aviso: bate a uma sala de distância e dispara na mesma sala, com som e um vermelho na borda que
+pulsa (com movimento reduzido, a borda fica parada, mais forte quanto mais perto). Os olhos dele
+aparecem por cima do escuro, para que nada chegue sem aviso. Não há sangue nem susto barato.
+A música é própria, lenta e sem bumbo, porque a batida é o coração. O escuro não conta como
+partida dos andares: não chama a RPC do progresso.
+
 ## Regras e contratos
 
 - **O começo calmo:** no andar 1 os inimigos andam a 75% da velocidade, a traça cai com uma
@@ -93,7 +111,9 @@ e ao apanhar, e ao cair gira, encolhe e some.
 
 `tests/demais-regras.test.ts` (bloco `lib/jogo-da-aya`) e `tests/demais-telas-na-tela.test.ts`
 (bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas, o toque rápido, a pausa e
-o modal; o vento empurra, a brasa queima e a gaveta dá coração).
+o modal; o vento empurra, a brasa queima e a gaveta dá coração; no escuro, a porta leva à outra
+sala, o foco espanta o Arquivo-Vivo, o alçapão só abre com as três chaves e ele alcança quem fica
+parado). O e2e de `sessao-simulada.spec.js` abre o jogo, pausa e entra no escuro.
 
 ## Relacionadas
 

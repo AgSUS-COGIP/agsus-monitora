@@ -17,6 +17,7 @@ import {
   vidaDoChefe,
   vidaDoInimigo,
   INIMIGOS,
+  SALA,
 } from "../src/lib/jogo-da-aya/regras.ts";
 import {
   criarContadorDeCliques,
@@ -52,6 +53,22 @@ import {
   recompensaDaGaveta,
   vento,
 } from "../src/lib/jogo-da-aya/perigos.ts";
+import {
+  CHAVES,
+  LADOS,
+  OPOSTO,
+  PILHA_CHEIA,
+  batidaDoCoracao,
+  caminho,
+  distancias,
+  entradaPela,
+  gerarMapa,
+  livreNoEscuro,
+  naLuz,
+  pilhaDepois,
+  proximaSalaDoVivo,
+  saiuPor,
+} from "../src/lib/jogo-da-aya/escuro.ts";
 import {
   acoesDoControle,
   bencaoDoBotao,
@@ -9752,6 +9769,11 @@ bloco("lib/jogo-da-aya", () => {
         }
       }
     }
+    // O tema do escuro: o mais lento, sem bumbo (a batida é o coração da Aya).
+    const escuro = musicaDoTema("escuro");
+    expect(escuro.bpm).toBeLessThan(Math.min(...bpm));
+    expect(escuro.notas.some((n) => n.voz === "bumbo")).toBe(false);
+    expect(escuro.notas.some((n) => n.voz === "melodia")).toBe(true);
     // O tema gira com o ambiente do andar; o chefe tem o dele.
     expect([1, 2, 3, 4, 6].map((n) => temaDoAndar(n, false))).toEqual([
       "triagem",
@@ -9810,6 +9832,77 @@ bloco("lib/jogo-da-aya", () => {
     expect(recompensaDaGaveta({ ...cheia, vida: 6, vidaMaxima: 6 }).tipo).toBe(
       "nada",
     );
+  });
+
+  /* Um sorteio fixo por semente (o mesmo mapa sempre). */
+  const sorteioFixo = (semente: number) => {
+    let x = semente;
+    return () => {
+      x = (x * 16807) % 2147483647;
+      return x / 2147483647;
+    };
+  };
+
+  it("o escuro: o mapa liga todas as salas, as chaves ficam longe e a saída na mais longe", () => {
+    for (let semente = 1; semente <= 40; semente += 1) {
+      const mapa = gerarMapa(sorteioFixo(semente));
+      const d = distancias(mapa.portas, mapa.inicio);
+      expect(d.every((x) => x >= 0)).toBe(true);
+      expect(d[mapa.saida]).toBe(Math.max(...d));
+      expect(new Set(mapa.chaves).size).toBe(CHAVES);
+      expect(mapa.chaves).not.toContain(mapa.inicio);
+      expect(mapa.chaves).not.toContain(mapa.saida);
+      /* porta dos dois lados */
+      mapa.portas.forEach((p, s) => {
+        for (const l of LADOS)
+          if (p[l] >= 0) expect(mapa.portas[p[l]]?.[OPOSTO[l]]).toBe(s);
+      });
+    }
+  });
+
+  it("o escuro: o caminho, a lanterna, a pilha, o Arquivo-Vivo e o coração", () => {
+    const mapa = gerarMapa(sorteioFixo(3));
+    const lado = caminho(mapa.portas, mapa.inicio, mapa.saida);
+    expect(lado).not.toBeNull();
+    const d = distancias(mapa.portas, mapa.saida);
+    expect(d[mapa.portas[mapa.inicio]![lado!]]).toBe(d[mapa.inicio]! - 1);
+    expect(caminho(mapa.portas, 4, 4)).toBeNull();
+
+    const aya = { x: 100, y: 100, fx: 1, fy: 0 };
+    expect(naLuz(aya, 190, 100, false)).toBe(true);
+    expect(naLuz(aya, 100, 160, false)).toBe(false);
+    expect(naLuz(aya, 110, 110, false)).toBe(true); // a aura em volta
+    expect(naLuz(aya, 240, 100, false)).toBe(false);
+    expect(naLuz(aya, 240, 100, true)).toBe(true); // o foco alcança mais
+    expect(naLuz(aya, 180, 140, true)).toBe(false); // e é mais estreito
+
+    expect(pilhaDepois(10, true)).toBeLessThan(10);
+    expect(pilhaDepois(0, true)).toBe(0);
+    expect(pilhaDepois(PILHA_CHEIA, false)).toBe(PILHA_CHEIA);
+
+    /* o Arquivo-Vivo quase sempre vem para perto */
+    const sempre = () => 0;
+    const prox = proximaSalaDoVivo(mapa, mapa.saida, mapa.inicio, sempre);
+    const dAya = distancias(mapa.portas, mapa.inicio);
+    expect(dAya[prox]).toBe(dAya[mapa.saida]! - 1);
+
+    expect(batidaDoCoracao(3, 0)).toBe(0);
+    expect(batidaDoCoracao(1, 0)).toBeGreaterThan(batidaDoCoracao(0, 200));
+    expect(batidaDoCoracao(0, 20)).toBeLessThan(batidaDoCoracao(0, 180));
+  });
+
+  it("o escuro: as paredes só deixam passar pelo vão da porta que existe", () => {
+    const so = { cima: true, baixo: false, esquerda: false, direita: true };
+    const meio = (SALA.portaX0 + SALA.portaX1) / 2;
+    expect(livreNoEscuro(meio, SALA.y0 - 4, 5, [], so)).toBe(true);
+    expect(livreNoEscuro(meio, SALA.y1 + 4, 5, [], so)).toBe(false);
+    expect(livreNoEscuro(40, SALA.y0 - 4, 5, [], so)).toBe(false);
+    expect(livreNoEscuro(SALA.x1 + 4, 93, 5, [], so)).toBe(true);
+    expect(livreNoEscuro(SALA.x0 - 4, 93, 5, [], so)).toBe(false);
+    expect(saiuPor(meio, SALA.y0 - 12)).toBe("cima");
+    expect(saiuPor(160, 90)).toBeNull();
+    const e = entradaPela("esquerda");
+    expect(livreNoEscuro(e.x, e.y, 5, [], so)).toBe(true);
   });
 
   it("a câmera aproxima a Aya, não sai da sala e marca na borda quem está fora", () => {

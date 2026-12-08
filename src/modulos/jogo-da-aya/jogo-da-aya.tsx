@@ -101,6 +101,7 @@ export function JogoDaAya({
   const [controle, definirControle] = useState<FamiliaDoControle | null>(null);
   const [qualidade, definirQualidadeNaTela] = useState<Qualidade>(lerQualidade);
   const [recado, definirRecado] = useState("");
+  const [noEscuro, definirNoEscuro] = useState(false);
   const { progresso, onde } = useSyncExternalStore(
     estado.assinar,
     estado.obter,
@@ -110,6 +111,7 @@ export function JogoDaAya({
   const atual = useRef<{
     tela: TelaDoJogo;
     comecar: () => void;
+    comecarNoEscuro: () => void;
     escolher: (i: number) => void;
   } | null>(null);
 
@@ -140,9 +142,16 @@ export function JogoDaAya({
       aoBotaoDoControle: (botao) => {
         const m = motor.current;
         if (!m || !atual.current) return;
-        const { tela: agora, comecar, escolher } = atual.current;
+        const {
+          tela: agora,
+          comecar,
+          comecarNoEscuro,
+          escolher,
+        } = atual.current;
         if (botao === BOTAO.start) {
           if (m.pausado()) m.continuar();
+          else if (!m.pausar() && agora.tipo === "fimDoEscuro")
+            comecarNoEscuro();
           else if (
             !m.pausar() &&
             (agora.tipo === "menu" || agora.tipo === "morte")
@@ -151,6 +160,8 @@ export function JogoDaAya({
           return;
         }
         if (agora.tipo === "pausa" && botao === BOTAO.embaixo) m.continuar();
+        else if (agora.tipo === "fimDoEscuro" && botao === BOTAO.embaixo)
+          comecarNoEscuro();
         else if (
           (agora.tipo === "menu" || agora.tipo === "morte") &&
           botao === BOTAO.embaixo
@@ -248,7 +259,7 @@ export function JogoDaAya({
   });
   useEffect(() => {
     alternar.current = { telaCheia: alternarTelaCheia, pausa: alternarPausa };
-    atual.current = { tela, comecar, escolher };
+    atual.current = { tela, comecar, comecarNoEscuro, escolher };
   });
   useEffect(() => {
     const doc = canvas.current?.ownerDocument;
@@ -301,7 +312,14 @@ export function JogoDaAya({
 
   function comecar() {
     definirRecordeAntes(progresso.melhorAndar);
+    definirNoEscuro(false);
     motor.current?.comecar();
+    canvas.current?.focus();
+  }
+
+  function comecarNoEscuro() {
+    definirNoEscuro(true);
+    motor.current?.comecarNoEscuro();
     canvas.current?.focus();
   }
 
@@ -345,6 +363,7 @@ export function JogoDaAya({
             controle={controle}
             qualidade={qualidade}
             aoComecar={comecar}
+            aoComecarNoEscuro={comecarNoEscuro}
             aoEscolher={escolher}
             aoContinuar={alternarPausa}
             aoTrocarQualidade={trocarQualidade}
@@ -401,7 +420,7 @@ export function JogoDaAya({
             </FecharModal>
           </div>
         </div>
-        <ControlesDeToque motor={motor} />
+        <ControlesDeToque motor={motor} noEscuro={noEscuro} />
       </div>
     </Modal>
   );
@@ -415,6 +434,7 @@ function Sobreposicao({
   controle,
   qualidade,
   aoComecar,
+  aoComecarNoEscuro,
   aoEscolher,
   aoContinuar,
   aoTrocarQualidade,
@@ -426,6 +446,7 @@ function Sobreposicao({
   controle: FamiliaDoControle | null;
   qualidade: Qualidade;
   aoComecar: () => void;
+  aoComecarNoEscuro: () => void;
   aoEscolher: (i: number) => void;
   aoContinuar: () => void;
   aoTrocarQualidade: () => void;
@@ -446,7 +467,7 @@ function Sobreposicao({
       <div className="jogo-aya__sobre" aria-live="polite">
         <div className="jogo-aya__menu">
           <p className="jogo-aya__rotulo">
-            Andar {tela.andar} · {tela.tempo}
+            {tela.escuro ? "No escuro" : `Andar ${tela.andar}`} · {tela.tempo}
           </p>
           <h3 className="jogo-aya__chamada jogo-aya__chamada--grande">
             Pausado
@@ -476,10 +497,14 @@ function Sobreposicao({
                 : "jogo-aya__rotulo"
             }
           >
-            {tela.chefe ? `Andar ${tela.andar} · Chefe` : `Andar ${tela.andar}`}
+            {tela.escuro
+              ? "No escuro"
+              : tela.chefe
+                ? `Andar ${tela.andar} · Chefe`
+                : `Andar ${tela.andar}`}
           </p>
           <p className="jogo-aya__nome-do-andar">{tela.nome}</p>
-          {tela.andar > 1 && !tela.chefe ? (
+          {tela.andar > 1 && !tela.chefe && !tela.escuro ? (
             <p className="jogo-aya__nota">
               Inimigos {tela.maisRapido}% mais rápidos
             </p>
@@ -514,6 +539,51 @@ function Sobreposicao({
               </button>
             ))}
           </div>
+        </div>
+      </div>
+    );
+  if (tela.tipo === "fimDoEscuro")
+    return (
+      <div className="jogo-aya__sobre" aria-live="polite">
+        <div>
+          <p
+            className={
+              tela.venceu
+                ? "jogo-aya__rotulo"
+                : "jogo-aya__rotulo jogo-aya__rotulo--perigo"
+            }
+          >
+            {tela.venceu
+              ? "A Aya saiu do escuro"
+              : "O Arquivo-Vivo pegou a Aya"}
+          </p>
+          <h3 className="jogo-aya__chamada jogo-aya__chamada--grande">
+            O Arquivo no Escuro
+          </h3>
+          <dl className="jogo-aya__numeros">
+            <div>
+              <dt>Tempo</dt>
+              <dd>{tela.tempo}</dd>
+            </div>
+            <div>
+              <dt>Chaves</dt>
+              <dd>{tela.chaves} de 3</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            className="jogo-aya__botao"
+            onClick={aoComecarNoEscuro}
+          >
+            {tela.venceu ? "Jogar de novo" : "Tentar de novo"}
+          </button>
+          <button
+            type="button"
+            className="jogo-aya__qualidade"
+            onClick={aoComecar}
+          >
+            Descer os andares
+          </button>
         </div>
       </div>
     );
@@ -597,6 +667,17 @@ function Sobreposicao({
         <button type="button" className="jogo-aya__botao" onClick={aoComecar}>
           Começar
         </button>
+        <button
+          type="button"
+          className="jogo-aya__botao jogo-aya__botao--escuro"
+          onClick={aoComecarNoEscuro}
+        >
+          No escuro
+        </button>
+        <p className="jogo-aya__nota">
+          No escuro: só a lanterna (X segura o foco), três chaves e a saída. O
+          Arquivo-Vivo anda solto e o coração avisa quando ele chega perto.
+        </p>
         {trocaDeQualidade}
         {onde !== "lendo" && progresso.partidas > 0 ? (
           <p className="jogo-aya__nota">
@@ -631,7 +712,13 @@ const BOTOES_DE_DIRECAO: readonly {
 ];
 
 /* No celular e no tablet: direcional à esquerda, ações à direita. */
-function ControlesDeToque({ motor }: { motor: { current: Motor | null } }) {
+function ControlesDeToque({
+  motor,
+  noEscuro,
+}: {
+  motor: { current: Motor | null };
+  noEscuro: boolean;
+}) {
   const segurar = (acao: Acao) => ({
     onPointerDown: (evento: EventoDoPonteiro<HTMLButtonElement>) => {
       evento.preventDefault();
@@ -671,7 +758,7 @@ function ControlesDeToque({ motor }: { motor: { current: Motor | null } }) {
           className="jogo-aya__botao-toque"
           {...segurar("pena")}
         >
-          Pena
+          {noEscuro ? "Luz" : "Pena"}
         </button>
         <button
           type="button"

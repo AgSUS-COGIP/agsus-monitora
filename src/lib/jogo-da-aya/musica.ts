@@ -9,7 +9,7 @@
 */
 
 export type Tema =
-  "triagem" | "documentos" | "recursos" | "entrevistas" | "chefe";
+  "triagem" | "documentos" | "recursos" | "entrevistas" | "chefe" | "escuro";
 
 export type Voz = "melodia" | "baixo" | "bumbo" | "chimbal";
 
@@ -49,6 +49,8 @@ interface Partitura {
   /** Baixo em colcheias (tenso) ou em semínimas (calmo). */
   baixoCorrido: boolean;
   chimbal: boolean;
+  /** Sem bumbo: só o modo no escuro, onde o coração da Aya faz a batida. */
+  semBatida?: boolean;
 }
 
 const PARTITURAS: Readonly<Record<Tema, Partitura>> = {
@@ -127,6 +129,22 @@ const PARTITURAS: Readonly<Record<Tema, Partitura>> = {
     baixoCorrido: true,
     chimbal: true,
   },
+  /* o Arquivo no Escuro: ré frígio, lento, notas longas e o meio-tom que incomoda */
+  escuro: {
+    bpm: 56,
+    tonica: 50,
+    escala: ESCALAS.frigio,
+    melodia: [
+      "0 = = = 1 = = =",
+      "0 = = = - - - -",
+      "4 = = = 5 = = =",
+      "4 = 1 = 0 = = -",
+    ],
+    baixo: [0, 1, 0, 1],
+    baixoCorrido: false,
+    chimbal: false,
+    semBatida: true,
+  },
 };
 
 /** A nota MIDI do grau `g` da escala, subindo de oitava quando passa do fim. */
@@ -171,8 +189,9 @@ export function musicaDoTema(tema: Tema): Musica {
         midi: raiz + (p.baixoCorrido && k % 8 === 6 ? 12 : 0),
         voz: "baixo",
       });
-    for (const k of [0, 8])
-      notas.push({ passo: c * 16 + k, passos: 1, midi: 0, voz: "bumbo" });
+    if (!p.semBatida)
+      for (const k of [0, 8])
+        notas.push({ passo: c * 16 + k, passos: 1, midi: 0, voz: "bumbo" });
     if (p.chimbal)
       for (let k = 2; k < 16; k += 4)
         notas.push({ passo: c * 16 + k, passos: 1, midi: 0, voz: "chimbal" });
