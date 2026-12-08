@@ -326,7 +326,7 @@
       "rgba(120,10,16,${(forca*0.45)": 1,
       "rgba(0,0,0,.85)": 1,
       "rgba(255,90,74,${1-a.r/a.max})": 1,
-      "rgba(2,3,8,.97)": 1,
+      "rgba(2,3,8,.985)": 1,
       "rgba(8,12,30,${paleta.escuro*0.28})": 1
     },
     "src/modulos/jogo-da-aya/sala.ts": {
