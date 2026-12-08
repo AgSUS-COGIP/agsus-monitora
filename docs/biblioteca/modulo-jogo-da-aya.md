@@ -17,9 +17,14 @@ com o app aberto, fora de campo de texto. Pasta `src/modulos/jogo-da-aya/`; só 
 
 ```
 jogo-da-aya.tsx  <JogoDaAya>: o <Modal> escuro com o canvas, as telas por cima (menu, título do andar,
-                 escolha da bênção, derrota), som e ×, teclado e controles de toque (pointer: coarse)
-motor.ts         criarMotor(canvas): o laço de 60 quadros/s, física, inimigos, chefe, tiros e o desenho
-                 (320×180, pixel art, luz por camada de escuridão, brilho aditivo, vinheta)
+                 escolha da bênção, pausa, derrota), pausa, som, tela cheia e ×, teclado, controle e
+                 toque (pointer: coarse)
+motor.ts         criarMotor(canvas): o laço de 60 passos/s, física, inimigos, chefe, tiros, a cena
+                 (sala de 320×180 em escala inteira, luz por camada de escuridão, brilho aditivo),
+                 pausa, leitura do controle, tamanho real do canvas e a qualidade que cai sozinha
+sala.ts          a sala como maquete: piso com relevo, estantes, plaquinha do andar, pilares-arquivo
+diorama.ts       o acabamento: a cena inclinada sobre a mesa, foco de miniatura, brilho e luz
+controle.ts      tela cheia (Fullscreen API, deita o celular), vibração e o controle ligado
 desenhos.ts      só dados: paletas dos ambientes, sprites da Aya, cores do canvas
 som.ts           efeitos sintetizados com WebAudio; o jogo começa sem som
 estado.ts        o progresso (perfil por RPC; sem ela, localStorage `agsus_monitora_jogo_da_aya`)
@@ -27,8 +32,19 @@ jogo-da-aya.css  o palco escuro fixo (igual nos dois temas) e as telas por cima
 ```
 
 Regras puras em `src/lib/jogo-da-aya/`: `regras.ts` (sala, curva, inimigos, chefe, bênçãos,
-colisão), `gatilho.ts` (três cliques e a sequência) e `progresso.ts` (leitura da RPC e soma da
-partida, os mesmos limites do banco).
+colisão), `gatilho.ts` (três cliques e a sequência), `progresso.ts` (leitura da RPC e soma da
+partida, os mesmos limites do banco), `maquete.ts` (a perspectiva do diorama em faixas) e
+`controle.ts` (eixos e botões do controle → ações, família dos botões).
+
+## Visual e jeito do Corta!
+
+O jogo segue o Corta!, do Take: canvas na resolução real do aparelho, **tela cheia** (F ou o
+botão; sem Fullscreen API, ocupa a janela), **pausa** (P, o botão, Esc com a partida rodando,
+sair da aba), **controle** (direcional ou alavanca, embaixo bica, esquerda pena, direita dash,
+Start pausa; na escolha da bênção, esquerda/embaixo/direita escolhem 1/2/3) com vibração, e
+**qualidade** alta ou leve: a alta faz o diorama inteiro (desfoque de miniatura, brilho, luz
+quente); a leve só inclina a cena, em escala 2×. Abaixo de 50 quadros por segundo por 4 s, cai
+sozinha para leve e avisa; a escolha fica em `agsus_monitora_jogo_da_aya_qualidade`.
 
 ## Regras e contratos
 
@@ -43,7 +59,7 @@ partida, os mesmos limites do banco).
   `obter_meu_progresso_no_jogo` e somado por `registrar_minha_partida_no_jogo` (só números do jogo;
   partida fora dos limites = 22023). Sem a RPC, o menu diz "Progresso guardado só neste navegador".
 - **Movimento reduzido:** a tela não treme nem pisca; o título do andar só aparece e some.
-- Esc fecha (o `<Modal>`); sair da sessão fecha o jogo. Nada de `createRoot` nem
+- Esc fecha (o `<Modal>`) fora da partida; com ela rodando, pausa. Sair da sessão fecha o jogo. Nada de `createRoot` nem
   `MutationObserver`; o teclado é ouvido no `document` só com o jogo aberto.
 - **Não é recriação de jogo existente:** gênero (ação em salas, roguelite) e mecânicas, com
   personagem, inimigos e cenário do próprio Yeendé.
@@ -51,7 +67,7 @@ partida, os mesmos limites do banco).
 ## Testes
 
 `tests/demais-regras.test.ts` (bloco `lib/jogo-da-aya`) e `tests/demais-telas-na-tela.test.ts`
-(bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas e o modal).
+(bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas, a pausa e o modal).
 
 ## Relacionadas
 

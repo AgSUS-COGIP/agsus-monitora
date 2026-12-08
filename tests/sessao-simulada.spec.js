@@ -142,6 +142,9 @@ test.describe("sessão simulada", () => {
     await page.keyboard.down("ArrowUp");
     await page.keyboard.press("Space");
     await page.keyboard.up("ArrowUp");
+    // Com a partida rodando, Esc pausa (como no Corta!); pausado, fecha.
+    await page.keyboard.press("Escape");
+    await expect(jogo).toContainText("Pausado");
     await page.keyboard.press("Escape");
     await expect(jogo).toBeHidden();
     for (const tecla of [

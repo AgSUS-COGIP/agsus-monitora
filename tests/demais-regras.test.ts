@@ -28,6 +28,19 @@ import {
   somarPartida,
 } from "../src/lib/jogo-da-aya/progresso.ts";
 import {
+  MAQUETE,
+  alturaNaMaquete,
+  faixasDaMaquete,
+  larguraNaMaquete,
+} from "../src/lib/jogo-da-aya/maquete.ts";
+import {
+  acoesDoControle,
+  bencaoDoBotao,
+  botoesApertados,
+  familiaDoControle,
+  rotuloDoBotao,
+} from "../src/lib/jogo-da-aya/controle.ts";
+import {
   CHAVE_LOCAL,
   criarEstadoDoJogo,
 } from "../src/modulos/jogo-da-aya/estado.ts";
@@ -9662,5 +9675,44 @@ bloco("lib/jogo-da-aya", () => {
       melhorAndar: 2,
       partidas: 1,
     });
+  });
+
+  it("o controle vira ações: direcional ou alavanca, botões de face e a família", () => {
+    const solto = Array.from({ length: 16 }, () => false);
+    const com = (...i: number[]) => solto.map((_, k) => i.includes(k));
+    expect([...acoesDoControle({ eixos: [0.2, -0.2], botoes: solto })]).toEqual(
+      [],
+    );
+    expect(
+      [...acoesDoControle({ eixos: [-0.9, 0.8], botoes: com(0, 2) })].sort(),
+    ).toEqual(["baixo", "bicar", "esquerda", "pena"]);
+    expect(
+      [...acoesDoControle({ eixos: [], botoes: com(12, 7) })].sort(),
+    ).toEqual(["cima", "dash"]);
+    expect(botoesApertados(com(0), com(0, 9))).toEqual([9]);
+    expect(botoesApertados(com(9), solto)).toEqual([]);
+    expect(familiaDoControle("DualSense Wireless Controller")).toBe("formas");
+    expect(familiaDoControle("Pro Controller (Vendor: 057e)")).toBe("nintendo");
+    expect(familiaDoControle("Xbox Wireless Controller")).toBe("letras");
+    expect(rotuloDoBotao("nintendo", 0)).toBe("B");
+    expect([2, 0, 1, 3].map(bencaoDoBotao)).toEqual([0, 1, 2, null]);
+  });
+
+  it("a maquete é mais estreita no fundo, cobre a sala inteira e fica centrada", () => {
+    expect(larguraNaMaquete(0)).toBe(MAQUETE.fundo);
+    expect(larguraNaMaquete(1)).toBe(MAQUETE.frente);
+    expect(alturaNaMaquete(0)).toBe(MAQUETE.topo);
+    expect(alturaNaMaquete(1)).toBeCloseTo(MAQUETE.base, 10);
+    const faixas = faixasDaMaquete(30);
+    expect(faixas).toHaveLength(30);
+    for (const [i, f] of faixas.entries()) {
+      expect(f.x * 2 + f.largura).toBeCloseTo(1, 10);
+      const seguinte = faixas[i + 1];
+      if (!seguinte) continue;
+      expect(seguinte.y).toBeCloseTo(f.y + f.altura, 10);
+      /* perspectiva: a faixa da frente é mais larga e mais alta que a de trás */
+      expect(seguinte.largura).toBeGreaterThan(f.largura);
+      expect(seguinte.altura).toBeGreaterThan(f.altura);
+    }
   });
 });

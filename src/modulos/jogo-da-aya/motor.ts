@@ -36,6 +36,15 @@ import {
 } from "./desenhos.ts";
 import type { Paleta } from "./desenhos.ts";
 import { tocar } from "./som.ts";
+import { criarDiorama, escalaDaCena, tetoDaTela } from "./diorama.ts";
+import type { Qualidade } from "./diorama.ts";
+import { controleLigado, vibrar } from "./controle.ts";
+import {
+  acoesDoControle,
+  botoesApertados,
+} from "../../lib/jogo-da-aya/controle.ts";
+import type { AcaoDoJogo } from "../../lib/jogo-da-aya/controle.ts";
+import { TORCHAS, desenharPilar, desenharSala } from "./sala.ts";
 import type { Efeito } from "./som.ts";
 
 /*
@@ -49,8 +58,7 @@ import type { Efeito } from "./som.ts";
   Com movimento reduzido, a tela não treme nem pisca.
 */
 
-export type Acao =
-  "cima" | "baixo" | "esquerda" | "direita" | "bicar" | "pena" | "dash";
+export type Acao = AcaoDoJogo;
 
 export type TelaDoJogo =
   | { tipo: "menu" }
@@ -68,6 +76,7 @@ export type TelaDoJogo =
       tempo: string;
       opcoes: readonly Pick<Bencao, "id" | "nome" | "descricao">[];
     }
+  | { tipo: "pausa"; andar: number; tempo: string }
   | ({ tipo: "morte"; tempo: string } & Partida);
 
 export interface OpcoesDoMotor {
@@ -76,6 +85,14 @@ export interface OpcoesDoMotor {
   aoMudarPlacar?: (texto: string) => void;
   movimentoReduzido?: boolean;
   aleatorio?: () => number;
+  /** Alta: diorama completo; leve: sem desfoque, brilho nem luz (celular fraco). */
+  qualidade?: Qualidade;
+  /** A qualidade caiu sozinha para leve (abaixo de 50 quadros por segundo). */
+  aoCairAQualidade?: () => void;
+  /** Um botão do controle acabou de ser apertado (o React decide o que é). */
+  aoBotaoDoControle?: (botao: number) => void;
+  /** Um controle foi ligado (`id`) ou desligado (null). */
+  aoMudarControle?: (id: string | null) => void;
 }
 
 type Estado =
@@ -207,7 +224,6 @@ interface Aya {
 }
 
 const TAU = Math.PI * 2;
-const TORCHAS = [56, 264] as const;
 const ACOES: readonly Acao[] = [
   "cima",
   "baixo",
@@ -259,16 +275,24 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   const janela = doc.defaultView;
   const g = canvas.getContext("2d");
 
-  /* As camadas fixas: o chão do andar, a escuridão, o furo de luz e a vinheta. */
-  const fundo = g ? criarCamada(doc, LARGURA, ALTURA) : null;
-  const fg = fundo?.getContext("2d") ?? null;
+  /*
+    As camadas: a cena em escala inteira (4× na qualidade alta, 2× na leve;
+    o canvas da tela, na resolução real do aparelho, recebe a cena já como
+    diorama), a sala fixa do andar, a escuridão e o furo de luz.
+  */
+  let qualidade: Qualidade = opcoes.qualidade ?? "alta";
+  let esc = escalaDaCena(qualidade);
+  let cena = g ? criarCamada(doc, LARGURA * esc, ALTURA * esc) : null;
+  let cg = cena?.getContext("2d") ?? null;
+  let fundo = g ? criarCamada(doc, LARGURA * esc, ALTURA * esc) : null;
+  let fg = fundo?.getContext("2d") ?? null;
   const luz = g ? criarCamada(doc, LARGURA, ALTURA) : null;
   const lg = luz?.getContext("2d") ?? null;
   const furo = g ? criarCamada(doc, 64, 64) : null;
-  const vinheta = g ? criarCamada(doc, LARGURA, ALTURA) : null;
+  const diorama = g ? criarDiorama(doc) : null;
   const brilhos = new Map<string, HTMLCanvasElement>();
+  const sombraMacia = g ? criarCamada(doc, 32, 16) : null;
   if (g) {
-    g.imageSmoothingEnabled = false;
     const fx = furo?.getContext("2d");
     if (fx) {
       const gr = fx.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -278,13 +302,15 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       fx.fillStyle = gr;
       fx.fillRect(0, 0, 64, 64);
     }
-    const vx = vinheta?.getContext("2d");
-    if (vx) {
-      const gr = vx.createRadialGradient(160, 95, 60, 160, 95, 200);
-      gr.addColorStop(0, "rgba(0,0,0,0)");
-      gr.addColorStop(1, "rgba(0,0,0,.6)");
-      vx.fillStyle = gr;
-      vx.fillRect(0, 0, LARGURA, ALTURA);
+    const sx = sombraMacia?.getContext("2d");
+    if (sx) {
+      sx.setTransform(1, 0, 0, 0.5, 0, 0);
+      const gr = sx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, "rgba(4,6,16,.7)");
+      gr.addColorStop(0.55, "rgba(4,6,16,.4)");
+      gr.addColorStop(1, "rgba(4,6,16,0)");
+      sx.fillStyle = gr;
+      sx.fillRect(0, 0, 32, 32);
     }
   }
   function brilho(cor: string) {
@@ -340,6 +366,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (somLigado) tocar(efeito);
   };
   const tremer = (n: number) => {
+    if (n >= 2.5) vibrar(janela, pad, Math.min(1, n / 10), 30 + n * 15);
     if (!calmo) tremor = Math.max(tremor, n);
   };
   const piscar = (cor: string, v: number) => {
@@ -352,80 +379,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   function desenharFundo() {
     if (!fg) return;
-    let s = andar * 97 + 13;
-    const r = () => {
-      s = (s + 0x6d2b79f5) | 0;
-      let x = Math.imul(s ^ (s >>> 15), 1 | s);
-      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-    };
-    const { x0, y0, x1, y1 } = SALA;
-    fg.clearRect(0, 0, LARGURA, ALTURA);
-    for (let y = y0; y < y1; y += 16)
-      for (let x = x0; x < x1; x += 16) {
-        fg.fillStyle = paleta.chao[((x >> 4) + (y >> 4)) % 2] ?? paleta.chao[0];
-        fg.fillRect(x, y, 16, 16);
-        fg.fillStyle = paleta.linha;
-        fg.fillRect(x, y, 16, 1);
-        fg.fillRect(x, y, 1, 16);
-      }
-    for (let i = 0; i < 70; i += 1) {
-      fg.fillStyle = paleta.linha;
-      fg.fillRect(
-        (x0 + r() * (x1 - x0)) | 0,
-        (y0 + r() * (y1 - y0)) | 0,
-        r() < 0.5 ? 3 : 1,
-        r() < 0.5 ? 1 : 2,
-      );
-    }
-    for (let i = 0; i < 10; i += 1) {
-      const x = (x0 + r() * (x1 - x0 - 6)) | 0;
-      const y = (y0 + r() * (y1 - y0 - 6)) | 0;
-      fg.fillStyle = "rgba(240,236,220,.10)";
-      fg.fillRect(x, y, 5, 4);
-      fg.fillStyle = "rgba(240,236,220,.06)";
-      fg.fillRect(x + 1, y + 1, 3, 1);
-    }
-    fg.fillStyle = paleta.parede;
-    fg.fillRect(0, 0, LARGURA, y0);
-    fg.fillRect(0, y1, LARGURA, ALTURA - y1);
-    fg.fillRect(0, 0, x0, ALTURA);
-    fg.fillRect(x1, 0, LARGURA - x1, ALTURA);
-    fg.fillStyle = "rgba(0,0,0,.28)";
-    for (let y = 4, k = 0; y < y0; y += 5, k += 1) {
-      fg.fillRect(0, y, LARGURA, 1);
-      for (let x = (k % 2) * 8; x < LARGURA; x += 16)
-        fg.fillRect(x, y - 4, 1, 4);
-    }
-    for (let y = y1 + 4; y < ALTURA; y += 5) fg.fillRect(0, y, LARGURA, 1);
-    fg.fillStyle = paleta.topo;
-    fg.fillRect(0, 0, LARGURA, 2);
-    fg.fillRect(0, y1, LARGURA, 1);
-    fg.globalAlpha = 0.6;
-    fg.fillStyle = paleta.borda;
-    fg.fillRect(x0, y0 - 1, x1 - x0, 1);
-    fg.fillRect(x0 - 1, y0, 1, y1 - y0);
-    fg.fillRect(x1, y0, 1, y1 - y0);
-    fg.globalAlpha = 1;
-    fg.fillStyle = "rgba(0,0,0,.4)";
-    fg.fillRect(x0, y0, x1 - x0, 4);
-    fg.fillRect(x0, y0, 3, y1 - y0);
-    fg.fillRect(x1 - 3, y0, 3, y1 - y0);
-    for (const [x, y, w, h] of pilares) {
-      fg.fillStyle = "rgba(0,0,0,.45)";
-      fg.fillRect(x + 3, y + 4, w, h);
-      fg.fillStyle = paleta.parede;
-      fg.fillRect(x, y, w, h);
-      fg.fillStyle = paleta.topo;
-      fg.fillRect(x, y, w, 5);
-      fg.fillStyle = "rgba(0,0,0,.3)";
-      fg.fillRect(x, y + h - 2, w, 2);
-      fg.globalAlpha = 0.55;
-      fg.fillStyle = paleta.borda;
-      fg.fillRect(x, y, 1, h);
-      fg.fillRect(x, y, w, 1);
-      fg.globalAlpha = 1;
-    }
+    fg.setTransform(esc, 0, 0, esc, 0, 0);
+    desenharSala(fg, paleta, pilares, andar, ehAndarDeChefe(andar));
+    fg.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   const livre = (x: number, y: number, r: number, jogadora = false) =>
@@ -1238,7 +1194,6 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       clarao.v -= 0.03;
       if (clarao.v <= 0) clarao = null;
     }
-    if (g) desenhar(g);
     if (t % 10 === 0) placar();
     antes = new Set(teclas);
   }
@@ -1265,17 +1220,29 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     });
   }
 
+  /* A sombra de contato, macia e oval, de quem está no chão. */
   function sombra(c: Contexto, x: number, y: number, w: number) {
-    c.fillStyle = "rgba(0,0,0,.35)";
-    c.fillRect(Math.round(x - w / 2), Math.round(y), w, 2);
-    c.fillRect(Math.round(x - w / 2 + 1), Math.round(y - 1), w - 2, 1);
-    c.fillRect(Math.round(x - w / 2 + 1), Math.round(y + 2), w - 2, 1);
+    if (!sombraMacia) return;
+    const antes = c.shadowColor;
+    c.shadowColor = "transparent";
+    const largura = w * 1.5;
+    c.drawImage(
+      sombraMacia,
+      x - largura / 2 + 0.75,
+      y - largura / 5,
+      largura,
+      largura / 2.5,
+    );
+    c.shadowColor = antes;
   }
 
   function somar(c: Contexto, desenho: () => void) {
+    const antes = c.shadowColor;
+    c.shadowColor = "transparent";
     c.globalCompositeOperation = "lighter";
     desenho();
     c.globalCompositeOperation = "source-over";
+    c.shadowColor = antes;
   }
 
   function desenharInimigo(c: Contexto, e: Inimigo) {
@@ -1426,6 +1393,16 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       c.globalAlpha = 0.35;
     const anda = Math.hypot(aya.vx, aya.vy) > 0.3 && (t >> 3) % 2 === 1;
     const grade = aya.dash > 0 ? AYA_NO_DASH : anda ? AYA_ANDANDO : AYA;
+    /* a espessura da figura: a mesma silhueta, escura, um pixel abaixo */
+    sprite(
+      c,
+      grade,
+      x - 5.5,
+      y - 8 - (anda ? 1 : 0),
+      aya.olha < 0,
+      CORES_DA_AYA,
+      "rgba(6,8,20,.55)",
+    );
     sprite(c, grade, x - 6, y - 9 - (anda ? 1 : 0), aya.olha < 0, CORES_DA_AYA);
     c.globalAlpha = 1;
     if (aya.bicada > 3) {
@@ -1446,16 +1423,33 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     }
   }
 
-  function desenhar(c: Contexto) {
+  /* O quadro: a cena, o diorama na tela e o painel por cima. */
+  function desenhar() {
+    if (!g || !cg || !cena) return;
+    if (medirDeNovo) medir();
+    desenharCena(cg);
+    diorama?.compor(g, cena, qualidade);
+    const k = canvas.width / LARGURA;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    if (clarao) {
+      g.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
+      g.fillRect(0, 0, LARGURA, ALTURA);
+    }
+    if (estado !== "menu") desenharPainel(g);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function desenharCena(c: Contexto) {
     const { portaX0, portaX1, y0 } = SALA;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(esc, 0, 0, esc, 0, 0);
+    c.imageSmoothingEnabled = true;
     c.fillStyle = COR.fundo;
     c.fillRect(0, 0, LARGURA, ALTURA);
     c.translate(
       Math.round((aleatorio() - 0.5) * tremor * 2),
       Math.round((aleatorio() - 0.5) * tremor * 2),
     );
-    if (fundo) c.drawImage(fundo, 0, 0);
+    if (fundo) c.drawImage(fundo, 0, 0, LARGURA, ALTURA);
     if (porta) {
       c.fillStyle = COR.fundo;
       c.fillRect(portaX0, 0, portaX1 - portaX0, y0);
@@ -1499,12 +1493,23 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       c.arc(a.x, a.y, a.r, 0, TAU);
       c.stroke();
     }
-    for (const e of [...inimigos].sort((a, b) => a.y - b.y))
-      desenharInimigo(c, e);
-    if (chefe) desenharChefe(c, chefe);
+    /* Profundidade: pilares, inimigos, chefe e Aya pela linha do chão. */
     const ayaVisivel =
       estado !== "caindo" && estado !== "menu" && estado !== "morte";
-    if (ayaVisivel) desenharAya(c);
+    const pecas: { y: number; desenhar: () => void }[] = [];
+    for (const p of pilares)
+      pecas.push({
+        y: p[1] + p[3],
+        desenhar: () => desenharPilar(c, p, paleta),
+      });
+    for (const e of inimigos)
+      pecas.push({ y: e.y + 6, desenhar: () => desenharInimigo(c, e) });
+    const ch = chefe;
+    if (ch) pecas.push({ y: ch.y + 24, desenhar: () => desenharChefe(c, ch) });
+    if (ayaVisivel)
+      pecas.push({ y: aya.y + 3, desenhar: () => desenharAya(c) });
+    pecas.sort((a, b) => a.y - b.y);
+    for (const p of pecas) p.desenhar();
     for (const tr of tiros) {
       if (tr.inimigo) {
         const lado = Math.ceil(tr.r);
@@ -1562,7 +1567,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (lg && luz && furo) {
       lg.globalCompositeOperation = "source-over";
       lg.clearRect(0, 0, LARGURA, ALTURA);
-      lg.fillStyle = `rgba(3,5,10,${paleta.escuro})`;
+      lg.fillStyle = `rgba(8,12,30,${paleta.escuro * 0.55})`;
       lg.fillRect(0, 0, LARGURA, ALTURA);
       lg.globalCompositeOperation = "destination-out";
       const furar = (x: number, y: number, r: number, a: number) => {
@@ -1617,12 +1622,6 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (porta) c.drawImage(brilho(paleta.borda), 136, -20, 48, 48);
     });
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (vinheta) c.drawImage(vinheta, 0, 0);
-    if (clarao) {
-      c.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
-      c.fillRect(0, 0, LARGURA, ALTURA);
-    }
-    if (estado !== "menu") desenharPainel(c);
   }
 
   /* Corações, recarga da pena (azul) e do dash (ouro) e a vida do chefe. */
@@ -1667,22 +1666,143 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   /* ---------- laço ---------- */
 
+  /* ---------- tela, qualidade e controle ---------- */
+
+  let medirDeNovo = true;
+  let pixelsReais = 0;
+  /* O canvas da tela na resolução real (devicePixelRatio), até o teto da qualidade. */
+  function medir() {
+    medirDeNovo = false;
+    const css = canvas.clientWidth || LARGURA * 4;
+    const real =
+      pixelsReais || Math.round(css * (janela?.devicePixelRatio || 1));
+    const w = Math.max(LARGURA * 2, Math.min(tetoDaTela(qualidade), real));
+    const h = Math.round((w * ALTURA) / LARGURA);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    diorama?.ajustar(w, h);
+  }
+  const Observador = g ? janela?.ResizeObserver : undefined;
+  const observador = Observador
+    ? new Observador((entradas) => {
+        const e = entradas[entradas.length - 1];
+        if (!e) return;
+        const d = e.devicePixelContentBoxSize?.[0];
+        pixelsReais = d
+          ? Math.round(d.inlineSize)
+          : Math.round(e.contentRect.width * (janela?.devicePixelRatio || 1));
+        medirDeNovo = true;
+      })
+    : null;
+  try {
+    observador?.observe(canvas, { box: "device-pixel-content-box" });
+  } catch {
+    observador?.observe(canvas);
+  }
+
+  function mudarQualidade(q: Qualidade) {
+    if (q === qualidade) return;
+    qualidade = q;
+    esc = escalaDaCena(q);
+    if (g) {
+      cena = criarCamada(doc, LARGURA * esc, ALTURA * esc);
+      cg = cena.getContext("2d");
+      fundo = criarCamada(doc, LARGURA * esc, ALTURA * esc);
+      fg = fundo.getContext("2d");
+      desenharFundo();
+    }
+    medirDeNovo = true;
+    ruins = 0;
+    somaDt = 0;
+    quadrosFps = 0;
+  }
+
+  /* Abaixo de 50 quadros por segundo duas vezes seguidas (2 s cada), cai para leve. */
+  let somaDt = 0;
+  let quadrosFps = 0;
+  let ruins = 0;
+  let qualidadeAutomatica = true;
+  function medirFps(dt: number) {
+    if (!g || doc.hidden || pausado || !emPartida()) return;
+    somaDt += dt;
+    quadrosFps += 1;
+    if (somaDt < 2000) return;
+    const fps = (1000 * quadrosFps) / somaDt;
+    somaDt = 0;
+    quadrosFps = 0;
+    if (qualidade !== "alta" || !qualidadeAutomatica) return;
+    if (fps >= 50) {
+      ruins = 0;
+      return;
+    }
+    ruins += 1;
+    if (ruins < 2) return;
+    mudarQualidade("leve");
+    opcoes.aoCairAQualidade?.();
+  }
+
+  let pad: Gamepad | null = null;
+  let padId: string | null = null;
+  let botoesAntes: boolean[] = [];
+  let acoesDoPad = new Set<Acao>();
+  /* O controle vira teclas: soma ao teclado o que está segurado e avisa os botões novos. */
+  function lerControle() {
+    pad = controleLigado(janela);
+    const id = pad?.id ?? null;
+    if (id !== padId) {
+      padId = id;
+      opcoes.aoMudarControle?.(id);
+    }
+    const botoes = pad ? Array.from(pad.buttons, (b) => b.pressed) : [];
+    const agora =
+      pad && !pausado
+        ? acoesDoControle({ eixos: pad.axes, botoes })
+        : new Set<Acao>();
+    for (const a of acoesDoPad) if (!agora.has(a)) teclas.delete(a);
+    for (const a of agora) if (!acoesDoPad.has(a)) teclas.add(a);
+    acoesDoPad = agora;
+    for (const b of botoesApertados(botoesAntes, botoes))
+      opcoes.aoBotaoDoControle?.(b);
+    botoesAntes = botoes;
+  }
+
+  const emPartida = () =>
+    estado === "jogo" ||
+    estado === "limpo" ||
+    estado === "titulo" ||
+    estado === "caindo";
+
+  /* ---------- laço ---------- */
+
   let pedido = 0;
   let acumulado = 0;
   let ultimo = 0;
   let parado = true;
+  let pausado = false;
+  /* Passos fixos de 1/60 s; desenha uma vez por quadro do navegador, só se algo andou. */
   function laco(agora: number) {
-    acumulado += Math.min(100, agora - ultimo);
+    const dt = agora - ultimo;
     ultimo = agora;
-    while (acumulado >= 1000 / 60) {
-      quadro();
-      acumulado -= 1000 / 60;
+    lerControle();
+    medirFps(dt);
+    let rodou = false;
+    if (pausado) acumulado = 0;
+    else {
+      acumulado += Math.min(100, dt);
+      while (acumulado >= 1000 / 60) {
+        quadro();
+        rodou = true;
+        acumulado -= 1000 / 60;
+      }
     }
+    if (rodou || medirDeNovo) desenhar();
     if (!parado) pedido = janela?.requestAnimationFrame(laco) ?? 0;
   }
 
   desenharFundo();
-  if (g) desenhar(g);
+  desenhar();
 
   return {
     /** Liga o laço (o canvas já está na tela). */
@@ -1705,6 +1825,29 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       particulas = [];
       proximoAndar();
     },
+    /** Pausa a partida (devolve se pausou). */
+    pausar() {
+      if (pausado || !emPartida()) return false;
+      pausado = true;
+      teclas.clear();
+      acoesDoPad = new Set();
+      mudarTela({ tipo: "pausa", andar, tempo: relogio(tempo) });
+      return true;
+    },
+    continuar() {
+      if (!pausado) return;
+      pausado = false;
+      acumulado = 0;
+      antes = new Set();
+      mudarTela({ tipo: "jogo" });
+    },
+    pausado: () => pausado,
+    /** Troca a qualidade à mão (e ela para de cair sozinha nesta abertura). */
+    definirQualidade(q: Qualidade) {
+      qualidadeAutomatica = false;
+      mudarQualidade(q);
+    },
+    qualidade: () => qualidade,
     /** Escolhe a bênção `i` (0 a 2) e desce ao próximo andar. */
     escolher(i: number) {
       const bencao = opcoesDaEscolha[i];
@@ -1724,14 +1867,12 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       somLigado = ligado;
     },
     /** Se uma tecla do jogo deve ser tomada do navegador agora. */
-    jogando: () =>
-      estado === "jogo" ||
-      estado === "limpo" ||
-      estado === "titulo" ||
-      estado === "caindo",
+    jogando: () => emPartida() && !pausado,
     /** Avança quadros sem esperar o navegador (testes). */
     avancar(quadros: number) {
+      if (pausado) return;
       for (let i = 0; i < quadros; i += 1) quadro();
+      desenhar();
     },
     /** O que os testes conferem. */
     retrato: () => ({
@@ -1776,6 +1917,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     destruir() {
       parado = true;
       if (pedido) janela?.cancelAnimationFrame(pedido);
+      observador?.disconnect();
       teclas.clear();
     },
   };

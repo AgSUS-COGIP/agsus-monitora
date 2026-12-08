@@ -3795,7 +3795,33 @@ bloco("modulos/jogo-da-aya", () => {
     motor.destruir();
   });
 
-  it("o modal abre no menu, começa no andar 1 e o Esc fecha", async () => {
+  it("a pausa para a partida e o menu não pausa", () => {
+    const telas: TelaDoJogo[] = [];
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (tela) => telas.push(tela),
+      aoTerminarPartida: () => {},
+      aleatorio: () => 0.5,
+    });
+    expect(motor.pausar()).toBe(false);
+    motor.comecar();
+    motor.avancar(101);
+    motor.apertar("direita", true);
+    expect(motor.pausar()).toBe(true);
+    expect(telas.at(-1)).toMatchObject({ tipo: "pausa", andar: 1 });
+    expect(motor.jogando()).toBe(false);
+    const parada = motor.retrato().aya;
+    motor.avancar(60);
+    expect(motor.retrato().aya).toEqual(parada);
+    motor.continuar();
+    expect(telas.at(-1)).toEqual({ tipo: "jogo" });
+    expect(motor.jogando()).toBe(true);
+    /* a tecla segurada antes da pausa foi solta: a Aya não sai andando */
+    motor.avancar(30);
+    expect(motor.retrato().aya.x).toBeCloseTo(parada.x, 0);
+    motor.destruir();
+  });
+
+  it("o modal abre no menu, começa no andar 1 e o Esc pausa e depois fecha", async () => {
     const estado = criarEstadoDoJogo({
       cliente: () => null,
       armazenamento: () => null,
@@ -3823,6 +3849,11 @@ bloco("modulos/jogo-da-aya", () => {
     await clicar(comecar);
     expect(dialogo.textContent).toContain("Andar 1");
     expect(dialogo.textContent).toContain("Corredor da Triagem");
+    /* com a partida rodando, Esc pausa; pausada, Esc fecha (keydown de verdade é cancelável) */
+    await teclar(document, "Escape", { cancelable: true });
+    expect(aoFechar).not.toHaveBeenCalled();
+    expect(dialogo.textContent).toContain("Pausado");
+    expect(achar('button[aria-label="Continuar"]')).toBeTruthy();
     await teclar(document, "Escape");
     expect(aoFechar).toHaveBeenCalledTimes(1);
     await act(async () => desmontar());
