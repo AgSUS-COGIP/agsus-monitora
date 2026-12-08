@@ -1,6 +1,8 @@
 import { SALA } from "../../lib/jogo-da-aya/regras.ts";
 import type { Retangulo } from "../../lib/jogo-da-aya/regras.ts";
 import type { Paleta } from "./desenhos.ts";
+import { VAO } from "../../lib/jogo-da-aya/escuro.ts";
+import type { Lado } from "../../lib/jogo-da-aya/escuro.ts";
 
 /*
   A sala do Arquivo Sem Fim: piso de ladrilhos com
@@ -233,13 +235,53 @@ function sombrasDosPilares(c: Contexto, pilares: readonly Retangulo[]) {
   }
 }
 
-/** A sala inteira de um andar, sem os pilares (que entram na ordem de profundidade). */
+/*
+  As portas do modo no escuro: um vão escuro no meio de cada parede que tem
+  porta, com o batente na cor da borda (a plaquinha do andar não entra).
+*/
+function vaos(
+  c: Contexto,
+  paleta: Paleta,
+  portas: Readonly<Record<Lado, boolean>>,
+) {
+  const { x0, y0, x1, y1 } = SALA;
+  const vao = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    deitado: boolean,
+  ) => {
+    c.fillStyle = "#05070c";
+    c.fillRect(x, y, w, h);
+    c.fillStyle = paleta.borda;
+    if (deitado) {
+      c.fillRect(x - 1, y, 1, h);
+      c.fillRect(x + w, y, 1, h);
+    } else {
+      c.fillRect(x, y - 1, w, 1);
+      c.fillRect(x, y + h, w, 1);
+    }
+  };
+  const w = VAO.x1 - VAO.x0;
+  const h = VAO.y1 - VAO.y0;
+  if (portas.cima) vao(VAO.x0, 0, w, y0, true);
+  if (portas.baixo) vao(VAO.x0, y1, w, 180 - y1, true);
+  if (portas.esquerda) vao(0, VAO.y0, x0, h, false);
+  if (portas.direita) vao(x1, VAO.y0, 320 - x1, h, false);
+}
+
+/**
+ * A sala inteira de um andar, sem os pilares (que entram na ordem de
+ * profundidade). Com `portas` (o modo no escuro), abre os vãos das portas.
+ */
 export function desenharSala(
   c: Contexto,
   paleta: Paleta,
   pilares: readonly Retangulo[],
   andar: number,
   chefe: boolean,
+  portas?: Readonly<Record<Lado, boolean>>,
 ) {
   const r = sorteio(andar * 97 + 13);
   c.fillStyle = "#05070c";
@@ -248,7 +290,8 @@ export function desenharSala(
   papeis(c, r);
   sombrasDosPilares(c, pilares);
   paredeDoFundo(c, paleta, r);
-  bordas(c, paleta, andar, chefe);
+  bordas(c, paleta, andar, chefe || Boolean(portas));
+  if (portas) vaos(c, paleta, portas);
 }
 
 /**

@@ -41,6 +41,27 @@ import {
 } from "../../lib/jogo-da-aya/perigos.ts";
 import type { Perigo } from "../../lib/jogo-da-aya/perigos.ts";
 import { temaDoAndar } from "../../lib/jogo-da-aya/musica.ts";
+import {
+  ATORDOADO,
+  CHAVES,
+  FOCO_QUE_ATORDOA,
+  LADOS,
+  LANTERNA,
+  OPOSTO,
+  PASSAGEM,
+  PILHA_CHEIA,
+  VELOCIDADE_DO_VIVO,
+  batidaDoCoracao,
+  distancias,
+  entradaPela,
+  gerarMapa,
+  livreNoEscuro,
+  naLuz,
+  pilhaDepois,
+  proximaSalaDoVivo,
+  saiuPor,
+} from "../../lib/jogo-da-aya/escuro.ts";
+import type { Lado, Mapa } from "../../lib/jogo-da-aya/escuro.ts";
 import { criarTocador } from "./musica.ts";
 import {
   AYA,
@@ -95,6 +116,8 @@ export type TelaDoJogo =
       maisRapido: number;
       /** O perigo do ambiente ("" quando não tem). */
       perigo: string;
+      /** O modo no escuro (não tem andar). */
+      escuro?: boolean;
     }
   | { tipo: "jogo" }
   | {
@@ -103,8 +126,9 @@ export type TelaDoJogo =
       tempo: string;
       opcoes: readonly Pick<Bencao, "id" | "nome" | "descricao">[];
     }
-  | { tipo: "pausa"; andar: number; tempo: string }
-  | ({ tipo: "morte"; tempo: string } & Partida);
+  | { tipo: "pausa"; andar: number; tempo: string; escuro?: boolean }
+  | ({ tipo: "morte"; tempo: string } & Partida)
+  | { tipo: "fimDoEscuro"; venceu: boolean; tempo: string; chaves: number };
 
 export interface OpcoesDoMotor {
   aoMudarTela: (tela: TelaDoJogo) => void;
@@ -164,6 +188,46 @@ interface Chefe {
   vel: number;
   ultimoGolpe: number;
 }
+
+/*
+  O Arquivo-Vivo do modo no escuro: vaga por outras salas; na sala da Aya,
+  caça; o foco da lanterna o deixa tonto e então ele foge por uma porta.
+*/
+interface Vivo {
+  sala: number;
+  x: number;
+  y: number;
+  fase: "vaga" | "caca" | "tonto" | "foge";
+  /** Vagando: quadros até mudar de sala; caçando: até começar a andar; tonto: até fugir. */
+  espera: number;
+  /** Quadros seguidos no foco da lanterna. */
+  foco: number;
+  t: number;
+  /** Vem atrás da Aya pela porta por onde ela fugiu. */
+  seguindo: boolean;
+  saida: Lado | null;
+}
+
+const novoVivo = (sala: number): Vivo => ({
+  sala,
+  x: 160,
+  y: 60,
+  fase: "vaga",
+  espera: PASSAGEM * 2,
+  foco: 0,
+  t: 0,
+  seguindo: false,
+  saida: null,
+});
+
+/** O alçapão da saída, no meio da sala mais longe. */
+const ALCAPAO = { x: 160, y: 93 } as const;
+const FECHADAS: Readonly<Record<Lado, boolean>> = {
+  cima: false,
+  baixo: false,
+  esquerda: false,
+  direita: false,
+};
 
 interface Tiro {
   x: number;
@@ -424,6 +488,26 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   let segredos = 0;
   /* Os inimigos derrotados, ainda caindo (a queda animada). */
   let restos: { e: Inimigo; t: number }[] = [];
+  /*
+    O modo no escuro (src/lib/jogo-da-aya/escuro.ts): o mapa de salas, a sala
+    da Aya, as chaves, a lanterna, o Arquivo-Vivo e o coração.
+  */
+  let modo: "andares" | "escuro" = "andares";
+  let mapa: Mapa | null = null;
+  let sala = 0;
+  let abertas: Readonly<Record<Lado, boolean>> = FECHADAS;
+  let visitadas = new Set<number>();
+  let chavesPegas = new Set<number>();
+  let lugaresDasChaves = new Map<number, { x: number; y: number }>();
+  let chave: { x: number; y: number } | null = null;
+  let pilha = PILHA_CHEIA;
+  let focando = false;
+  let batida = 0;
+  let segundaBatida = 0;
+  let pulso = 0;
+  let pertoDoAlcapao = false;
+  let fuga: "" | "venceu" = "";
+  let vivo = novoVivo(0);
   const trilha = criarTocador(janela);
   /* A música do andar, só com o som ligado e a partida rodando. */
   function tocarMusica() {
@@ -431,8 +515,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       somLigado &&
       !pausado &&
       (estado === "titulo" || estado === "jogo" || estado === "limpo");
-    if (rodando) trilha.tocar(temaDoAndar(andar, ehAndarDeChefe(andar)));
-    else trilha.parar();
+    if (!rodando) trilha.parar();
+    else if (modo === "escuro") trilha.tocar("escuro");
+    else trilha.tocar(temaDoAndar(andar, ehAndarDeChefe(andar)));
   }
 
   const som = (efeito: Efeito) => {
@@ -453,12 +538,21 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   function desenharFundo() {
     if (!fg) return;
     fg.setTransform(esc, 0, 0, esc, 0, 0);
-    desenharSala(fg, paleta, pilares, andar, ehAndarDeChefe(andar));
+    desenharSala(
+      fg,
+      paleta,
+      pilares,
+      modo === "escuro" ? sala + 1 : andar,
+      ehAndarDeChefe(andar),
+      modo === "escuro" ? abertas : undefined,
+    );
     fg.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   const livre = (x: number, y: number, r: number, jogadora = false) =>
-    lugarLivre(x, y, r, pilares, jogadora && porta);
+    modo === "escuro"
+      ? livreNoEscuro(x, y, r, pilares, jogadora ? abertas : FECHADAS)
+      : lugarLivre(x, y, r, pilares, jogadora && porta);
 
   function mover(
     o: { x: number; y: number },
@@ -508,7 +602,11 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   function placar() {
     opcoes.aoMudarPlacar?.(
-      estado === "menu" ? "" : `Andar ${andar} · ${relogio(tempo)}`,
+      estado === "menu"
+        ? ""
+        : modo === "escuro"
+          ? `No escuro · ${relogio(tempo)}`
+          : `Andar ${andar} · ${relogio(tempo)}`,
     );
   }
 
@@ -985,7 +1083,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (espera <= 0) {
         estado = "jogo";
         mudarTela({ tipo: "jogo" });
-        if (ehAndarDeChefe(andar)) criarChefe();
+        if (modo === "escuro") {
+          /* no escuro não há leva: quem houver surge ao entrar na sala */
+        } else if (ehAndarDeChefe(andar)) criarChefe();
         else lancarLeva();
       }
     }
@@ -1066,7 +1166,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       aya.bicada -= 1;
       if (aya.bicada >= 5 && aya.bicada <= 9) golpear();
     }
-    if (atirou && aya.esperaPena === 0) {
+    if (modo === "andares" && atirou && aya.esperaPena === 0) {
       guardados.delete("pena");
       aya.esperaPena = 30;
       const a = Math.atan2(aya.fy, aya.fx);
@@ -1106,7 +1206,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     }
     aneis = aneis.filter((a) => a.r < a.max);
 
-    if (
+    if (modo === "escuro") passoDoEscuro();
+    else if (
       estado === "jogo" &&
       !chefe &&
       !inimigos.length &&
@@ -1327,15 +1428,290 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     });
   }
 
+  /* ---------- o modo no escuro ---------- */
+
+  function entrarNaSala(s: number, pela: Lado | null) {
+    if (!mapa) return;
+    const primeira = !visitadas.has(s);
+    sala = s;
+    visitadas.add(s);
+    const portas = mapa.portas[s];
+    abertas = {
+      cima: (portas?.cima ?? -1) >= 0,
+      baixo: (portas?.baixo ?? -1) >= 0,
+      esquerda: (portas?.esquerda ?? -1) >= 0,
+      direita: (portas?.direita ?? -1) >= 0,
+    };
+    /* cada sala com um dos quatro ambientes: ajuda a saber onde se está */
+    paleta = paletaDoAndar((s % 4) + 1, false);
+    pilares =
+      s === mapa.saida ? (PILARES[1] ?? []) : (PILARES[1 + (s % 5)] ?? []);
+    desenharFundo();
+    inimigos = [];
+    tiros = [];
+    surgimentos = [];
+    ondas = [];
+    ambiente = [];
+    restos = [];
+    const lugar = pela ? entradaPela(pela) : { x: 160, y: 130 };
+    Object.assign(aya, {
+      x: lugar.x,
+      y: lugar.y,
+      dash: 0,
+      kx: 0,
+      ky: 0,
+      rastro: [],
+    });
+    camX = aya.x;
+    camY = aya.y;
+    chave = null;
+    if (mapa.chaves.includes(s) && !chavesPegas.has(s)) {
+      let ponto = lugaresDasChaves.get(s);
+      if (!ponto) {
+        ponto = { x: 160, y: 60 };
+        for (let k = 0; k < 60; k += 1) {
+          const x = SALA.x0 + 30 + aleatorio() * (SALA.x1 - SALA.x0 - 60);
+          const y = SALA.y0 + 24 + aleatorio() * (SALA.y1 - SALA.y0 - 48);
+          if (livre(x, y, 8) && Math.hypot(x - aya.x, y - aya.y) > 70) {
+            ponto = { x, y };
+            break;
+          }
+        }
+        lugaresDasChaves.set(s, ponto);
+      }
+      chave = { ...ponto };
+    }
+    /* na primeira visita, às vezes uma traça no escuro */
+    if (primeira && s !== mapa.inicio && aleatorio() < 0.4) {
+      let x = 160;
+      let y = 60;
+      for (let k = 0; k < 40; k += 1) {
+        x = SALA.x0 + 20 + aleatorio() * (SALA.x1 - SALA.x0 - 40);
+        y = SALA.y0 + 16 + aleatorio() * (SALA.y1 - SALA.y0 - 32);
+        if (Math.hypot(x - aya.x, y - aya.y) > 90 && livre(x, y, 9)) break;
+      }
+      surgimentos.push({ tipo: "traca", x, y, espera: 60, elite: false });
+    }
+    if (vivo.sala === s) {
+      /* entrou na sala dele: ele está do outro lado e demora a reagir */
+      vivo.fase = "caca";
+      vivo.espera = 50;
+      vivo.foco = 0;
+      vivo.x = aya.x < 160 ? SALA.x1 - 30 : SALA.x0 + 30;
+      vivo.y = aya.y < 93 ? SALA.y1 - 30 : SALA.y0 + 30;
+      som("vivo");
+    }
+  }
+
+  function trocarDeSala(destino: number, pela: Lado) {
+    const deOnde = sala;
+    const cacava = vivo.sala === deOnde && vivo.fase === "caca";
+    entrarNaSala(destino, pela);
+    if (vivo.sala === deOnde) {
+      /* se cacava, vem atrás pela mesma porta, logo depois */
+      vivo.fase = "vaga";
+      vivo.seguindo = cacava;
+      vivo.espera = cacava ? 110 : PASSAGEM;
+    }
+  }
+
+  /* O Arquivo-Vivo entra na sala da Aya pela porta que vem de `de`. */
+  function entrarOVivo(de: number) {
+    const lado = LADOS.find((l) => mapa?.portas[sala]?.[l] === de) ?? "cima";
+    const p = entradaPela(lado);
+    Object.assign(vivo, { x: p.x, y: p.y, fase: "caca", espera: 24, foco: 0 });
+    som("rangido");
+    som("vivo");
+  }
+
+  function atordoar(quadros: number) {
+    vivo.fase = "tonto";
+    vivo.espera = quadros;
+    vivo.foco = 0;
+    som("acerto");
+    soltarParticulas(
+      vivo.x,
+      vivo.y - 8,
+      12,
+      [COR.ouro, COR.branco],
+      1.6,
+      0,
+      1,
+      true,
+    );
+  }
+
+  /* A porta da sala mais longe da Aya (por onde ele foge). */
+  function portaMaisLonge(): Lado | null {
+    let melhor: Lado | null = null;
+    let maior = -1;
+    for (const l of LADOS) {
+      if (!abertas[l]) continue;
+      const p = entradaPela(l);
+      const d = Math.hypot(p.x - aya.x, p.y - aya.y);
+      if (d > maior) {
+        maior = d;
+        melhor = l;
+      }
+    }
+    return melhor;
+  }
+
+  function passoDoVivo() {
+    if (!mapa) return;
+    const v = vivo;
+    v.t += 1;
+    if (v.sala !== sala) {
+      v.espera -= 1;
+      if (v.espera > 0) return;
+      const vizinha = LADOS.some((l) => mapa?.portas[v.sala]?.[l] === sala);
+      const de = v.sala;
+      v.sala =
+        v.seguindo && vizinha
+          ? sala
+          : proximaSalaDoVivo(mapa, v.sala, sala, aleatorio);
+      v.seguindo = false;
+      v.espera = PASSAGEM;
+      if (v.sala === sala) entrarOVivo(de);
+      return;
+    }
+    const lanterna = { x: aya.x, y: aya.y, fx: aya.fx, fy: aya.fy };
+    const naLanterna = focando && naLuz(lanterna, v.x, v.y - 6, true);
+    if (v.fase === "caca") {
+      if (v.espera > 0) {
+        v.espera -= 1;
+        return;
+      }
+      v.foco = naLanterna ? v.foco + 1 : Math.max(0, v.foco - 2);
+      if (v.foco >= FOCO_QUE_ATORDOA) {
+        atordoar(ATORDOADO);
+        return;
+      }
+      const dx = aya.x - v.x;
+      const dy = aya.y - v.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const vel = VELOCIDADE_DO_VIVO * (naLanterna ? 0.35 : 1);
+      mover(v, (dx / d) * vel, (dy / d) * vel, 9);
+      if (d < 13 && ferir(v.x, v.y)) atordoar(70);
+    } else if (v.fase === "tonto") {
+      v.espera -= 1;
+      if (v.espera <= 0) {
+        v.fase = "foge";
+        v.saida = portaMaisLonge();
+      }
+    } else if (v.fase === "foge") {
+      const lado = v.saida;
+      const destino = lado ? (mapa.portas[sala]?.[lado] ?? -1) : -1;
+      if (!lado || destino < 0) {
+        v.fase = "caca";
+        return;
+      }
+      const alvo = entradaPela(lado);
+      const fora = {
+        x: alvo.x + (lado === "esquerda" ? -24 : lado === "direita" ? 24 : 0),
+        y: alvo.y + (lado === "cima" ? -24 : lado === "baixo" ? 24 : 0),
+      };
+      const dx = fora.x - v.x;
+      const dy = fora.y - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 3) {
+        v.sala = destino;
+        v.fase = "vaga";
+        v.espera = Math.round(PASSAGEM * 1.5);
+        som("rangido");
+        return;
+      }
+      v.x += (dx / d) * 1.4;
+      v.y += (dy / d) * 1.4;
+    }
+  }
+
+  /* O coração da Aya: bate mais rápido quanto mais perto ele está. */
+  function passoDoCoracao() {
+    if (!mapa) return;
+    const salas =
+      vivo.sala === sala ? 0 : (distancias(mapa.portas, sala)[vivo.sala] ?? 9);
+    const intervalo = batidaDoCoracao(
+      salas,
+      Math.hypot(vivo.x - aya.x, vivo.y - aya.y),
+    );
+    if (segundaBatida > 0) {
+      segundaBatida -= 1;
+      if (segundaBatida === 0) som("coracao");
+    }
+    if (!intervalo) {
+      batida = 0;
+      return;
+    }
+    batida += 1;
+    if (batida >= intervalo) {
+      batida = 0;
+      segundaBatida = 9;
+      pulso = salas === 0 ? 1 : 0.5;
+      som("coracao");
+    }
+  }
+
+  function passoDoEscuro() {
+    if (!mapa) return;
+    const lado = saiuPor(aya.x, aya.y);
+    const destino = lado ? (mapa.portas[sala]?.[lado] ?? -1) : -1;
+    if (lado && destino >= 0) {
+      trocarDeSala(destino, OPOSTO[lado]);
+      return;
+    }
+    const ch = chave;
+    if (ch && Math.hypot(aya.x - ch.x, aya.y - ch.y) < 11) {
+      chavesPegas.add(sala);
+      chave = null;
+      som("chave");
+      onda(ch.x, ch.y, 26, COR.ouro);
+      soltarParticulas(ch.x, ch.y, 16, [COR.ouro, COR.branco], 1.8, 0, 1, true);
+    }
+    if (sala === mapa.saida) {
+      const perto = Math.hypot(aya.x - ALCAPAO.x, aya.y - ALCAPAO.y) < 12;
+      if (perto && chavesPegas.size >= CHAVES) {
+        vencer();
+        return;
+      }
+      if (perto && !pertoDoAlcapao) som("trancado");
+      pertoDoAlcapao = perto;
+    }
+    focando = teclas.has("pena") && (focando ? pilha > 0 : pilha > 10);
+    pilha = pilhaDepois(pilha, focando);
+    passoDoVivo();
+    passoDoCoracao();
+  }
+
+  function vencer() {
+    fuga = "venceu";
+    estado = "caindo";
+    trilha.parar();
+    espera = 50;
+    som("porta");
+    soltarParticulas(aya.x, aya.y, 30, [COR.ouro, COR.branco], 2.5, 0, 1, true);
+  }
+
   function terminar() {
     estado = "morte";
     trilha.parar();
+    if (modo === "escuro") {
+      mudarTela({
+        tipo: "fimDoEscuro",
+        venceu: fuga === "venceu",
+        tempo: relogio(tempo),
+        chaves: chavesPegas.size,
+      });
+      return;
+    }
     const partida: Partida = { andar, derrotados, chefesVencidos };
     opcoes.aoTerminarPartida(partida);
     mudarTela({ tipo: "morte", tempo: relogio(tempo), ...partida });
   }
 
   function passoDoAmbiente() {
+    /* no escuro, a poeira que brilha entregaria a sala */
+    if (modo === "escuro") return;
     const tipo = paleta.ambiente;
     if (ambiente.length < 34 && aleatorio() < 0.5) {
       ambiente.push({
@@ -1413,6 +1789,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       );
     tremor *= 0.86;
     if (tremor < 0.3) tremor = 0;
+    pulso *= 0.9;
     if (clarao) {
       clarao.v -= 0.03;
       if (clarao.v <= 0) clarao = null;
@@ -1774,7 +2151,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       g.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
       g.fillRect(0, 0, LARGURA, ALTURA);
     }
-    if (estado === "jogo" || estado === "limpo") desenharMarcas(g, q);
+    if (modo === "escuro") desenharPulso(g);
+    else if (estado === "jogo" || estado === "limpo") desenharMarcas(g, q);
     if (estado !== "menu") desenharPainel(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -1811,6 +2189,160 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   }
 
   /* As brasas (aviso pulsando, depois o fogo) e as rajadas de vento. */
+  /*
+    O coração na borda da tela: um vermelho que pulsa com a batida (com
+    movimento reduzido, fica parado, mais forte quanto mais perto).
+  */
+  function desenharPulso(c: Contexto) {
+    if (!mapa || (estado !== "jogo" && estado !== "titulo")) return;
+    const salas =
+      vivo.sala === sala ? 0 : (distancias(mapa.portas, sala)[vivo.sala] ?? 9);
+    const forca = calmo ? (salas === 0 ? 0.6 : salas === 1 ? 0.3 : 0) : pulso;
+    if (forca < 0.03) return;
+    const gr = c.createRadialGradient(160, 90, 70, 160, 90, 190);
+    gr.addColorStop(0, "rgba(120,10,16,0)");
+    gr.addColorStop(1, `rgba(120,10,16,${(forca * 0.45).toFixed(3)})`);
+    c.fillStyle = gr;
+    c.fillRect(0, 0, LARGURA, ALTURA);
+  }
+
+  /* A chave, dourada, com o brilho que a denuncia no escuro. */
+  function desenharChave(c: Contexto, ch: { x: number; y: number }) {
+    const x = Math.round(ch.x);
+    const y = Math.round(ch.y + Math.sin(t * 0.1) * 1.5);
+    sombra(c, x, y + 5, 6);
+    c.fillStyle = COR.ouro;
+    c.fillRect(x - 5, y - 2, 4, 4);
+    c.fillRect(x - 1, y - 1, 7, 2);
+    c.fillRect(x + 3, y + 1, 1, 2);
+    c.fillRect(x + 5, y + 1, 1, 3);
+    c.fillStyle = COR.pupila;
+    c.fillRect(x - 4, y - 1, 2, 2);
+    c.fillStyle = COR.branco;
+    c.fillRect(x - 5, y - 2, 1, 1);
+  }
+
+  /* O alçapão da saída: trancado (tábuas e cadeado) ou aberto (a escada). */
+  function desenharAlcapao(c: Contexto) {
+    const { x, y } = ALCAPAO;
+    const aberto = chavesPegas.size >= CHAVES;
+    c.fillStyle = COR.pupila;
+    c.fillRect(x - 12, y - 8, 24, 16);
+    c.fillStyle = paleta.borda;
+    c.fillRect(x - 13, y - 9, 26, 1);
+    c.fillRect(x - 13, y + 8, 26, 1);
+    c.fillRect(x - 13, y - 9, 1, 18);
+    c.fillRect(x + 12, y - 9, 1, 18);
+    if (aberto) {
+      for (let k = 0; k < 4; k += 1) {
+        c.fillStyle = paleta.topo;
+        c.globalAlpha = 0.9 - k * 0.2;
+        c.fillRect(x - 10 + k, y - 6 + k * 4, 20 - k * 2, 2);
+      }
+      c.globalAlpha = 1;
+      somar(c, () => c.drawImage(brilho(COR.ouro), x - 20, y - 20, 40, 40));
+    } else {
+      c.fillStyle = paleta.topo;
+      c.fillRect(x - 11, y - 7, 22, 6);
+      c.fillRect(x - 11, y + 1, 22, 6);
+      c.fillStyle = COR.ouro;
+      c.fillRect(x - 2, y - 2, 4, 4);
+      c.fillStyle = COR.pupila;
+      c.fillRect(x - 1, y - 1, 2, 2);
+    }
+  }
+
+  /* O Arquivo-Vivo, menor que o chefe, com o mesmo corpo de arquivo. */
+  function desenharVivo(c: Contexto) {
+    const v = vivo;
+    const falso: Chefe = {
+      x: v.x,
+      y: v.y,
+      r: 9,
+      vida: 1,
+      max: 1,
+      t: v.t,
+      fase: v.fase === "caca" ? 3 : 1,
+      flash: v.fase === "tonto" ? v.t % 6 : 0,
+      intocavel: v.fase === "tonto" ? 1 : 0,
+      vel: 0,
+      ultimoGolpe: -1,
+    };
+    c.save();
+    c.translate(v.x, v.y);
+    c.scale(0.6, 0.6);
+    c.translate(-v.x, -v.y);
+    desenharChefe(c, falso);
+    c.restore();
+  }
+
+  /* Os olhos dele aparecem por cima do escuro: nada chega sem se ver. */
+  function desenharOlhos(c: Contexto) {
+    if (vivo.sala !== sala) return;
+    const x = Math.round(vivo.x);
+    const y = Math.round(vivo.y);
+    const ol = Math.round((aya.x - vivo.x) / 100);
+    c.globalAlpha = vivo.fase === "tonto" ? 0.35 : 1;
+    c.fillStyle = COR.vermelhoVivo;
+    c.fillRect(x - 5 + ol, y - 11, 2, 2);
+    c.fillRect(x + 3 + ol, y - 11, 2, 2);
+    somar(c, () => {
+      c.drawImage(brilho(COR.vermelhoVivo), x - 9 + ol, y - 15, 10, 10);
+      c.drawImage(brilho(COR.vermelhoVivo), x - 1 + ol, y - 15, 10, 10);
+    });
+    c.globalAlpha = 1;
+  }
+
+  /*
+    A luz do escuro: quase tudo preto; a aura fraca em volta da Aya, o cone
+    da lanterna para onde ela olha (o foco estreita e alonga), um pouco nas
+    portas, o brilho da chave e o alçapão aberto.
+  */
+  function luzDoEscuro(
+    lg: Contexto,
+    furar: (x: number, y: number, r: number, a: number) => void,
+    ayaVisivel: boolean,
+  ) {
+    if (!ayaVisivel) return;
+    furar(aya.x, aya.y, LANTERNA.aura * 1.3, 0.8);
+    const cone = focando ? LANTERNA.foco : LANTERNA.aberta;
+    const fraca = pilha < 15 && !calmo && (t >> 2) % 3 === 0;
+    const a = Math.atan2(aya.fy, aya.fx);
+    const gr = lg.createRadialGradient(
+      aya.x,
+      aya.y,
+      4,
+      aya.x,
+      aya.y,
+      cone.alcance,
+    );
+    gr.addColorStop(0, "rgba(0,0,0,1)");
+    gr.addColorStop(0.7, "rgba(0,0,0,.85)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    lg.globalAlpha = fraca ? 0.55 : 1;
+    lg.fillStyle = gr;
+    lg.beginPath();
+    lg.moveTo(aya.x, aya.y);
+    lg.arc(
+      aya.x,
+      aya.y,
+      cone.alcance,
+      a - cone.meiaAbertura,
+      a + cone.meiaAbertura,
+    );
+    lg.closePath();
+    lg.fill();
+    for (const l of LADOS) {
+      if (!abertas[l]) continue;
+      const p = entradaPela(l);
+      furar(p.x, p.y, 18, 0.3);
+    }
+    if (chave)
+      furar(chave.x, chave.y, 9, calmo ? 0.4 : 0.25 + 0.2 * Math.sin(t * 0.08));
+    if (mapa && sala === mapa.saida)
+      furar(ALCAPAO.x, ALCAPAO.y, 30, chavesPegas.size >= CHAVES ? 0.7 : 0.2);
+  }
+
   function desenharPerigos(c: Contexto) {
     for (const b of brasas) {
       const fase = faseDaBrasa(b.idade);
@@ -1929,6 +2461,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       c.stroke();
     }
     desenharPerigos(c);
+    if (modo === "escuro" && mapa && sala === mapa.saida) desenharAlcapao(c);
     /* Profundidade: pilares, inimigos, chefe e Aya pela linha do chão. */
     const ayaVisivel =
       estado !== "caindo" && estado !== "menu" && estado !== "morte";
@@ -1967,6 +2500,11 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       });
     const ch = chefe;
     if (ch) pecas.push({ y: ch.y + 24, desenhar: () => desenharChefe(c, ch) });
+    const ck = chave;
+    if (modo === "escuro" && ck)
+      pecas.push({ y: ck.y + 5, desenhar: () => desenharChave(c, ck) });
+    if (modo === "escuro" && vivo.sala === sala)
+      pecas.push({ y: vivo.y + 14, desenhar: () => desenharVivo(c) });
     if (ayaVisivel)
       pecas.push({ y: aya.y + 3, desenhar: () => desenharAya(c) });
     pecas.sort((a, b) => a.y - b.y);
@@ -2028,16 +2566,21 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (lg && luz && furo) {
       lg.globalCompositeOperation = "source-over";
       lg.clearRect(0, 0, LARGURA, ALTURA);
-      lg.fillStyle = `rgba(8,12,30,${paleta.escuro * 0.28})`;
+      lg.fillStyle =
+        modo === "escuro"
+          ? "rgba(2,3,8,.985)"
+          : `rgba(8,12,30,${paleta.escuro * 0.28})`;
       lg.fillRect(0, 0, LARGURA, ALTURA);
       lg.globalCompositeOperation = "destination-out";
       const furar = (x: number, y: number, r: number, a: number) => {
         lg.globalAlpha = a;
         lg.drawImage(furo, x - r, y - r, r * 2, r * 2);
       };
-      if (ayaVisivel) furar(aya.x, aya.y, 92, 1);
-      for (const tx of TORCHAS)
-        furar(tx, 8, 40 + Math.sin(t * 0.3 + tx) * 3, 0.8);
+      if (modo === "escuro") luzDoEscuro(lg, furar, ayaVisivel);
+      else if (ayaVisivel) furar(aya.x, aya.y, 92, 1);
+      if (modo === "andares")
+        for (const tx of TORCHAS)
+          furar(tx, 8, 40 + Math.sin(t * 0.3 + tx) * 3, 0.8);
       if (porta) furar(160, 10, 64, 0.9);
       if (chefe) furar(chefe.x, chefe.y, 60, 0.6);
       for (const tr of tiros) furar(tr.x, tr.y, 10, 0.5);
@@ -2046,6 +2589,23 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       lg.globalAlpha = 1;
       lg.globalCompositeOperation = "source-over";
       c.drawImage(luz, 0, 0);
+    }
+    if (modo === "escuro") {
+      desenharOlhos(c);
+      if (mapa && sala === mapa.saida && pertoDoAlcapao) {
+        const faltam = CHAVES - chavesPegas.size;
+        if (faltam > 0) {
+          c.font = "bold 5px sans-serif";
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillStyle = COR.ouro;
+          c.fillText(
+            faltam === 1 ? "Falta 1 chave" : `Faltam ${faltam} chaves`,
+            ALCAPAO.x,
+            ALCAPAO.y - 16,
+          );
+        }
+      }
     }
     somar(c, () => {
       for (const tr of tiros)
@@ -2101,8 +2661,16 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     c.fillStyle = "#1b1f29";
     c.fillRect(bx, 6, 16, 2);
     c.fillRect(bx, 10, 16, 2);
-    c.fillStyle = COR.azul;
-    c.fillRect(bx, 6, Math.round(16 * (1 - aya.esperaPena / 30)), 2);
+    c.fillStyle = modo === "escuro" ? COR.branco : COR.azul;
+    c.fillRect(
+      bx,
+      6,
+      Math.round(
+        16 *
+          (modo === "escuro" ? pilha / PILHA_CHEIA : 1 - aya.esperaPena / 30),
+      ),
+      2,
+    );
     c.fillStyle = COR.ouro;
     c.fillRect(
       bx,
@@ -2110,6 +2678,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       Math.round(16 * (1 - aya.esperaDash / atr.recargaDoDash)),
       2,
     );
+    if (modo === "escuro" && mapa) desenharPainelDoEscuro(c, bx + 22);
     if (chefe) {
       c.fillStyle = "#000000";
       c.fillRect(100, 172, 120, 5);
@@ -2122,6 +2691,33 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         Math.ceil((118 * Math.max(0, chefe.vida)) / chefe.max),
         3,
       );
+    }
+  }
+
+  /* As chaves pegas e o mapa das salas já vistas (a de agora, mais clara). */
+  function desenharPainelDoEscuro(c: Contexto, x: number) {
+    if (!mapa) return;
+    for (let k = 0; k < CHAVES; k += 1) {
+      c.fillStyle = k < chavesPegas.size ? COR.ouro : "#3a3f4a";
+      c.fillRect(x + k * 9, 6, 3, 3);
+      c.fillRect(x + k * 9 + 3, 7, 4, 1);
+      c.fillRect(x + k * 9 + 5, 8, 1, 2);
+    }
+    const mx = 15;
+    const my = 16;
+    for (const s of visitadas) {
+      const cx = mx + (s % 3) * 7;
+      const cy = my + Math.floor(s / 3) * 6;
+      c.fillStyle = s === sala ? paleta.borda : "#2a2f3a";
+      c.fillRect(cx, cy, 5, 4);
+      const p = mapa.portas[s];
+      c.fillStyle = "#4a5060";
+      if ((p?.direita ?? -1) >= 0) c.fillRect(cx + 5, cy + 1, 2, 2);
+      if ((p?.baixo ?? -1) >= 0) c.fillRect(cx + 2, cy + 4, 1, 2);
+      if (s === mapa.saida) {
+        c.fillStyle = COR.ouro;
+        c.fillRect(cx + 2, cy + 1, 1, 2);
+      }
     }
   }
 
@@ -2276,6 +2872,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     /** Nova partida, do andar 1. */
     comecar() {
       if (estado !== "menu" && estado !== "morte") return;
+      modo = "andares";
+      mapa = null;
       aya = novaAya();
       atr = { ...ATRIBUTOS_INICIAIS };
       andar = 0;
@@ -2286,6 +2884,55 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       particulas = [];
       proximoAndar();
     },
+    /**
+      O Arquivo no Escuro: um mapa novo de salas, três corações, a lanterna e
+      o Arquivo-Vivo solto (começa longe e demora a sair).
+    */
+    comecarNoEscuro() {
+      if (estado !== "menu" && estado !== "morte") return;
+      modo = "escuro";
+      aya = novaAya();
+      atr = { ...ATRIBUTOS_INICIAIS, vida: 3, vidaMaxima: 3 };
+      andar = 1;
+      tempo = 0;
+      tAndar = 0;
+      derrotados = 0;
+      chefesVencidos = 0;
+      particulas = [];
+      levas = [];
+      chefe = null;
+      porta = false;
+      perigo = "nenhum";
+      brasas = [];
+      gaveta = null;
+      premio = null;
+      velocidade = velocidadeDoAndar(1);
+      mapa = gerarMapa(aleatorio);
+      visitadas = new Set();
+      chavesPegas = new Set();
+      lugaresDasChaves = new Map();
+      pilha = PILHA_CHEIA;
+      focando = false;
+      batida = 0;
+      segundaBatida = 0;
+      pulso = 0;
+      pertoDoAlcapao = false;
+      fuga = "";
+      vivo = novoVivo(mapa.saida);
+      entrarNaSala(mapa.inicio, null);
+      estado = "titulo";
+      espera = 100;
+      mudarTela({
+        tipo: "titulo",
+        andar: 1,
+        nome: "O Arquivo no Escuro",
+        chefe: false,
+        maisRapido: 0,
+        perigo: "Ache as 3 chaves e a saída. Ele está solto.",
+        escuro: true,
+      });
+      tocarMusica();
+    },
     /** Pausa a partida (devolve se pausou). */
     pausar() {
       if (pausado || !emPartida()) return false;
@@ -2294,7 +2941,12 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       guardados.clear();
       tocarMusica();
       acoesDoPad = new Set();
-      mudarTela({ tipo: "pausa", andar, tempo: relogio(tempo) });
+      mudarTela({
+        tipo: "pausa",
+        andar,
+        tempo: relogio(tempo),
+        escuro: modo === "escuro",
+      });
       return true;
     },
     continuar() {
@@ -2366,6 +3018,22 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         : null,
       premio: premio ? { ...premio } : null,
       segredos,
+      escuro:
+        modo === "escuro" && mapa
+          ? {
+              sala,
+              inicio: mapa.inicio,
+              saida: mapa.saida,
+              chaves: [...mapa.chaves],
+              pegas: chavesPegas.size,
+              chave: chave ? { ...chave } : null,
+              portas: mapa.portas.map((p) => ({ ...p })),
+              pilha,
+              focando,
+              vivo: { sala: vivo.sala, fase: vivo.fase, x: vivo.x, y: vivo.y },
+              venceu: fuga === "venceu",
+            }
+          : null,
     }),
     /** Atalhos dos testes: matar todos, ferir a Aya, pôr a Aya num lugar. */
     paraTeste: {
@@ -2390,6 +3058,15 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       irAoAndar(n: number) {
         andar = n - 1;
         proximoAndar();
+      },
+      /** No escuro: leva a Aya a uma sala (entra pelo meio). */
+      irParaSala(s: number) {
+        entrarNaSala(s, null);
+      },
+      /** No escuro: põe o Arquivo-Vivo numa sala (e, se for a da Aya, num lugar). */
+      porOVivo(s: number, x = 160, y = 40, espera = 0) {
+        Object.assign(vivo, { sala: s, x, y, espera, foco: 0 });
+        vivo.fase = s === sala ? "caca" : "vaga";
       },
     },
     destruir() {

@@ -14,7 +14,12 @@ export type Efeito =
   | "porta"
   | "chefe"
   | "rebate"
-  | "surge";
+  | "surge"
+  | "coracao"
+  | "rangido"
+  | "chave"
+  | "trancado"
+  | "vivo";
 
 /* tipo de onda, frequência inicial e final (Hz), duração (s), volume */
 const NOTAS: Readonly<
@@ -30,6 +35,12 @@ const NOTAS: Readonly<
   chefe: ["sawtooth", 110, 35, 0.7, 0.07],
   rebate: ["square", 1200, 1700, 0.06, 0.035],
   surge: ["triangle", 200, 500, 0.12, 0.025],
+  /* o modo no escuro */
+  coracao: ["sine", 62, 40, 0.14, 0.16],
+  rangido: ["sawtooth", 150, 95, 0.7, 0.022],
+  chave: ["triangle", 880, 1760, 0.3, 0.05],
+  trancado: ["square", 120, 80, 0.12, 0.04],
+  vivo: ["sawtooth", 70, 38, 1.1, 0.05],
 };
 
 let audio: AudioContext | null = null;

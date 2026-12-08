@@ -161,6 +161,11 @@ test.describe("sessão simulada", () => {
     ])
       await page.keyboard.press(tecla);
     await expect(jogo).toBeVisible();
+    // O modo no escuro: o título e a pausa falam do escuro, não de andar.
+    await jogo.getByRole("button", { name: "No escuro" }).click();
+    await expect(jogo).toContainText("O Arquivo no Escuro");
+    await page.keyboard.press("Escape");
+    await expect(jogo).toContainText("No escuro ·");
     expect(erros).toEqual([]);
   });
 

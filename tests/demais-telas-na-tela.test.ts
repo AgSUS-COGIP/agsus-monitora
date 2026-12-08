@@ -3860,6 +3860,99 @@ bloco("modulos/jogo-da-aya", () => {
     b.destruir();
   });
 
+  it("no escuro: passa de sala pela porta, pega as chaves, o foco espanta o Arquivo-Vivo e o alçapão só abre com as três", () => {
+    const telas: TelaDoJogo[] = [];
+    const partidas: Partida[] = [];
+    const m = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (t) => telas.push(t),
+      aoTerminarPartida: (p) => partidas.push(p),
+      aleatorio: () => 0.3,
+    });
+    m.comecarNoEscuro();
+    expect(telas.at(-1)).toMatchObject({ tipo: "titulo", escuro: true });
+    m.avancar(101);
+    let e = m.retrato().escuro;
+    if (!e) throw new Error("sem o modo no escuro");
+    expect(e.sala).toBe(e.inicio);
+    expect(m.retrato()).toMatchObject({ vida: 3, vidaMaxima: 3 });
+    /* o Arquivo-Vivo fica longe enquanto o teste anda */
+    m.paraTeste.porOVivo(e.saida, 160, 40, 99999);
+
+    /* sai pela primeira porta que a sala tem e cai na sala vizinha */
+    const portas = e.portas[e.inicio];
+    if (!portas) throw new Error("sem portas");
+    const lado = (["cima", "esquerda", "direita"] as const).find(
+      (l) => portas[l] >= 0,
+    );
+    if (!lado) throw new Error("sala sem porta");
+    if (lado === "cima") m.paraTeste.levarAya(160, 30);
+    else m.paraTeste.levarAya(lado === "esquerda" ? 30 : 290, 93);
+    m.apertar(lado, true);
+    m.avancar(40);
+    m.apertar(lado, false);
+    expect(m.retrato().escuro?.sala).toBe(portas[lado]);
+
+    /* sem as três chaves, o alçapão não abre */
+    m.paraTeste.irParaSala(e.saida);
+    m.paraTeste.porOVivo(e.inicio, 160, 40, 99999);
+    m.paraTeste.levarAya(160, 93);
+    m.avancar(3);
+    expect(m.retrato().estado).toBe("jogo");
+
+    /* o foco segurado na direção dele o deixa tonto, e ele foge */
+    m.paraTeste.levarAya(80, 130);
+    m.apertar("direita", true);
+    m.avancar(1);
+    m.apertar("direita", false);
+    m.avancar(10);
+    const aya = m.retrato().aya;
+    m.paraTeste.porOVivo(e.saida, aya.x + 60, aya.y + 6, 0);
+    m.apertar("pena", true);
+    m.avancar(45);
+    m.apertar("pena", false);
+    expect(m.retrato().escuro?.vivo.fase).toBe("tonto");
+    expect(m.retrato().escuro?.pilha).toBeLessThan(100);
+    expect(m.retrato().vida).toBe(3);
+
+    /* as três chaves */
+    for (const s of e.chaves) {
+      m.paraTeste.irParaSala(s);
+      m.paraTeste.porOVivo(e.inicio, 160, 40, 99999);
+      const ch = m.retrato().escuro?.chave;
+      if (!ch) throw new Error("sala sem chave");
+      m.paraTeste.levarAya(ch.x, ch.y);
+      m.avancar(2);
+    }
+    e = m.retrato().escuro;
+    expect(e?.pegas).toBe(3);
+
+    /* agora o alçapão abre: a Aya sai do escuro */
+    m.paraTeste.irParaSala(e?.saida ?? 0);
+    m.paraTeste.porOVivo(e?.inicio ?? 0, 160, 40, 99999);
+    m.paraTeste.levarAya(160, 93);
+    m.avancar(60);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "fimDoEscuro",
+      venceu: true,
+      chaves: 3,
+    });
+    /* o escuro não conta como partida dos andares */
+    expect(partidas).toEqual([]);
+
+    /* de novo: parado, ele alcança a Aya; três vezes e acabou */
+    m.comecarNoEscuro();
+    m.avancar(101);
+    const sala = m.retrato().escuro?.sala ?? 0;
+    for (let vez = 0; vez < 3; vez += 1) {
+      const a = m.retrato().aya;
+      m.paraTeste.porOVivo(sala, a.x + 30, a.y, 0);
+      m.avancar(160);
+    }
+    m.avancar(60);
+    expect(telas.at(-1)).toMatchObject({ tipo: "fimDoEscuro", venceu: false });
+    m.destruir();
+  });
+
   it("o toque rápido (apertar e soltar entre dois quadros) ainda bica", () => {
     const motor = criarMotor(document.createElement("canvas"), {
       aoMudarTela: () => {},
