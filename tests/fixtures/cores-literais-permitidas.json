@@ -23,10 +23,10 @@
     "src/modulos/comemoracao/desenho.ts": "efeito de comemoração (canvas)",
     "src/modulos/configuracoes/partes.tsx": "valor padrão gravado da cor do painel da tela de acesso (configuração, não tema)",
     "src/modulos/jogo-da-aya/desenhos.ts": "jogo da Aya (canvas em pixel art): paletas dos ambientes e sprites",
-    "src/modulos/jogo-da-aya/diorama.ts": "jogo da Aya (canvas): mesa, vinheta e luz quente da maquete",
     "src/modulos/jogo-da-aya/jogo-da-aya.css": "palco escuro fixo do jogo da Aya (igual nos dois temas): véu e vidro",
     "src/modulos/jogo-da-aya/motor.ts": "jogo da Aya (canvas em pixel art): inimigos, chefe, luz e sombra",
     "src/modulos/jogo-da-aya/sala.ts": "jogo da Aya (canvas): piso, estantes, pastas e arquivos da sala",
+    "src/modulos/jogo-da-aya/tela.ts": "jogo da Aya (canvas): vinheta leve dos cantos da tela",
     "src/modulos/mapa-saude-indigena/leaflet.ts": "mapa: contorno branco dos marcadores sobre a base do mapa",
     "src/modulos/mapa-saude-indigena/legenda.tsx": "mapa: legenda com o mesmo contorno dos marcadores",
     "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css": "mapa: sombra do marcador sobre a base do mapa",
@@ -275,26 +275,6 @@
       "#05070c": 1,
       "#ff3b30": 1
     },
-    "src/modulos/jogo-da-aya/diorama.ts": {
-      "#1c2233": 1,
-      "#0b0e17": 1,
-      "#030408": 1,
-      "#000000": 1,
-      "#3a2f22": 1,
-      "#5a4a36": 1,
-      "#1d1710": 1,
-      "rgba(255,240,210,.18)": 1,
-      "rgba(0,0,0,.95)": 1,
-      "rgba(0,0,0,.6)": 1,
-      "rgba(0,0,0,0)": 2,
-      "rgba(0,0,0,.45)": 1,
-      "rgba(0,0,0,.7)": 1,
-      "rgba(255,214,150,.55)": 1,
-      "rgba(255,200,140,.12)": 1,
-      "rgba(40,70,140,.45)": 1,
-      "rgba(0,0,10,0)": 1,
-      "rgba(0,0,10,.5)": 1
-    },
     "src/modulos/jogo-da-aya/jogo-da-aya.css": {
       "#020408d1": 1,
       "#05070c": 1,
@@ -339,8 +319,9 @@
       "rgba(255,90,74,.3)": 1,
       "rgba(6,8,20,.55)": 1,
       "rgba(${clarao.cor},${clarao.v})": 1,
+      "rgba(6,8,20,.6)": 1,
       "rgba(255,90,74,${1-a.r/a.max})": 1,
-      "rgba(8,12,30,${paleta.escuro*0.55})": 1
+      "rgba(8,12,30,${paleta.escuro*0.28})": 1
     },
     "src/modulos/jogo-da-aya/sala.ts": {
       "#d9c9a3": 1,
@@ -382,6 +363,10 @@
       "rgba(0,0,0,.2)": 2,
       "rgba(255,255,255,.35)": 1,
       "rgba(255,255,255,.12)": 1
+    },
+    "src/modulos/jogo-da-aya/tela.ts": {
+      "rgba(0,0,10,0)": 1,
+      "rgba(0,0,10,.28)": 1
     },
     "src/modulos/mapa-saude-indigena/leaflet.ts": {
       "#ffffff": 1

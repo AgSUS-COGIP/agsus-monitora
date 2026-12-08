@@ -3778,7 +3778,8 @@ bloco("modulos/jogo-da-aya", () => {
     motor.avancar(80);
     expect(motor.retrato()).toMatchObject({ chefe: null, porta: true });
 
-    for (let golpe = 0; golpe < 3; golpe += 1) {
+    // Os 4 corações do começo.
+    for (let golpe = 0; golpe < 4; golpe += 1) {
       motor.paraTeste.ferirAya();
       motor.avancar(12);
     }
@@ -3792,6 +3793,24 @@ bloco("modulos/jogo-da-aya", () => {
     expect(partidas).toEqual([
       expect.objectContaining({ andar: 5, chefesVencidos: 1 }),
     ]);
+    motor.destruir();
+  });
+
+  it("o toque rápido (apertar e soltar entre dois quadros) ainda bica", () => {
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: () => {},
+      aoTerminarPartida: () => {},
+      aleatorio: () => 0.5,
+    });
+    motor.comecar();
+    motor.avancar(101);
+    motor.apertar("bicar", true);
+    motor.apertar("bicar", false);
+    motor.avancar(1);
+    expect(motor.retrato().bicando).toBe(true);
+    /* passada a bicada, sem novo toque, não bica de novo */
+    motor.avancar(30);
+    expect(motor.retrato().bicando).toBe(false);
     motor.destruir();
   });
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PointerEvent as EventoDoPonteiro } from "react";
 import { FecharModal, Modal } from "../../ui/modal.tsx";
 import { Icone } from "../../componentes/icone.tsx";
-import type { Qualidade } from "./diorama.ts";
+import type { Qualidade } from "./tela.ts";
 import { criarMotor } from "./motor.ts";
 import type { Acao, Motor, TelaDoJogo } from "./motor.ts";
 import { criarEstadoDoJogo } from "./estado.ts";
@@ -436,7 +436,7 @@ function Sobreposicao({
       type="button"
       className="jogo-aya__qualidade"
       onClick={aoTrocarQualidade}
-      title="Leve: sem desfoque, brilho nem luz, para aparelho mais simples"
+      title="Leve: menos resolução, para aparelho mais simples"
     >
       Qualidade {qualidade === "alta" ? "alta" : "leve"}
     </button>

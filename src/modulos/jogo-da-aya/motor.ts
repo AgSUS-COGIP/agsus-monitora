@@ -36,8 +36,15 @@ import {
 } from "./desenhos.ts";
 import type { Paleta } from "./desenhos.ts";
 import { tocar } from "./som.ts";
-import { criarDiorama, escalaDaCena, tetoDaTela } from "./diorama.ts";
-import type { Qualidade } from "./diorama.ts";
+import { criarTela, escalaDaCena, tetoDaTela } from "./tela.ts";
+import type { Qualidade } from "./tela.ts";
+import {
+  enquadrar,
+  marcaNaBorda,
+  seguir,
+  zoomDoAndar,
+} from "../../lib/jogo-da-aya/camera.ts";
+import type { Quadro } from "../../lib/jogo-da-aya/camera.ts";
 import { controleLigado, vibrar } from "./controle.ts";
 import {
   acoesDoControle,
@@ -85,7 +92,7 @@ export interface OpcoesDoMotor {
   aoMudarPlacar?: (texto: string) => void;
   movimentoReduzido?: boolean;
   aleatorio?: () => number;
-  /** Alta: diorama completo; leve: sem desfoque, brilho nem luz (celular fraco). */
+  /** Alta: a cena em 4×; leve: em 2×, com a tela menor (celular fraco). */
   qualidade?: Qualidade;
   /** A qualidade caiu sozinha para leve (abaixo de 50 quadros por segundo). */
   aoCairAQualidade?: () => void;
@@ -224,6 +231,8 @@ interface Aya {
 }
 
 const TAU = Math.PI * 2;
+/** O alcance da bicada, em pixels da sala (antes 17: o golpe errava de perto). */
+const ALCANCE_DA_BICADA = 20;
 const ACOES: readonly Acao[] = [
   "cima",
   "baixo",
@@ -277,8 +286,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   /*
     As camadas: a cena em escala inteira (4× na qualidade alta, 2× na leve;
-    o canvas da tela, na resolução real do aparelho, recebe a cena já como
-    diorama), a sala fixa do andar, a escuridão e o furo de luz.
+    o canvas da tela, na resolução real do aparelho, recebe o pedaço que a
+    câmera enquadra), a sala fixa do andar, a escuridão e o furo de luz.
   */
   let qualidade: Qualidade = opcoes.qualidade ?? "alta";
   let esc = escalaDaCena(qualidade);
@@ -289,7 +298,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   const luz = g ? criarCamada(doc, LARGURA, ALTURA) : null;
   const lg = luz?.getContext("2d") ?? null;
   const furo = g ? criarCamada(doc, 64, 64) : null;
-  const diorama = g ? criarDiorama(doc) : null;
+  const vista = g ? criarTela(doc) : null;
   const brilhos = new Map<string, HTMLCanvasElement>();
   const sombraMacia = g ? criarCamada(doc, 32, 16) : null;
   if (g) {
@@ -330,7 +339,18 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   }
 
   const teclas = new Set<Acao>();
-  let antes = new Set<Acao>();
+  /*
+    O toque guardado: bicar, pena e dash apertados valem por 8 quadros, mesmo
+    se a tecla foi solta antes do quadro seguinte ou se o golpe ainda está na
+    recarga (antes, o toque rápido entre dois quadros se perdia).
+  */
+  const guardados = new Map<Acao, number>();
+  const GUARDA = 8;
+  function segurar(acao: Acao, ligado: boolean) {
+    if (ligado && !teclas.has(acao)) guardados.set(acao, GUARDA);
+    if (ligado) teclas.add(acao);
+    else teclas.delete(acao);
+  }
   let estado: Estado = "menu";
   let t = 0;
   let pausa = 0;
@@ -345,6 +365,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
   let chefe: Chefe | null = null;
   let chefeVencidoNoAndar = 0;
   let velocidade = 1;
+  /* O centro da câmera, que segue a Aya com atraso. */
+  let camX = 160;
+  let camY = 90;
   let levas: TipoDeInimigo[][] = [];
   let pausaEntreLevas = 0;
   let tempo = 0;
@@ -454,6 +477,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     porta = false;
     chefe = null;
     Object.assign(aya, { x: 160, y: 150, dash: 0, kx: 0, ky: 0, rastro: [] });
+    camX = aya.x;
+    camY = aya.y;
     velocidade = velocidadeDoAndar(andar);
     levas = montarLevas(andar, aleatorio);
     pausaEntreLevas = 0;
@@ -464,7 +489,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       andar,
       nome: deChefe ? "O Arquivo-Vivo" : paleta.nome,
       chefe: deChefe,
-      maisRapido: Math.round((velocidade - 1) * 100),
+      /* quanto mais rápidos que no andar 1 */
+      maisRapido: Math.round((velocidade / velocidadeDoAndar(1) - 1) * 100),
     });
   }
 
@@ -538,9 +564,9 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       aya.dash > 0 ||
       (estado !== "jogo" && estado !== "limpo")
     )
-      return;
+      return false;
     atr = { ...atr, vida: atr.vida - 1 };
-    aya.intocavel = 75;
+    aya.intocavel = 100;
     pausa = 10;
     tremer(6);
     piscar("255,90,74", 0.38);
@@ -573,17 +599,21 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         true,
       );
     }
+    return true;
   }
 
+  /* O acerto se vê: o inimigo pisca branco, é jogado para trás, o jogo
+     para um instante e sai uma faísca no ponto do golpe. */
   function bater(e: Inimigo, dano: number, fx: number, fy: number) {
     if (e.morto) return;
     e.vida -= dano;
-    e.flash = 6;
-    e.kx = fx * 2.4;
-    e.ky = fy * 2.4;
-    pausa = Math.max(pausa, 3);
-    tremer(1.5);
-    soltarParticulas(e.x, e.y, 6, [COR.branco, COR.ouro], 2, 0, 1, true);
+    e.flash = 10;
+    e.kx = fx * 3.8;
+    e.ky = fy * 3.8;
+    pausa = Math.max(pausa, 4);
+    tremer(2);
+    onda(e.x, e.y, 12, COR.branco);
+    soltarParticulas(e.x, e.y, 12, [COR.branco, COR.ouro], 2.6, 0, 1, true);
     som("acerto");
     if (e.vida <= 0) {
       e.morto = true;
@@ -802,7 +832,12 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
         }
         if (e.tipo === "traca") e.espera = 0;
       }
-      if (d < e.r + 4) ferir(e.x, e.y);
+      /* quem encosta e fere é jogado para trás: não fica colado na Aya */
+      if (d < e.r + 4 && ferir(e.x, e.y)) {
+        e.kx = (-dx / d) * 4;
+        e.ky = (-dy / d) * 4;
+        e.espera = Math.max(e.espera, 30);
+      }
     }
     inimigos = inimigos.filter((e) => !e.morto);
   }
@@ -860,7 +895,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (Math.hypot(aya.x - c.x, aya.y - c.y) < c.r + 4) ferir(c.x, c.y);
   }
 
-  const apertou = (acao: Acao) => teclas.has(acao) && !antes.has(acao);
+  const apertou = (acao: Acao) => guardados.has(acao);
 
   function passo() {
     const bicou = apertou("bicar");
@@ -902,6 +937,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (ix) aya.olha = Math.sign(ix);
     }
     if (disparou && aya.esperaDash === 0) {
+      guardados.delete("dash");
       aya.dash = 11;
       aya.esperaDash = atr.recargaDoDash;
       aya.dx = aya.fx;
@@ -949,6 +985,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (aya.esperaDash > 0) aya.esperaDash -= 1;
 
     if (bicou && aya.esperaBicada === 0) {
+      guardados.delete("bicar");
       aya.bicada = 11;
       aya.esperaBicada = 19;
       aya.golpe += 1;
@@ -959,6 +996,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (aya.bicada >= 5 && aya.bicada <= 9) golpear();
     }
     if (atirou && aya.esperaPena === 0) {
+      guardados.delete("pena");
       aya.esperaPena = 30;
       const a = Math.atan2(aya.fy, aya.fx);
       const n = atr.penas;
@@ -1019,13 +1057,14 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
 
   /* A bicada: um arco à frente da Aya que fere, e desfaz (ou devolve) tiros. */
   function golpear() {
-    const alcance = 17 * atr.alcance;
+    const alcance = ALCANCE_DA_BICADA * atr.alcance;
     for (const e of inimigos) {
       if (e.ultimoGolpe === aya.golpe || e.morto) continue;
       const dx = e.x - aya.x;
       const dy = e.y - aya.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d < alcance + e.r && (dx * aya.fx + dy * aya.fy) / d > 0.15) {
+      /* meia-volta à frente: quem encosta de lado também leva */
+      if (d < alcance + e.r && (dx * aya.fx + dy * aya.fy) / d > -0.1) {
         e.ultimoGolpe = aya.golpe;
         bater(e, atr.dano, aya.fx, aya.fy);
       }
@@ -1195,7 +1234,11 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (clarao.v <= 0) clarao = null;
     }
     if (t % 10 === 0) placar();
-    antes = new Set(teclas);
+    camX = seguir(camX, aya.x, 0.12);
+    camY = seguir(camY, aya.y, 0.12);
+    for (const [acao, n] of guardados)
+      if (n <= 1) guardados.delete(acao);
+      else guardados.set(acao, n - 1);
   }
 
   /* ---------- desenho ---------- */
@@ -1405,38 +1448,75 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     );
     sprite(c, grade, x - 6, y - 9 - (anda ? 1 : 0), aya.olha < 0, CORES_DA_AYA);
     c.globalAlpha = 1;
-    if (aya.bicada > 3) {
+    /* a bicada: um arco largo e claro que varre a frente da Aya */
+    if (aya.bicada > 2) {
       const a = Math.atan2(aya.fy, aya.fx);
-      const alcance = 17 * atr.alcance;
-      const pr = (11 - aya.bicada) / 7;
-      for (let k = -7; k <= 7; k += 1) {
-        const aa = a + k * 0.14 - 0.5 + pr;
-        const rr = alcance - Math.abs(k) * 0.4;
-        c.fillStyle = Math.abs(k) < 3 ? COR.branco : "#bfe0ff";
-        c.fillRect(
-          Math.round(x + Math.cos(aa) * rr),
-          Math.round(y - 2 + Math.sin(aa) * rr),
-          2,
-          2,
-        );
-      }
+      const alcance = ALCANCE_DA_BICADA * atr.alcance;
+      const pr = (11 - aya.bicada) / 8;
+      const abre = 1.5;
+      c.lineCap = "round";
+      c.globalAlpha = Math.min(1, aya.bicada / 6);
+      c.strokeStyle = "#bfe0ff";
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(x, y - 2, alcance - 3, a - abre, a - abre + 2 * abre * pr);
+      c.stroke();
+      c.strokeStyle = COR.branco;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(x, y - 2, alcance - 3, a - abre, a - abre + 2 * abre * pr);
+      c.stroke();
+      c.globalAlpha = 1;
     }
   }
 
-  /* O quadro: a cena, o diorama na tela e o painel por cima. */
+  /* O quadro: a cena, o pedaço que a câmera enquadra e o painel por cima. */
   function desenhar() {
     if (!g || !cg || !cena) return;
     if (medirDeNovo) medir();
     desenharCena(cg);
-    diorama?.compor(g, cena, qualidade);
+    const q = enquadrar(camX, camY, zoomDoAndar(ehAndarDeChefe(andar)));
+    vista?.compor(g, cena, q);
     const k = canvas.width / LARGURA;
     g.setTransform(k, 0, 0, k, 0, 0);
     if (clarao) {
       g.fillStyle = `rgba(${clarao.cor},${clarao.v})`;
       g.fillRect(0, 0, LARGURA, ALTURA);
     }
+    if (estado === "jogo" || estado === "limpo") desenharMarcas(g, q);
     if (estado !== "menu") desenharPainel(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /* Quem está fora da tela: uma seta na borda, vermelha (inimigo) ou do
+     tom da porta (a saída aberta). */
+  function desenharMarcas(c: Contexto, q: Quadro) {
+    const seta = (px: number, py: number, cor: string) => {
+      const m = marcaNaBorda(px, py, q);
+      if (!m) return;
+      c.save();
+      c.translate(m.x, m.y);
+      c.rotate(m.angulo);
+      c.fillStyle = "rgba(6,8,20,.6)";
+      c.beginPath();
+      c.moveTo(6, 0);
+      c.lineTo(-4, -5);
+      c.lineTo(-4, 5);
+      c.closePath();
+      c.fill();
+      c.fillStyle = cor;
+      c.beginPath();
+      c.moveTo(4.5, 0);
+      c.lineTo(-3, -3.5);
+      c.lineTo(-3, 3.5);
+      c.closePath();
+      c.fill();
+      c.restore();
+    };
+    for (const e of inimigos) seta(e.x, e.y, COR.vermelho);
+    for (const s of surgimentos) seta(s.x, s.y, COR.branco);
+    if (chefe) seta(chefe.x, chefe.y, COR.ouro);
+    if (porta) seta(160, 6, paleta.borda);
   }
 
   function desenharCena(c: Contexto) {
@@ -1567,7 +1647,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
     if (lg && luz && furo) {
       lg.globalCompositeOperation = "source-over";
       lg.clearRect(0, 0, LARGURA, ALTURA);
-      lg.fillStyle = `rgba(8,12,30,${paleta.escuro * 0.55})`;
+      lg.fillStyle = `rgba(8,12,30,${paleta.escuro * 0.28})`;
       lg.fillRect(0, 0, LARGURA, ALTURA);
       lg.globalCompositeOperation = "destination-out";
       const furar = (x: number, y: number, r: number, a: number) => {
@@ -1682,7 +1762,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       canvas.width = w;
       canvas.height = h;
     }
-    diorama?.ajustar(w, h);
+    vista?.ajustar(w, h);
   }
   const Observador = g ? janela?.ResizeObserver : undefined;
   const observador = Observador
@@ -1760,8 +1840,8 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       pad && !pausado
         ? acoesDoControle({ eixos: pad.axes, botoes })
         : new Set<Acao>();
-    for (const a of acoesDoPad) if (!agora.has(a)) teclas.delete(a);
-    for (const a of agora) if (!acoesDoPad.has(a)) teclas.add(a);
+    for (const a of acoesDoPad) if (!agora.has(a)) segurar(a, false);
+    for (const a of agora) if (!acoesDoPad.has(a)) segurar(a, true);
     acoesDoPad = agora;
     for (const b of botoesApertados(botoesAntes, botoes))
       opcoes.aoBotaoDoControle?.(b);
@@ -1830,6 +1910,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (pausado || !emPartida()) return false;
       pausado = true;
       teclas.clear();
+      guardados.clear();
       acoesDoPad = new Set();
       mudarTela({ tipo: "pausa", andar, tempo: relogio(tempo) });
       return true;
@@ -1838,7 +1919,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       if (!pausado) return;
       pausado = false;
       acumulado = 0;
-      antes = new Set();
+      guardados.clear();
       mudarTela({ tipo: "jogo" });
     },
     pausado: () => pausado,
@@ -1857,11 +1938,11 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       proximoAndar();
     },
     apertar(acao: Acao, ligado: boolean) {
-      if (ligado) teclas.add(acao);
-      else teclas.delete(acao);
+      segurar(acao, ligado);
     },
     soltarTudo() {
       teclas.clear();
+      guardados.clear();
     },
     definirSom(ligado: boolean) {
       somLigado = ligado;
@@ -1888,6 +1969,7 @@ export function criarMotor(canvas: HTMLCanvasElement, opcoes: OpcoesDoMotor) {
       porta,
       derrotados,
       aya: { x: aya.x, y: aya.y },
+      bicando: aya.bicada > 0,
     }),
     /** Atalhos dos testes: matar todos, ferir a Aya, pôr a Aya num lugar. */
     paraTeste: {
