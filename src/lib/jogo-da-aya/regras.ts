@@ -4,8 +4,10 @@
   canvas nem tempo real: o motor (src/modulos/jogo-da-aya/motor.ts) chama
   estas funções a cada quadro, e os testes as conferem direto.
 
-  A curva: cada andar deixa os inimigos 6,5% mais rápidos e põe mais deles
-  (orçamento que cresce mais que linear); os tipos novos entram nos andares
+  A curva: o andar 1 começa calmo (inimigos a 75% da velocidade, a traça cai
+  com uma bicada, a Aya tem 4 corações); cada andar soma 7% de velocidade e
+  põe mais inimigos (orçamento que cresce mais que linear). Os tipos novos
+  entram nos andares
   1 a 4, as levas passam a 2 no andar 3 e a 3 no 7, a elite surge do 6 em
   diante e o chefe volta a cada 5 andares, com mais vida a cada volta.
 */
@@ -66,7 +68,7 @@ export interface FichaDoInimigo {
 }
 
 export const INIMIGOS: Readonly<Record<TipoDeInimigo, FichaDoInimigo>> = {
-  traca: { custo: 1, vida: 3, raio: 5, desde: 1 },
+  traca: { custo: 1, vida: 2, raio: 5, desde: 1 },
   clipe: { custo: 2, vida: 4, raio: 5, desde: 2 },
   carimbo: { custo: 3, vida: 7, raio: 7, desde: 3 },
   grampo: { custo: 3, vida: 4, raio: 6, desde: 4 },
@@ -76,8 +78,8 @@ const TIPOS = Object.keys(INIMIGOS) as TipoDeInimigo[];
 
 export const ehAndarDeChefe = (andar: number) => andar > 0 && andar % 5 === 0;
 
-/** Quanto mais rápidos que no andar 1 (1 = igual). */
-export const velocidadeDoAndar = (andar: number) => 1 + (andar - 1) * 0.065;
+/** A velocidade dos inimigos do andar (1 = a de referência; o andar 1 é 0,75). */
+export const velocidadeDoAndar = (andar: number) => 0.75 + (andar - 1) * 0.07;
 
 /** O orçamento de inimigos de um andar comum (máximo 36). */
 export const orcamentoDoAndar = (andar: number) =>
@@ -164,8 +166,8 @@ export const ATRIBUTOS_INICIAIS: Readonly<Atributos> = Object.freeze({
   recargaDoDash: 48,
   velocidade: 1.45,
   reflete: false,
-  vida: 3,
-  vidaMaxima: 3,
+  vida: 4,
+  vidaMaxima: 4,
 });
 
 export interface Bencao {

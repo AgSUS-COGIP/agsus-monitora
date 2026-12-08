@@ -3,7 +3,7 @@ import type { Retangulo } from "../../lib/jogo-da-aya/regras.ts";
 import type { Paleta } from "./desenhos.ts";
 
 /*
-  A sala do Arquivo Sem Fim como peça de maquete: piso de ladrilhos com
+  A sala do Arquivo Sem Fim: piso de ladrilhos com
   relevo, papéis caídos, parede do fundo com estantes de pastas coloridas,
   paredes com tampo claro, a borda da frente cortada com a plaquinha do andar
   e os pilares como arquivos de aço com gavetas. A luz vem de cima e de trás
@@ -159,7 +159,7 @@ function paredeDoFundo(c: Contexto, paleta: Paleta, r: () => number) {
   c.fillRect(0, 0, 320, 2);
 }
 
-/* As paredes dos lados e a borda da frente, cortada como maquete. */
+/* As paredes dos lados e a borda da frente. */
 function bordas(c: Contexto, paleta: Paleta, andar: number, chefe: boolean) {
   const { x0, y0, x1, y1 } = SALA;
   c.fillStyle = degrade(c, 0, 0, x0, 0, [

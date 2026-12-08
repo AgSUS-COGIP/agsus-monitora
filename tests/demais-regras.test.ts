@@ -28,11 +28,11 @@ import {
   somarPartida,
 } from "../src/lib/jogo-da-aya/progresso.ts";
 import {
-  MAQUETE,
-  alturaNaMaquete,
-  faixasDaMaquete,
-  larguraNaMaquete,
-} from "../src/lib/jogo-da-aya/maquete.ts";
+  enquadrar,
+  marcaNaBorda,
+  seguir,
+  zoomDoAndar,
+} from "../src/lib/jogo-da-aya/camera.ts";
 import {
   acoesDoControle,
   bencaoDoBotao,
@@ -9462,7 +9462,8 @@ bloco("lib/jogo-da-aya", () => {
       );
       expect(chanceDeElite(n + 1)).toBeGreaterThanOrEqual(chanceDeElite(n));
     }
-    expect(velocidadeDoAndar(1)).toBe(1);
+    // O andar 1 é calmo: os inimigos a 75% da velocidade de referência.
+    expect(velocidadeDoAndar(1)).toBe(0.75);
     expect(orcamentoDoAndar(1)).toBe(3);
     expect(orcamentoDoAndar(40)).toBe(36);
     expect(levasDoAndar(2)).toBe(1);
@@ -9486,8 +9487,9 @@ bloco("lib/jogo-da-aya", () => {
     ]);
     expect(vidaDoChefe(5)).toBe(70);
     expect(vidaDoChefe(10)).toBe(115);
-    expect(vidaDoInimigo("traca", 1, false)).toBe(3);
-    expect(vidaDoInimigo("traca", 4, false)).toBe(4);
+    // A traça do andar 1 cai com uma bicada (dano 2).
+    expect(vidaDoInimigo("traca", 1, false)).toBe(ATRIBUTOS_INICIAIS.dano);
+    expect(vidaDoInimigo("traca", 4, false)).toBe(3);
     expect(vidaDoInimigo("carimbo", 7, true)).toBe(Math.round(9 * 1.7));
     expect([
       faseDoChefe(70, 70),
@@ -9518,9 +9520,10 @@ bloco("lib/jogo-da-aya", () => {
     const ninho = BENCAOS.find((b) => b.id === "ninho");
     expect(ninho?.aplicar(ferida).vida).toBe(3);
     const coracao = BENCAOS.find((b) => b.id === "coracao");
+    expect(ATRIBUTOS_INICIAIS.vida).toBe(4);
     expect(coracao?.aplicar(ATRIBUTOS_INICIAIS)).toMatchObject({
-      vida: 4,
-      vidaMaxima: 4,
+      vida: 5,
+      vidaMaxima: 5,
     });
     const cheia = {
       ...ATRIBUTOS_INICIAIS,
@@ -9698,21 +9701,29 @@ bloco("lib/jogo-da-aya", () => {
     expect([2, 0, 1, 3].map(bencaoDoBotao)).toEqual([0, 1, 2, null]);
   });
 
-  it("a maquete é mais estreita no fundo, cobre a sala inteira e fica centrada", () => {
-    expect(larguraNaMaquete(0)).toBe(MAQUETE.fundo);
-    expect(larguraNaMaquete(1)).toBe(MAQUETE.frente);
-    expect(alturaNaMaquete(0)).toBe(MAQUETE.topo);
-    expect(alturaNaMaquete(1)).toBeCloseTo(MAQUETE.base, 10);
-    const faixas = faixasDaMaquete(30);
-    expect(faixas).toHaveLength(30);
-    for (const [i, f] of faixas.entries()) {
-      expect(f.x * 2 + f.largura).toBeCloseTo(1, 10);
-      const seguinte = faixas[i + 1];
-      if (!seguinte) continue;
-      expect(seguinte.y).toBeCloseTo(f.y + f.altura, 10);
-      /* perspectiva: a faixa da frente é mais larga e mais alta que a de trás */
-      expect(seguinte.largura).toBeGreaterThan(f.largura);
-      expect(seguinte.altura).toBeGreaterThan(f.altura);
-    }
+  it("a câmera aproxima a Aya, não sai da sala e marca na borda quem está fora", () => {
+    expect(zoomDoAndar(false)).toBeGreaterThan(zoomDoAndar(true));
+    // No meio da sala: o quadro centrado nela, 1,5× menor que a sala.
+    expect(enquadrar(160, 90, 1.5)).toEqual({
+      x: 160 - 320 / 3,
+      y: 90 - 60,
+      w: 320 / 1.5,
+      h: 120,
+    });
+    // No canto: o quadro encosta na borda da sala em vez de mostrar o vazio.
+    const canto = enquadrar(10, 170, 1.5);
+    expect(canto.x).toBe(0);
+    expect(canto.y + canto.h).toBeCloseTo(180, 10);
+    expect(seguir(0, 100, 0.12)).toBeCloseTo(12, 10);
+    const q = enquadrar(160, 90, 1.5);
+    // Dentro do quadro: sem marca.
+    expect(marcaNaBorda(160, 90, q)).toBeNull();
+    // À direita, fora: a marca na borda direita da tela, apontando para lá.
+    const direita = marcaNaBorda(310, 90, q);
+    expect(direita?.x).toBeCloseTo(313, 10);
+    expect(direita?.y).toBeCloseTo(90, 10);
+    expect(direita?.angulo).toBeCloseTo(0, 10);
+    // Em cima, fora: abaixo dos corações.
+    expect(marcaNaBorda(160, 5, q)?.y).toBeCloseTo(20, 10);
   });
 });

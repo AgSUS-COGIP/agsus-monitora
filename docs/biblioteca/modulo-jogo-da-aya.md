@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-12-07
+atualizado: 2026-12-08
 ---
 
 # Módulo: Jogo da Aya (Arquivo Sem Fim)
@@ -22,8 +22,8 @@ jogo-da-aya.tsx  <JogoDaAya>: o <Modal> escuro com o canvas, as telas por cima (
 motor.ts         criarMotor(canvas): o laço de 60 passos/s, física, inimigos, chefe, tiros, a cena
                  (sala de 320×180 em escala inteira, luz por camada de escuridão, brilho aditivo),
                  pausa, leitura do controle, tamanho real do canvas e a qualidade que cai sozinha
-sala.ts          a sala como maquete: piso com relevo, estantes, plaquinha do andar, pilares-arquivo
-diorama.ts       o acabamento: a cena inclinada sobre a mesa, foco de miniatura, brilho e luz
+sala.ts          a sala: piso com relevo, estantes, plaquinha do andar, pilares-arquivo
+tela.ts          a cena na tela: só o pedaço que a câmera enquadra, nítido, com vinheta leve
 controle.ts      tela cheia (Fullscreen API, deita o celular), vibração e o controle ligado
 desenhos.ts      só dados: paletas dos ambientes, sprites da Aya, cores do canvas
 som.ts           efeitos sintetizados com WebAudio; o jogo começa sem som
@@ -33,8 +33,8 @@ jogo-da-aya.css  o palco escuro fixo (igual nos dois temas) e as telas por cima
 
 Regras puras em `src/lib/jogo-da-aya/`: `regras.ts` (sala, curva, inimigos, chefe, bênçãos,
 colisão), `gatilho.ts` (três cliques e a sequência), `progresso.ts` (leitura da RPC e soma da
-partida, os mesmos limites do banco), `maquete.ts` (a perspectiva do diorama em faixas) e
-`controle.ts` (eixos e botões do controle → ações, família dos botões).
+partida, os mesmos limites do banco), `camera.ts` (o quadro que segue a Aya, aproximado, e a
+seta na borda para o que está fora) e `controle.ts` (eixos e botões do controle → ações, família dos botões).
 
 ## Visual e jeito do Corta!
 
@@ -42,13 +42,24 @@ O jogo segue o Corta!, do Take: canvas na resolução real do aparelho, **tela c
 botão; sem Fullscreen API, ocupa a janela), **pausa** (P, o botão, Esc com a partida rodando,
 sair da aba), **controle** (direcional ou alavanca, embaixo bica, esquerda pena, direita dash,
 Start pausa; na escolha da bênção, esquerda/embaixo/direita escolhem 1/2/3) com vibração, e
-**qualidade** alta ou leve: a alta faz o diorama inteiro (desfoque de miniatura, brilho, luz
-quente); a leve só inclina a cena, em escala 2×. Abaixo de 50 quadros por segundo por 4 s, cai
-sozinha para leve e avisa; a escolha fica em `agsus_monitora_jogo_da_aya_qualidade`.
+**qualidade** alta (cena em 4×) ou leve (2×, tela até 960 px). Abaixo de 50 quadros por segundo por
+4 s, cai sozinha para leve e avisa; a escolha fica em `agsus_monitora_jogo_da_aya_qualidade`.
+
+**Câmera e leitura da tela (08/12/2026).** A versão de diorama (cena inclinada sobre a mesa,
+desfoque de miniatura e luz baixa) deixava a Aya com 1/32 da largura, escura e borrada, e foi
+tirada. A câmera segue a Aya aproximada 1,5× (1,25× no chefe), sem sair da sala; quem está fora
+da tela ganha uma seta na borda (vermelha: inimigo; branca: o que vai surgir; ouro: o chefe; a
+porta aberta, na cor do andar). A escuridão caiu pela metade. O golpe se vê: arco largo e claro
+na bicada; no acerto, o inimigo pisca, é jogado para trás, sai uma faísca e o jogo para um
+instante.
 
 ## Regras e contratos
 
-- **A curva:** inimigos 6,5% mais rápidos a cada andar; orçamento de inimigos
+- **O começo calmo:** no andar 1 os inimigos andam a 75% da velocidade, a traça cai com uma
+  bicada e a Aya tem 4 corações. Quem encosta e fere é jogado para trás; depois do dano, 100
+  quadros intocável. Bicar, pena e dash valem por 8 quadros depois do toque (o toque rápido não
+  se perde). Antes, a Aya caía em 5 s no andar 1 sem conseguir reagir.
+- **A curva:** inimigos 7% mais rápidos a cada andar; orçamento de inimigos
   `min(36, 1 + 2n + ⌊n²/8⌋)`; tipos novos nos andares 1 a 4 (traça, clipe, carimbo, grampeador);
   2 levas a partir do andar 3 e 3 a partir do 7; elite (vermelha, +70% de vida, +15% de velocidade)
   do andar 6 em diante, até 45%; chefe (O Arquivo-Vivo) a cada 5 andares, 70 de vida +45 a cada
@@ -67,7 +78,8 @@ sozinha para leve e avisa; a escolha fica em `agsus_monitora_jogo_da_aya_qualida
 ## Testes
 
 `tests/demais-regras.test.ts` (bloco `lib/jogo-da-aya`) e `tests/demais-telas-na-tela.test.ts`
-(bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas, a pausa e o modal).
+(bloco `modulos/jogo-da-aya`: uma partida inteira no motor sem canvas, o toque rápido, a pausa e
+o modal).
 
 ## Relacionadas
 
