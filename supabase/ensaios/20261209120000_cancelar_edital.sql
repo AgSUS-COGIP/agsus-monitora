@@ -664,7 +664,7 @@ begin
   -- Trava do status: tirar o "Cancelado" pelo caminho do formulário (update direto) é recusado.
   v_falhou := false;
   begin
-    update public."TB_MONITORAMENTO_INDIGENA" set status_override = null where id = v_88;
+    update public."TB_MONITORAMENTO_INDIGENA" set status_override = null, status = 'Em andamento' where id = v_88;
   exception when sqlstate '22023' then v_falhou := true;
   end;
   if not v_falhou then raise exception 'A trava do status deixou tirar o Cancelado.'; end if;
