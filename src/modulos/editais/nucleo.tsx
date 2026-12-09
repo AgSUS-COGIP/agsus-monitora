@@ -49,6 +49,7 @@ import {
   usarAtivosEHistorico,
 } from "../../ui/index.ts";
 import {
+  acaoDeCancelamentoNaLinha,
   acaoDeReativarNaLinha,
   editalDoHistorico,
   situacaoDoEdital,
@@ -243,6 +244,8 @@ function LinhaDoEdital({
   const podeReiniciar = isAdminGlobal(perfil) && ehEditalDeTreinamento(linha);
   // Concluído ou cancelado (Histórico): o modal reativa ou explica por que não.
   const podeReativar = podeEditar && acaoDeReativarNaLinha(linha) !== null;
+  // Cancelar (ativo) ou desfazer o cancelamento (cancelado): quem edita editais.
+  const cancelamento = podeEditar ? acaoDeCancelamentoNaLinha(linha) : null;
   const navegacao = usarNavegacao();
   const [confirmando, setConfirmando] = useState(false);
   const salvando = useSyncExternalStore(
@@ -425,6 +428,29 @@ function LinhaDoEdital({
                       },
                     ]
                   : []),
+                ...(cancelamento
+                  ? [
+                      {
+                        id: "cancelamento",
+                        rotulo:
+                          cancelamento === "desfazer"
+                            ? "Desfazer cancelamento"
+                            : "Cancelar edital",
+                        icone:
+                          cancelamento === "desfazer"
+                            ? "fa-rotate-left"
+                            : "fa-ban",
+                        desabilitado: salvando,
+                        dados: {
+                          "data-acao":
+                            cancelamento === "desfazer"
+                              ? "desfazer-cancelamento"
+                              : "cancelar-edital",
+                        },
+                        aoEscolher: () => estado.abrirCancelamento(linha.id),
+                      },
+                    ]
+                  : []),
                 ...(podeReiniciar
                   ? [
                       {
@@ -456,6 +482,15 @@ const ReativarEdital = lazy(
   importarComRecarga(() =>
     import("./reativar-edital.tsx").then((modulo) => ({
       default: modulo.ReativarEdital,
+    })),
+  ),
+);
+
+/* Cancelar edital e desfazer o cancelamento: o modal só baixa no clique. */
+const CancelarEdital = lazy(
+  importarComRecarga(() =>
+    import("./cancelar-edital.tsx").then((modulo) => ({
+      default: modulo.CancelarEdital,
     })),
   ),
 );
@@ -497,6 +532,17 @@ function ModalAberto({
       </Suspense>
     );
   }
+  if (modal?.tipo === "cancelar")
+    return (
+      <Suspense fallback={null}>
+        <CancelarEdital
+          key={modal.abertura}
+          estado={estado}
+          linha={linhas.find((l) => String(l.id) === modal.id) ?? null}
+          agora={agora}
+        />
+      </Suspense>
+    );
   if (modal?.tipo === "edital")
     return (
       <Suspense fallback={null}>

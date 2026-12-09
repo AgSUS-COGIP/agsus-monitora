@@ -18,6 +18,19 @@ import {
 } from "../src/lib/editais/ciclo-do-edital.ts";
 import { editalParaSalvar } from "../src/lib/editais/editais-do-nucleo.ts";
 import {
+  acaoDeCancelamentoNaLinha,
+  bloqueioDoCancelamento,
+  erroDoMotivoDeDesfazer,
+  errosDoCancelamento,
+  lerCancelamentoDoEdital,
+  mensagemDoCancelamento,
+  mensagemDoDesfazer,
+  semErros as semErrosDoCancelamento,
+  textoDaListaNoCancelamento,
+  textoDoCancelamentoAtual,
+  textoDoDesfazer,
+} from "../src/lib/editais/cancelar-edital.ts";
+import {
   ETAPA_PADRAO_DA_REATIVACAO,
   acaoDeReativarNaLinha,
   bloqueioDaReativacao,
@@ -310,6 +323,20 @@ import {
   listar as listarEncerrados,
   migration as migrationDosEncerrados,
 } from "./apoio/banco-dos-encerrados.ts";
+import {
+  E as CANCELAMENTO,
+  LISTA as LISTA_DO_CANCELAMENTO,
+  bancoDeHoje as bancoDoCancelamentoDeHoje,
+  bancoMigrado as bancoDoCancelamentoMigrado,
+  cancelar as cancelarEdital,
+  desfazer as desfazerCancelamento,
+  entrar as entrarNoCancelamento,
+  erroDe as erroDoCancelamento,
+  migration as migrationDoCancelamento,
+  obter as obterCancelamento,
+  rollback as rollbackDoCancelamento,
+  valor as valorDoCancelamento,
+} from "./apoio/banco-do-cancelamento.ts";
 import {
   dataDoFim,
   erroDoMotivoDoLote,
@@ -7935,7 +7962,7 @@ bloco("lib/reativar-edital", () => {
 
   it("o ⋯ oferece a ação no concluído e no cancelado, nunca no ativo ou desativado", () => {
     expect(acaoDeReativarNaLinha({ status: "Concluído" })).toBe("reativar");
-    expect(acaoDeReativarNaLinha({ status: "Cancelado" })).toBe("cancelado");
+    expect(acaoDeReativarNaLinha({ status: "Cancelado" })).toBeNull();
     expect(acaoDeReativarNaLinha({ status: "Em andamento" })).toBeNull();
     expect(
       acaoDeReativarNaLinha({ status: "Concluído", ativo: false }),
@@ -8166,6 +8193,551 @@ bloco("lib/reativar-edital", () => {
     );
     expect(textoDaReativacao({ atividade: "", dataFim: "" }, AGORA)).toContain(
       "até a data informada",
+    );
+  });
+});
+
+/*
+  Cancelar edital (20261209120000): o cancelamento fica registrado (data, motivo, documento, autor),
+  põe o status "Cancelado" e retira a lista de aprovados vigente, que some de todas as leituras da
+  lista vigente; desfazer devolve o status e a lista. Travas: o status "Cancelado" só pelas RPCs;
+  edital cancelado não recebe lista nova nem pedido de lista. Os cancelados de antes entram no
+  registro pela migration, e a lista do 88/2026 sai de circulação.
+*/
+bloco("cancelar-edital-no-banco", () => {
+  const C = CANCELAMENTO;
+  const L = LISTA_DO_CANCELAMENTO;
+  const MOTIVO = "Decisão do conselho distrital registrada em ofício.";
+  type BancoDoCancelamento = Awaited<
+    ReturnType<typeof bancoDoCancelamentoMigrado>
+  >;
+  const listaVigente = async (db: BancoDoCancelamento, edital: string) =>
+    (
+      await db.query<{ id: string; ativo: boolean }>(
+        `select id, ativo from public."TB_LISTA_APROVADO" where edital_id = $1 and vigente`,
+        [edital],
+      )
+    ).rows[0] ?? null;
+  const statusDo = async (db: BancoDoCancelamento, edital: string) =>
+    (
+      await db.query<{
+        status: string;
+        status_override: string | null;
+        status_override_motivo: string | null;
+        status_override_data: string | null;
+      }>(
+        `select status, status_override, status_override_motivo, status_override_data::text
+           from public."TB_MONITORAMENTO_INDIGENA" where id = $1`,
+        [edital],
+      )
+    ).rows[0];
+  const recusaDe = async (p: Promise<unknown>) =>
+    (await erroDoCancelamento(p)).message;
+
+  it("a migration registra os cancelados de antes e tira a lista do 88 de circulação, guardada", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    const r = await db.query<{
+      edital: string;
+      origem: string;
+      lista: string | null;
+      ativa: string | null;
+      candidatos: number | null;
+      data: string;
+    }>(
+      `select m.edital, c."TP_ORIGEM" origem, c."CO_LISTA_APROVADO" lista, c."ST_LISTA_ATIVA" ativa,
+              c."QT_CANDIDATO_LISTA" candidatos, c."DT_DECISAO"::text data
+         from public."TB_CANCELAMENTO_EDITAL" c
+         join public."TB_MONITORAMENTO_INDIGENA" m on m.id = c."CO_MONITORAMENTO"
+        order by m.edital`,
+    );
+    expect(r.rows).toEqual([
+      {
+        edital: "61/2099",
+        origem: "MIGRACAO",
+        lista: null,
+        ativa: null,
+        candidatos: null,
+        data: "2026-10-22",
+      },
+      {
+        edital: "88/2026",
+        origem: "MIGRACAO",
+        lista: L.oitentaEOito,
+        ativa: "S",
+        candidatos: 3,
+        data: "2026-10-22",
+      },
+    ]);
+    expect(await listaVigente(db, C.oitentaEOito)).toBeNull();
+    const guardados = await db.query(
+      `select 1 from public."TB_CANDIDATO_APROVADO" where lista_id = $1 and removido_em is null`,
+      [L.oitentaEOito],
+    );
+    expect(guardados.rows).toHaveLength(3);
+    // Os outros editais não mudaram.
+    expect(await listaVigente(db, C.emAndamento)).toEqual({
+      id: L.emAndamento,
+      ativo: true,
+    });
+  });
+
+  it("a migration recusa rodar de novo e o rollback tira o que ela criou (a lista retirada fica)", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await expect(db.exec(migrationDoCancelamento())).rejects.toThrow(
+      /já foi aplicada/,
+    );
+    await db.exec("rollback");
+    await db.exec(rollbackDoCancelamento());
+    const sobra = await db.query(
+      `select proname::text as nome from pg_proc
+        where proname in ('cancelar_edital', 'desfazer_cancelamento_edital',
+          'obter_cancelamento_do_edital', 'FC_EDITAL_CANCELADO', 'FC_TG_STATUS_CANCELADO',
+          'FC_TG_LISTA_DE_EDITAL_CANCELADO', 'FC_TG_PEDIDO_DE_EDITAL_CANCELADO')
+       union all select tgname::text from pg_trigger where tgname like 'TBA_%CANCELADO'
+       union all select relname::text from pg_class where relname = 'TB_CANCELAMENTO_EDITAL'`,
+    );
+    expect(sobra.rows).toEqual([]);
+    expect(await listaVigente(db, C.oitentaEOito)).toBeNull();
+    const hoje = await bancoDoCancelamentoDeHoje();
+    expect(await listaVigente(hoje, C.oitentaEOito)).toEqual({
+      id: L.oitentaEOito,
+      ativo: true,
+    });
+  });
+
+  it("o rollback recusa rodar se houver cancelamento feito pela tela", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db);
+    await cancelarEdital(db, C.emAndamento, "2026-12-01", MOTIVO);
+    expect(await recusaDe(db.exec(rollbackDoCancelamento()))).toMatch(
+      /cancelamento feito pela tela/,
+    );
+  });
+
+  it("cancelar grava a decisão, põe o status e retira a lista; a leitura mostra tudo", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db);
+    expect(await obterCancelamento(db, C.emAndamento)).toMatchObject({
+      cancelado: false,
+      atual: null,
+      pode_cancelar: true,
+      pode_desfazer: false,
+      lista_vigente: {
+        id: L.emAndamento,
+        ativa: true,
+        candidatos: 2,
+        com_situacao: 0,
+      },
+    });
+    const r = await cancelarEdital(
+      db,
+      C.emAndamento,
+      "2026-12-01",
+      `  ${MOTIVO}  `,
+      "Ofício 12/2026",
+    );
+    expect(r).toMatchObject({
+      edital_id: C.emAndamento,
+      edital: "62/2099",
+      data_decisao: "2026-12-01",
+      lista_retirada: { id: L.emAndamento, candidatos: 2 },
+    });
+    expect(await statusDo(db, C.emAndamento)).toEqual({
+      status: "Cancelado",
+      status_override: "Cancelado",
+      status_override_motivo: MOTIVO,
+      status_override_data: "2026-12-01",
+    });
+    expect(await listaVigente(db, C.emAndamento)).toBeNull();
+    expect(await obterCancelamento(db, C.emAndamento)).toMatchObject({
+      cancelado: true,
+      pode_cancelar: false,
+      pode_desfazer: true,
+      lista_vigente: null,
+      atual: {
+        data_decisao: "2026-12-01",
+        motivo: MOTIVO,
+        documento: "Ofício 12/2026",
+        origem: "SISTEMA",
+        registrado_por: "Pessoa de teste",
+        lista_retirada: true,
+        candidatos_da_lista: 2,
+      },
+    });
+    const historico = await db.query<{ acao: string; motivo: string }>(
+      `select acao, motivo from public."TH_CRONOGRAMA_MONIT_INDIG" where monitoramento_id = $1`,
+      [C.emAndamento],
+    );
+    expect(historico.rows).toEqual([
+      { acao: "status", motivo: `Edital cancelado: ${MOTIVO}` },
+    ]);
+  });
+
+  it("desfazer devolve o status de antes e a lista, e o histórico guarda as duas linhas", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db);
+    await cancelarEdital(db, C.suspenso, "2026-12-01", MOTIVO);
+    await cancelarEdital(db, C.emAndamento, "2026-12-01", MOTIVO);
+    const r = await desfazerCancelamento(
+      db,
+      C.emAndamento,
+      "Cancelamento registrado no edital errado.",
+    );
+    expect(r).toMatchObject({ lista_devolvida: true });
+    expect(await listaVigente(db, C.emAndamento)).toEqual({
+      id: L.emAndamento,
+      ativo: true,
+    });
+    expect(await statusDo(db, C.emAndamento)).toMatchObject({
+      status: "Em andamento",
+      status_override: null,
+    });
+    await desfazerCancelamento(db, C.suspenso, "Voltou a valer a suspensão.");
+    expect(await statusDo(db, C.suspenso)).toEqual({
+      status: "Suspenso",
+      status_override: "Suspenso",
+      status_override_motivo: "Suspenso por decisão fictícia.",
+      status_override_data: "2026-09-01",
+    });
+    // Pode cancelar de novo; o histórico guarda o desfeito.
+    await cancelarEdital(db, C.emAndamento, "2026-12-02", MOTIVO);
+    const leitura = await obterCancelamento(db, C.emAndamento);
+    const historico = leitura.historico as {
+      desfeito_em: string | null;
+      motivo_desfeito: string | null;
+    }[];
+    expect(historico).toHaveLength(2);
+    expect(historico[1]).toMatchObject({
+      motivo_desfeito: "Cancelamento registrado no edital errado.",
+    });
+    expect(historico[0]?.desfeito_em).toBeNull();
+  });
+
+  it("desfazer um cancelado de antes (sem status registrado) tira o status manual e devolve a lista", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db);
+    await desfazerCancelamento(
+      db,
+      C.oitentaEOito,
+      "Teste de desfazer no banco fictício.",
+    );
+    expect(await statusDo(db, C.oitentaEOito)).toEqual({
+      status: "Em andamento",
+      status_override: null,
+      status_override_motivo: null,
+      status_override_data: null,
+    });
+    expect(await listaVigente(db, C.oitentaEOito)).toEqual({
+      id: L.oitentaEOito,
+      ativo: true,
+    });
+  });
+
+  it("recusa: sem permissão, motivo curto, data futura, CPF, treinamento, já cancelado, fora da área", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db, { nivel: 1 });
+    expect(
+      (
+        await erroDoCancelamento(
+          cancelarEdital(db, C.emAndamento, "2026-12-01", MOTIVO),
+        )
+      ).code,
+    ).toBe("42501");
+    expect(await obterCancelamento(db, C.emAndamento)).toMatchObject({
+      pode_cancelar: false,
+    });
+    await entrarNoCancelamento(db, { nivel: 0 });
+    expect(
+      (await erroDoCancelamento(obterCancelamento(db, C.emAndamento))).code,
+    ).toBe("42501");
+    await entrarNoCancelamento(db);
+    expect(
+      await recusaDe(cancelarEdital(db, C.emAndamento, "2026-12-01", "curto")),
+    ).toMatch(/10 a 500/);
+    expect(
+      await recusaDe(cancelarEdital(db, C.emAndamento, "2099-01-01", MOTIVO)),
+    ).toMatch(/até hoje/);
+    expect(
+      await recusaDe(
+        cancelarEdital(
+          db,
+          C.emAndamento,
+          "2026-12-01",
+          "Pedido de 123.456.789-09 aceito.",
+        ),
+      ),
+    ).toMatch(/CPF/);
+    expect(
+      await recusaDe(cancelarEdital(db, C.treinamento, "2026-12-01", MOTIVO)),
+    ).toMatch(/treinamento/);
+    expect(
+      await recusaDe(cancelarEdital(db, C.oitentaEOito, "2026-12-01", MOTIVO)),
+    ).toMatch(/já está cancelado/);
+    expect(
+      await recusaDe(desfazerCancelamento(db, C.emAndamento, MOTIVO)),
+    ).toMatch(/não está cancelado/);
+    await entrarNoCancelamento(db, { esconder: C.emAndamento });
+    expect(
+      await recusaDe(cancelarEdital(db, C.emAndamento, "2026-12-01", MOTIVO)),
+    ).toMatch(/não encontrado/);
+  });
+
+  it("lista com Contratado só sai com quem substitui listas", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    await entrarNoCancelamento(db);
+    expect(await obterCancelamento(db, C.comContratado)).toMatchObject({
+      lista_vigente: { candidatos: 2, com_situacao: 1 },
+      pode_retirar_lista_com_situacao: false,
+    });
+    const erro = await erroDoCancelamento(
+      cancelarEdital(db, C.comContratado, "2026-12-01", MOTIVO),
+    );
+    expect(erro.code).toBe("42501");
+    await entrarNoCancelamento(db, { substitui: true });
+    await cancelarEdital(db, C.comContratado, "2026-12-01", MOTIVO);
+    const r = await db.query<{ contratados: number }>(
+      `select contratados from public."TB_MONITORAMENTO_INDIGENA" where id = $1`,
+      [C.comContratado],
+    );
+    expect(r.rows[0]?.contratados).toBe(0);
+  });
+
+  it("travas: o status Cancelado só pelas RPCs; edital cancelado não recebe lista nem pedido", async () => {
+    const db = await bancoDoCancelamentoMigrado();
+    const recusa = (sql: string) => recusaDe(db.exec(sql));
+    expect(
+      await recusa(
+        `update public."TB_MONITORAMENTO_INDIGENA" set status_override = null, status = 'Em andamento'
+          where id = '${C.oitentaEOito}'`,
+      ),
+    ).toMatch(/Cancelar edital/);
+    expect(
+      await recusa(
+        `update public."TB_MONITORAMENTO_INDIGENA" set status_override = 'Cancelado', status = 'Cancelado'
+          where id = '${C.emAndamento}'`,
+      ),
+    ).toMatch(/Cancelar edital/);
+    // Mudar o resto do edital cancelado, o status de outro ou o do treinamento continua livre.
+    await db.exec(
+      `update public."TB_MONITORAMENTO_INDIGENA" set etapa = 'Outra' where id = '${C.oitentaEOito}';
+       update public."TB_MONITORAMENTO_INDIGENA" set status_override = 'Paralisado' where id = '${C.emAndamento}';
+       update public."TB_MONITORAMENTO_INDIGENA" set status_override = 'Cancelado' where id = '${C.treinamento}';`,
+    );
+    expect(
+      await recusa(
+        `update public."TB_LISTA_APROVADO" set vigente = true where id = '${L.oitentaEOito}'`,
+      ),
+    ).toMatch(/Edital cancelado/);
+    expect(
+      await recusa(
+        `insert into public."TB_LISTA_APROVADO" (edital_id) values ('${C.oitentaEOito}')`,
+      ),
+    ).toMatch(/Edital cancelado/);
+    expect(
+      await recusa(
+        `insert into public."TB_PEDIDO_CASAMENTO_LISTA" ("CO_MONITORAMENTO", "TP_ORIGEM")
+         values ('${C.canceladoSemLista}', 'CLASSIFICACAO')`,
+      ),
+    ).toMatch(/Edital cancelado/);
+    // Edital não cancelado segue recebendo pedido.
+    await db.exec(
+      `insert into public."TB_PEDIDO_CASAMENTO_LISTA" ("CO_MONITORAMENTO", "TP_ORIGEM")
+       values ('${C.emAndamento}', 'XLSX')`,
+    );
+    expect(
+      await valorDoCancelamento<boolean>(
+        db,
+        `private."FC_EDITAL_CANCELADO"($1::uuid)`,
+        [C.canceladoSemLista],
+      ),
+    ).toBe(true);
+  });
+});
+
+/*
+  Regra do "Cancelar edital" no front (src/lib/editais/cancelar-edital.ts): a ação de cada linha, a
+  leitura de obter_cancelamento_do_edital, a validação (a mesma do banco), o bloqueio e os textos.
+*/
+bloco("lib/cancelar-edital", () => {
+  const AGORA = new Date("2026-11-24T15:00:00Z");
+  const LEITURA = {
+    edital_id: "e1",
+    edital: "88/2026",
+    treinamento: false,
+    cancelado: false,
+    atual: null,
+    historico: [],
+    lista_vigente: {
+      id: "l1",
+      ativa: true,
+      candidatos: 57,
+      com_situacao: 0,
+    },
+    pode_cancelar: true,
+    pode_desfazer: false,
+    pode_retirar_lista_com_situacao: false,
+  };
+  const ATUAL = {
+    id: "c1",
+    data_decisao: "2026-10-22",
+    motivo: "Decisão do conselho distrital.",
+    documento: "",
+    origem: "MIGRACAO",
+    registrado_em: "2026-12-09T12:00:00Z",
+    registrado_por: null,
+    lista_retirada: true,
+    candidatos_da_lista: 57,
+    desfeito_em: null,
+    motivo_desfeito: null,
+    desfeito_por: null,
+  };
+
+  it("a ação da linha: cancelar o ativo, desfazer o cancelado, nada no desativado e no treinamento", () => {
+    expect(acaoDeCancelamentoNaLinha({ status: "Em andamento" })).toBe(
+      "cancelar",
+    );
+    expect(acaoDeCancelamentoNaLinha({ status: "Concluído" })).toBe("cancelar");
+    expect(acaoDeCancelamentoNaLinha({ status: "Cancelado" })).toBe("desfazer");
+    expect(
+      acaoDeCancelamentoNaLinha({ status: "Em andamento", ativo: false }),
+    ).toBeNull();
+    expect(
+      acaoDeCancelamentoNaLinha({
+        status: "Em andamento",
+        ST_TREINAMENTO: "S",
+      }),
+    ).toBeNull();
+    expect(acaoDeCancelamentoNaLinha(null)).toBeNull();
+  });
+
+  it("lê a resposta do banco e recusa forma estranha", () => {
+    expect(lerCancelamentoDoEdital(null)).toBeNull();
+    expect(lerCancelamentoDoEdital({ edital: "x" })).toBeNull();
+    const lida = lerCancelamentoDoEdital({
+      ...LEITURA,
+      cancelado: true,
+      atual: ATUAL,
+      historico: [ATUAL, { sem: "id" }],
+      lista_vigente: null,
+    });
+    expect(lida).toMatchObject({
+      editalId: "e1",
+      cancelado: true,
+      listaVigente: null,
+      atual: {
+        id: "c1",
+        dataDecisao: "2026-10-22",
+        origem: "MIGRACAO",
+        listaRetirada: true,
+        candidatosDaLista: 57,
+        desfeitoEm: "",
+      },
+    });
+    expect(lida?.historico).toHaveLength(1);
+    expect(lerCancelamentoDoEdital(LEITURA)?.listaVigente).toEqual({
+      id: "l1",
+      ativa: true,
+      candidatos: 57,
+      comSituacao: 0,
+    });
+  });
+
+  it("valida como o banco: data até hoje em Brasília, motivo de 10 a 500 sem CPF nem e-mail, documento até 200", () => {
+    const ok = {
+      dataDecisao: "2026-11-24",
+      motivo: "Decisão do conselho distrital.",
+      documento: "Ofício 1/2026",
+    };
+    expect(errosDoCancelamento(ok, AGORA)).toEqual({});
+    expect(semErrosDoCancelamento(errosDoCancelamento(ok, AGORA))).toBe(true);
+    expect(
+      errosDoCancelamento({ ...ok, dataDecisao: "2026-11-25" }, AGORA)
+        .dataDecisao,
+    ).toMatch(/depois de hoje/);
+    expect(
+      errosDoCancelamento({ ...ok, dataDecisao: "" }, AGORA).dataDecisao,
+    ).toBe("Informe a data da decisão.");
+    expect(
+      errosDoCancelamento({ ...ok, dataDecisao: "2010-01-01" }, AGORA)
+        .dataDecisao,
+    ).toBe("Data impossível.");
+    expect(
+      errosDoCancelamento({ ...ok, motivo: "curto" }, AGORA).motivo,
+    ).toMatch(/10 a 500/);
+    expect(
+      errosDoCancelamento(
+        { ...ok, motivo: "Pedido de fulano@x.br aceito." },
+        AGORA,
+      ).motivo,
+    ).toMatch(/CPF nem e-mail/);
+    expect(
+      errosDoCancelamento({ ...ok, documento: "x".repeat(201) }, AGORA)
+        .documento,
+    ).toMatch(/200/);
+    expect(erroDoMotivoDeDesfazer("  curto  ")).toMatch(/10 a 500/);
+    expect(erroDoMotivoDeDesfazer("Cancelado no edital errado.")).toBe("");
+  });
+
+  it("bloqueia como o banco: treinamento, já cancelado, sem permissão, lista com situação", () => {
+    const lida = (mudar: Record<string, unknown>) =>
+      definido(lerCancelamentoDoEdital({ ...LEITURA, ...mudar }));
+    expect(bloqueioDoCancelamento(lida({}))).toBeNull();
+    expect(bloqueioDoCancelamento(lida({ treinamento: true }))).toMatch(
+      /treinamento/,
+    );
+    expect(bloqueioDoCancelamento(lida({ cancelado: true }))).toMatch(
+      /já está cancelado/,
+    );
+    expect(bloqueioDoCancelamento(lida({ pode_cancelar: false }))).toMatch(
+      /não cancelar/,
+    );
+    const comSituacao = {
+      lista_vigente: { ...LEITURA.lista_vigente, com_situacao: 1 },
+    };
+    expect(bloqueioDoCancelamento(lida(comSituacao))).toMatch(
+      /1 candidato com status/,
+    );
+    expect(
+      bloqueioDoCancelamento(
+        lida({ ...comSituacao, pode_retirar_lista_com_situacao: true }),
+      ),
+    ).toBeNull();
+  });
+
+  it("os textos do modal e dos avisos", () => {
+    expect(textoDaListaNoCancelamento(null)).toBe(
+      "O edital não tem lista de aprovados vigente.",
+    );
+    expect(
+      textoDaListaNoCancelamento({
+        id: "l1",
+        ativa: true,
+        candidatos: 57,
+        comSituacao: 2,
+      }),
+    ).toMatch(/^A lista de aprovados vigente \(57 candidatos, 2 com status/);
+    const atual = definido(
+      lerCancelamentoDoEdital({ ...LEITURA, cancelado: true, atual: ATUAL })
+        ?.atual,
+    );
+    expect(textoDoCancelamentoAtual(atual)).toBe(
+      "Cancelado em 22/10/2026, registrado antes do cancelamento pelo sistema: Decisão do conselho distrital.",
+    );
+    expect(textoDoDesfazer(atual)).toBe(
+      "Ao desfazer, o status manual sai (o próximo salvar recalcula pelas datas) e a lista de aprovados retirada (57 candidatos) volta a ser a vigente. O cancelamento fica no histórico.",
+    );
+    expect(
+      mensagemDoCancelamento("88/2026", {
+        lista_retirada: { id: "l1", candidatos: 1 },
+      }),
+    ).toBe(
+      "88/2026 cancelado. A lista de aprovados (1 candidato) saiu de circulação.",
+    );
+    expect(mensagemDoCancelamento("", { lista_retirada: null })).toBe(
+      "Edital cancelado.",
+    );
+    expect(mensagemDoDesfazer("88/2026", { lista_devolvida: false })).toBe(
+      "Cancelamento do 88/2026 desfeito.",
     );
   });
 });

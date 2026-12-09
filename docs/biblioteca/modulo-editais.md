@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-26
+atualizado: 2026-12-09
 ---
 
 # Módulo: Editais (cadastro, regras e encerramento)
@@ -23,8 +23,9 @@ Tabela, alertas, formulário e linha do tempo. A tela é `nucleo.tsx`; o estado 
 - A tabela abre nos **Ativos**; concluídos, cancelados e desativados ficam no **Histórico**, a um
   clique ao lado da busca, com a contagem por situação (`AtivosEHistorico`, [[componentes-padrao]]).
 - **Ações da linha** (`AcoesDaLinha`): "Abrir" (a página do edital) à vista; no "⋯", Editar, Lista
-  de aprovados, Regras do edital, Ver cronograma, Reativar edital (concluído ou cancelado, quem
-  edita editais) e Reiniciar treinamento (só admin, no edital de treinamento). A Lista de
+  de aprovados, Regras do edital, Ver cronograma, Reativar edital (concluído, quem edita editais),
+  Cancelar edital ou Desfazer cancelamento (quem edita editais; fora o treinamento) e Reiniciar
+  treinamento (só admin, no edital de treinamento). A Lista de
   aprovados com aviso (amarelo: concluído sem aprovados; vermelho: cancelado ou suspenso) sai do
   "⋯" e fica à vista na linha.
 - **Reativar edital** (`reativar-edital.tsx`, sob demanda; regra em
@@ -36,13 +37,32 @@ Tabela, alertas, formulário e linha do tempo. A tela é `nucleo.tsx`; o estado 
   `p_motivo` "Reativação do edital: …" (vai a `TH_CRONOGRAMA_MONIT_INDIG`, com quem e quando).
   Os avisos do cronograma não perguntam de novo. Com o automático, o status volta a "Em
   andamento", `data_fim` vira a nova data e a tabela vai para os Ativos. Não reativa: status
-  excepcional (o cancelado nem lê o cronograma), cálculo manual, sem cronograma ou não concluído
-  pelas datas; os três primeiros levam ao formulário. Lista de aprovados: o modal lê
+  excepcional, cálculo manual, sem cronograma ou não concluído pelas datas; os três primeiros levam
+  ao formulário. O cancelado não tem "Reativar": volta por "Desfazer cancelamento". Lista de aprovados: o modal lê
   `listar_listas_aprovados`; a vigente inativa (a validade a inativou, e
   `FC_INATIVAR_LISTAS_VENCIDAS` só inativa) volta a ficar ativa depois de gravar, por
   `definir_lista_aprovados_ativa(p_lista_id, true)` (a do "Aplicar situação"; confere a nova
   validade e exige Editor em Importação ou admin global). O modal avisa antes; sem Importação,
   diz quem ativa e não chama. Falha na ativação não desfaz a reativação: o aviso sai em amarelo.
+- **Cancelar edital** (`cancelar-edital.tsx`, sob demanda; regra em
+  `src/lib/editais/cancelar-edital.ts`; gravação em `estado.cancelarEdital` e
+  `estado.desfazerCancelamento`; migration `20261209120000`): o caso do 88/2026, cancelado depois
+  da lista de aprovados publicada. O modal lê `obter_cancelamento_do_edital` (a lista vigente com
+  os candidatos e quantos têm status, matrícula ou sub judice; o que quem chama pode fazer) e pede
+  a data da decisão (até hoje em Brasília), o motivo (10 a 500, sem CPF nem e-mail) e o documento
+  (ofício, SEI; até 200). `cancelar_edital` grava `TB_CANCELAMENTO_EDITAL` (quem, quando, o status
+  de antes e a lista retirada), põe status e status excepcional "Cancelado" com o motivo e a data e
+  **retira a lista de aprovados vigente** (vigente e ativo = false, guardada com os candidatos):
+  ela some de tudo o que lê a lista vigente (Lista de aprovados, Convocação, Visão geral, painéis,
+  API, exportações, conferências, contratação, pendências, destinatários do e-mail). Lista com
+  status, matrícula ou sub judice exige também quem substitui listas (`FC_PODE_SUBSTITUIR_LISTA`);
+  o edital de treinamento não se cancela. No cancelado, o mesmo modal mostra a decisão e
+  `desfazer_cancelamento_edital` (motivo) devolve o status de antes e a lista. Os dois vão ao
+  histórico do cronograma (ação `status`). Travas no banco, por qualquer caminho: o "Cancelado" no
+  status só pelas duas RPCs (o formulário não oferece mais "Cancelado" e, no cancelado, trava o
+  status, o motivo e a data), e edital cancelado não recebe lista nova (pedido de casamento, XLSX,
+  Classificação ou robô) nem reativa a dele. Os 7 cancelados de antes entraram no registro com
+  origem `MIGRACAO` (sem autor nem status de antes: desfazer tira o status manual).
 - Cadastro do edital e do cronograma; importa cronograma e quadro de vagas do PDF de anexos.
 - **Vagas ligadas ao quadro** (`vinculos-do-quadro.tsx`, `src/lib/editais/vinculos-do-quadro.ts`,
   migration `20261118120000`): no quadro salvo, a fila do vínculo de cada vaga com código com a
@@ -83,7 +103,8 @@ Tabela, alertas, formulário e linha do tempo. A tela é `nucleo.tsx`; o estado 
   `20261117190000`). `private."FC_ESTADO_DO_CRONOGRAMA"` separa três coisas: há etapa
   (`tem_cronograma`), o cálculo (`calculo`: `automatico` ou `manual`; no manual valem o status e a
   etapa digitados, e percentual, próxima etapa e datas saem das etapas do mesmo jeito) e a
-  situação excepcional (`situacao`: suspenso, paralisado ou cancelado, pelo status final). "Sem
+  situação excepcional (`situacao`: suspenso, paralisado ou cancelado, pelo status final; o
+  formulário oferece só Suspenso e Paralisado, o cancelado vem de "Cancelar edital"). "Sem
   cronograma" é só edital sem etapa; o alerta do resumo é `excepcional` também para o suspenso
   digitado no manual.
 - **Cronograma encerrado em lote** (`encerrados-do-cronograma.tsx`,

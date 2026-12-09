@@ -741,3 +741,122 @@ test.describe("sessão simulada", () => {
     expect(erros).toEqual([]);
   });
 });
+
+/*
+  Cancelar edital (20261209120000), a 375px: no "⋯" da linha de Editais, o modal lê o cancelamento,
+  diz quantos aprovados saem, valida e grava por `cancelar_edital`. Com CAPTURAS=1, grava as
+  capturas em test-results/cancelar-edital/ (dados fictícios).
+*/
+test.describe("sessão simulada: cancelar edital", () => {
+  test.beforeEach(async ({ request }) => {
+    test.skip(
+      !(await buildSimulado(request)),
+      `Compile com VITE_SUPABASE_URL=${SUPABASE} para rodar estes testes.`,
+    );
+  });
+
+  const LINHA = {
+    ...monitoramento("longo", "saude-indigena").linhas[0],
+    id: "aaaaaaaa-0000-4000-8000-0000000000c1",
+    unidade: "DSEI Fictício Xavante",
+    edital: "88/2099",
+    status: "Em andamento",
+    etapa: "Resultado final do Processo Seletivo",
+    observacoes: "",
+  };
+  const capturar = async (page, nome) => {
+    if (process.env.CAPTURAS)
+      await page.screenshot({
+        path: `test-results/cancelar-edital/${nome}.png`,
+        fullPage: false,
+      });
+  };
+
+  test("o ⋯ abre o modal, que mostra a lista que sai, valida e grava por cancelar_edital", async ({
+    browser,
+  }) => {
+    const contexto = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await contexto.newPage();
+    const pedidos = [];
+    const erros = await abrirComSessao(page, {
+      rpcs: {
+        listar_monitoramento_operacional: { linhas: [LINHA], versao: "v-c" },
+        get_nucleo_cronograma_resumo: [],
+        listar_listas_aprovados: [],
+        obter_cancelamento_do_edital: {
+          edital_id: LINHA.id,
+          edital: LINHA.edital,
+          treinamento: false,
+          cancelado: false,
+          atual: null,
+          historico: [],
+          lista_vigente: {
+            id: "lista-c1",
+            ativa: true,
+            candidatos: 57,
+            com_situacao: 0,
+          },
+          pode_cancelar: true,
+          pode_desfazer: false,
+          pode_retirar_lista_com_situacao: true,
+        },
+        cancelar_edital: (rota) => {
+          pedidos.push(rota.request().postDataJSON());
+          return {
+            json: {
+              id: "canc-c1",
+              edital_id: LINHA.id,
+              edital: LINHA.edital,
+              lista_retirada: { id: "lista-c1", candidatos: 57 },
+            },
+          };
+        },
+      },
+    });
+    await page.goto("/saude-indigena/editais", {
+      waitUntil: "domcontentloaded",
+    });
+    const linha = page.locator(`#nucleoRows tr[data-record-id="${LINHA.id}"]`);
+    await expect(linha).toBeVisible();
+    await linha.locator('[aria-label^="Mais ações de"]').click();
+    await page.locator('[data-acao="cancelar-edital"]').click();
+
+    const modal = page.locator("#cancelarEdital");
+    await expect(modal).toBeVisible();
+    await expect(modal.locator("[data-lista-no-cancelamento]")).toContainText(
+      "57 candidatos",
+    );
+    await capturar(page, "1-modal-375");
+
+    await modal.locator('[data-acao="confirmar-cancelamento"]').click();
+    await expect(modal).toContainText("Informe a data da decisão.");
+    await capturar(page, "2-erros-375");
+    expect(pedidos).toEqual([]);
+
+    await modal.locator("#cancelarDataDecisao").fill("2026-10-22");
+    await modal.locator("#cancelarDocumento").fill("Ofício 1/2099");
+    await modal
+      .locator("#cancelarMotivo")
+      .fill("Decisão do conselho distrital, acolhida pela secretaria.");
+    await capturar(page, "3-preenchido-375");
+    await modal.locator('[data-acao="confirmar-cancelamento"]').click();
+    await expect(modal).toBeHidden();
+    expect(pedidos).toEqual([
+      {
+        p_edital: LINHA.id,
+        p_data_decisao: "2026-10-22",
+        p_motivo: "Decisão do conselho distrital, acolhida pela secretaria.",
+        p_documento: "Ofício 1/2099",
+      },
+    ]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    expect(erros).toEqual([]);
+    await contexto.close();
+  });
+});

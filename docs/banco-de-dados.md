@@ -1365,3 +1365,23 @@ Foram liberados 75 MB, e a folga até os 500 MB passou para uns 215 MB. Não fic
 Daqui em diante, o histórico do edital só cresce com mudança de conteúdo, e os Painéis não geram
 mais 35 mil linhas mortas por hora. O crescimento passa a vir do dado novo (análises, Empregare,
 entrevistas). Meça de novo em uma semana com `pg_database_size` para saber o ritmo real.
+
+## 26. Cancelar edital (20261209120000, 09/12/2026)
+
+O edital 88/2026 (DSEI Xavante) foi cancelado (status excepcional, 22/10/2026) depois de a lista de
+aprovados (XLSX, 57 candidatos) ter sido publicada, e a lista seguia vigente: as leituras partem só
+da lista vigente e nenhuma olhava o status. Em vez de mexer nas ~20 leituras, o cancelamento passa
+a ser um registro próprio e retira a lista vigente.
+
+- `TB_CANCELAMENTO_EDITAL`: data da decisão, motivo, documento, quem e quando, o status de antes
+  (`DS_STATUS_ANTERIOR`, JSON), a lista retirada (`CO_LISTA_APROVADO`, `ST_LISTA_ATIVA`,
+  `QT_CANDIDATO_LISTA`) e o desfazer (quem, quando, motivo). Um aberto por edital
+  (`UK_CANCELEDITAL_ABERTO`); nada se apaga. `TP_ORIGEM` `MIGRACAO` nos 7 que já estavam cancelados.
+- RPCs `obter_cancelamento_do_edital`, `cancelar_edital` e `desfazer_cancelamento_edital`;
+  predicado `private."FC_EDITAL_CANCELADO"`.
+- Gatilhos: `TBA_STATUS_CANCELADO` (o "Cancelado" no status só pelas RPCs, que ligam
+  `agsus.cancelamento_edital` na transação), `TBA_LISTAAPROV_CANCELADO` (sem lista vigente nova
+  nem reativação de lista de edital cancelado) e `TBA_PEDCASLISTA_CANCELADO` (o pedido de nova
+  versão é recusado antes de o robô rodar).
+- A lista retirada fica como a removida (`vigente` e `ativo` = false, `substituido_*`), com os
+  candidatos; desfazer a devolve se nenhuma outra for a vigente.

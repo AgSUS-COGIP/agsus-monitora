@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-25
+atualizado: 2026-12-09
 ---
 
 # Módulo: Lista de aprovados
@@ -26,7 +26,10 @@ lista importada e a data, e "Ver nota e classificação na Classificação").
 
 **Ativos e Histórico** (19/11/2026, abas Aprovados e Resumo por cargo): a lista de trabalho
 (**Ativos**, o padrão) tem os candidatos de lista ativa; a lista inativa e a de edital cancelado ou
-desativado (pelo status das linhas do monitoramento) ficam no **Histórico**, a um clique. O edital
+desativado (pelo status das linhas do monitoramento) ficam no **Histórico**, a um clique. Desde
+09/12/2026, "Cancelar edital" (Editais, [[modulo-editais]]) retira a lista vigente: ela deixa de
+vir do banco e não aparece nem no Histórico (fica guardada; desfazer o cancelamento a devolve), e o
+banco recusa lista nova para edital cancelado (importar ou publicar dá "Edital cancelado"). O edital
 **concluído** fica nos Ativos: é a lista dele que está em convocação (com a regra de Editais, em
 23/11/2026 os 85 editais foram para o Histórico e os Ativos ficaram vazios) (`AtivosEHistorico`, com a
 contagem de editais por situação; a vista volta no F5). O filtro de Edital, os indicadores, a

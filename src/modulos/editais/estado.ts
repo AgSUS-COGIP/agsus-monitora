@@ -53,10 +53,10 @@ export interface ClienteDoNucleo extends ClienteDoResumo {
 
 /**
  * O modal aberto: o formulário do edital (id vazio = novo), a linha do
- * tempo (id do monitoramento) ou a reativação (id do edital).
+ * tempo (id do monitoramento), a reativação ou o cancelamento (id do edital).
  */
 export interface ModalDoNucleo {
-  tipo: "edital" | "linha-do-tempo" | "reativar";
+  tipo: "edital" | "linha-do-tempo" | "reativar" | "cancelar";
   id: string;
   /** Muda a cada abertura: é a `key` do componente. */
   abertura: number;
@@ -128,6 +128,22 @@ export interface DadosParaReativarEdital extends DadosDaReativacao {
   agora?: Date;
 }
 
+/** O que `cancelarEdital` recebe do modal. */
+export interface DadosParaCancelarEdital {
+  id: string;
+  edital: string;
+  dataDecisao: string;
+  motivo: string;
+  documento: string;
+}
+
+/** O que `desfazerCancelamento` recebe do modal. */
+export interface DadosParaDesfazerCancelamento {
+  id: string;
+  edital: string;
+  motivo: string;
+}
+
 /** O aviso da tela (toast do app). */
 export type AvisoDoNucleo = (mensagem: string, tom?: string) => void;
 
@@ -175,6 +191,9 @@ const RPC_ATUALIZAR_VINCULOS = "atualizar_vinculos_do_quadro";
 const RPC_REINICIAR_TREINAMENTO = "reiniciar_edital_treinamento";
 const RPC_LISTAS_APROVADOS = "listar_listas_aprovados";
 const RPC_ATIVAR_LISTA = "definir_lista_aprovados_ativa";
+const RPC_LER_CANCELAMENTO = "obter_cancelamento_do_edital";
+const RPC_CANCELAR = "cancelar_edital";
+const RPC_DESFAZER_CANCELAMENTO = "desfazer_cancelamento_edital";
 export const EVENTO_CRONOGRAMA_SALVO = "agsus:nucleo-cronograma-saved";
 
 const txt = (valor: unknown) => String(valor ?? "").trim();
@@ -821,6 +840,112 @@ export function criarEstadoDoNucleo({
     }
   }
 
+  /** O cancelamento do edital (`obter_cancelamento_do_edital`), sem tratar a forma. */
+  async function lerCancelamento(id: unknown): Promise<unknown> {
+    if (!supabase) throw new Error("Supabase indisponível.");
+    await exigirSessao(supabase);
+    const { data, error } = await supabase.rpc(RPC_LER_CANCELAMENTO, {
+      p_edital: txt(id),
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  /*
+    Depois de cancelar ou desfazer: o modal fecha, a tabela relê as linhas
+    (o status mudou) e o aviso do botão de listas relê as listas vigentes.
+  */
+  async function depoisDoCancelamento(id: string, mensagem: string) {
+    publicar({ modal: null });
+    document.dispatchEvent(
+      new CustomEvent(EVENTO_CRONOGRAMA_SALVO, { detail: { id } }),
+    );
+    await aoSalvar();
+    void carregarAprovados();
+    toast(mensagem);
+  }
+
+  /**
+   * Cancela o edital (`cancelar_edital`): o banco registra a decisão, põe o
+   * status "Cancelado" e retira a lista de aprovados vigente. A validação é a
+   * mesma do banco (`errosDoCancelamento`); o banco confere de novo a
+   * permissão e a lista.
+   */
+  async function cancelarEdital({
+    id,
+    edital,
+    dataDecisao,
+    motivo,
+    documento,
+  }: DadosParaCancelarEdital): Promise<boolean> {
+    if (estado.salvando) return false;
+    if (!canManageEditais(perfil())) {
+      toast("Sem permissão para cancelar editais.", "warn");
+      return false;
+    }
+    publicar({ salvando: true });
+    loader(true, "Editais", "Cancelando o edital…", 70);
+    try {
+      const { mensagemDoCancelamento } =
+        await import("../../lib/editais/cancelar-edital.ts");
+      await exigirSessao(supabase);
+      const { data, error } = await supabase!.rpc(RPC_CANCELAR, {
+        p_edital: id,
+        p_data_decisao: dataDecisao,
+        p_motivo: motivo.trim(),
+        p_documento: documento.trim() || null,
+      });
+      if (error) throw error;
+      await depoisDoCancelamento(id, mensagemDoCancelamento(edital, data));
+      return true;
+    } catch (erro) {
+      toast(
+        `Erro ao cancelar o edital: ${(erro as ErroLido)?.message || erro}`,
+        "error",
+      );
+      return false;
+    } finally {
+      loader(false);
+      publicar({ salvando: false });
+    }
+  }
+
+  /** Desfaz o cancelamento (`desfazer_cancelamento_edital`), com o motivo. */
+  async function desfazerCancelamento({
+    id,
+    edital,
+    motivo,
+  }: DadosParaDesfazerCancelamento): Promise<boolean> {
+    if (estado.salvando) return false;
+    if (!canManageEditais(perfil())) {
+      toast("Sem permissão para desfazer o cancelamento.", "warn");
+      return false;
+    }
+    publicar({ salvando: true });
+    loader(true, "Editais", "Desfazendo o cancelamento…", 70);
+    try {
+      const { mensagemDoDesfazer } =
+        await import("../../lib/editais/cancelar-edital.ts");
+      await exigirSessao(supabase);
+      const { data, error } = await supabase!.rpc(RPC_DESFAZER_CANCELAMENTO, {
+        p_edital: id,
+        p_motivo: motivo.trim(),
+      });
+      if (error) throw error;
+      await depoisDoCancelamento(id, mensagemDoDesfazer(edital, data));
+      return true;
+    } catch (erro) {
+      toast(
+        `Erro ao desfazer o cancelamento: ${(erro as ErroLido)?.message || erro}`,
+        "error",
+      );
+      return false;
+    } finally {
+      loader(false);
+      publicar({ salvando: false });
+    }
+  }
+
   // ── Modais ─────────────────────────────────────────────────────────────
 
   function abrir(modal: Omit<ModalDoNucleo, "abertura">) {
@@ -868,6 +993,17 @@ export function criarEstadoDoNucleo({
       }
       abrir({ tipo: "reativar", id: txt(id) });
     },
+    /* Cancelar edital ou desfazer o cancelamento: só quem edita editais. */
+    abrirCancelamento(id: unknown) {
+      if (!canManageEditais(perfil())) {
+        toast(
+          "Seu perfil pode consultar Editais, mas não cancelar editais.",
+          "warn",
+        );
+        return;
+      }
+      abrir({ tipo: "cancelar", id: txt(id) });
+    },
     /*
       O cliente das RPCs das Regras do edital (as etapas chamam direto). A
       página abre pela navegação, com o edital e a etapa no endereço
@@ -890,6 +1026,9 @@ export function criarEstadoDoNucleo({
     reiniciarTreinamento,
     reativarEdital,
     lerListasAprovados,
+    lerCancelamento,
+    cancelarEdital,
+    desfazerCancelamento,
     desligar() {
       assinaturaDoAuth?.data?.subscription?.unsubscribe?.();
       document.removeEventListener(EVENTO_CRONOGRAMA_SALVO, invalidarResumo);
