@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
 import {
   STATUS_EXCEPCIONAIS,
+  ehCancelamentoNoFormulario,
   TITULO_DO_STATUS_NO_HISTORICO,
   aplicarDatasEmLote,
   ehStatusNoHistorico,
@@ -443,6 +444,8 @@ export function EditorDeCronograma({
   const tabela = useRef<HTMLDivElement>(null);
   const c = cronograma;
   const excepcional = Boolean(txt(c.statusExcepcional));
+  // Cancelado: o status, o motivo e a data são do cancelamento (Editais, "⋯").
+  const cancelado = ehCancelamentoNoFormulario(c.statusExcepcional);
 
   const mudar = (mudancas: Partial<CronogramaDoFormulario>) =>
     aoMudar((atual) => ({ ...atual, ...mudancas }));
@@ -720,15 +723,26 @@ export function EditorDeCronograma({
       </div>
 
       <div className="cronograma-overrides">
-        <Campo rotulo="Status manual excepcional">
+        <Campo
+          rotulo="Status manual excepcional"
+          dica={
+            cancelado
+              ? "Para desfazer: Editais, ⋯ da linha, Desfazer cancelamento."
+              : undefined
+          }
+        >
           <select
             id="mStatusOverride"
             value={c.statusExcepcional}
+            disabled={cancelado}
             onChange={(evento) =>
               mudar({ statusExcepcional: evento.target.value })
             }
           >
             <option value="">Sem substituição</option>
+            {cancelado ? (
+              <option value={c.statusExcepcional}>{c.statusExcepcional}</option>
+            ) : null}
             {STATUS_EXCEPCIONAIS.map((status) => (
               <option key={status} value={status}>
                 {status}
@@ -752,6 +766,7 @@ export function EditorDeCronograma({
               id="mStatusOverrideMotivo"
               maxLength={500}
               placeholder="Informe o ato ou motivo da decisão"
+              readOnly={cancelado}
               value={c.motivoExcepcional}
               onChange={(evento) =>
                 mudar({ motivoExcepcional: evento.target.value })
@@ -764,6 +779,7 @@ export function EditorDeCronograma({
             <input
               id="mStatusOverrideData"
               type="date"
+              readOnly={cancelado}
               value={c.dataExcepcional}
               onChange={(evento) =>
                 mudar({ dataExcepcional: evento.target.value })

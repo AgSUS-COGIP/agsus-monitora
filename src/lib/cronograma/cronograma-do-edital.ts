@@ -186,11 +186,22 @@ export const MODELO_PADRAO = Object.freeze([
   "Resultado final do Processo Seletivo",
 ]);
 
-export const STATUS_EXCEPCIONAIS = Object.freeze([
-  "Suspenso",
-  "Cancelado",
-  "Paralisado",
-]);
+/*
+  Os status manuais excepcionais do formulário. "Cancelado" não está aqui:
+  cancelar é "Cancelar edital" em Editais (cancelar_edital, com a data, o
+  motivo e a lista de aprovados retirada), e o banco recusa pôr ou tirar o
+  "Cancelado" pelo formulário (20261209120000).
+*/
+export const STATUS_EXCEPCIONAIS = Object.freeze(["Suspenso", "Paralisado"]);
+
+/** O status excepcional gravado é o cancelamento (o formulário não o muda). */
+export const ehCancelamentoNoFormulario = (
+  statusExcepcional: unknown,
+): boolean =>
+  String(statusExcepcional ?? "")
+    .trim()
+    .toLowerCase()
+    .includes("cancel");
 
 /** Uma etapa como o formulário a guarda. */
 export function novaEtapa(

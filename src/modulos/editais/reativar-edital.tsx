@@ -37,8 +37,8 @@ import type { DadosParaReativarEdital } from "./estado.ts";
   `estado.reativarEdital` (a mesma RPC do formulário do edital).
 
   Abre lendo o cronograma gravado: com status excepcional, cálculo manual ou
-  sem cronograma, mostra o porquê e leva ao formulário. O cancelado nem lê:
-  cancelamento é status excepcional, e o caminho é o formulário.
+  sem cronograma, mostra o porquê e leva ao formulário. O cancelado não chega
+  aqui: volta por "Desfazer cancelamento" (`cancelar-edital.tsx`).
 
   Junto, lê a lista de aprovados vigente (`listar_listas_aprovados`): inativa,
   o modal avisa que ela volta a ficar ativa ou, sem Editor em Importação, quem
@@ -189,24 +189,6 @@ export function ReativarEdital({
         <div className="ui-acoes">
           <FecharModal className="btn secondary">Fechar</FecharModal>
         </div>
-      </Modal>
-    );
-
-  if (acao === "cancelado")
-    return (
-      <Modal
-        id="reativarEdital"
-        tamanho="pequeno"
-        rotuloId={idDoTitulo}
-        aoFechar={fechar}
-      >
-        {cabecalho}
-        <Aviso tom="warning">
-          Edital cancelado não se reativa por aqui. O cancelamento é um status
-          excepcional: para reativar, tire o status excepcional no formulário do
-          edital.
-        </Aviso>
-        {irAoFormulario}
       </Modal>
     );
 

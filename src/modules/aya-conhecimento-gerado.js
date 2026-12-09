@@ -2981,7 +2981,7 @@ export const VERBETES_AYA = Object.freeze([
       "inativar lista",
     ],
     resposta:
-      'Listas inativas continuam consultáveis, mas seus candidatos não podem ser alterados, nem receber anexos. Na aba Aprovados (e no Resumo por cargo e status, em Relatórios), elas ficam no "Histórico", junto com as listas de editais cancelados ou desativados: a vista "Ativos", a que abre, mostra a lista de trabalho (as listas ativas, inclusive as de edital já concluído, que estão em convocação), e os indicadores, os filtros e a exportação contam só a vista escolhida. Ativar ou inativar a lista é de quem pode importar (Editor em Importação, como o grupo Gestor), em Listas do edital ("Aplicar situação"); a lista que a validade inativou só volta com a validade em dia (prorrogue o edital ou use "Reativar edital", em Editais). Substituir ou remover o XLSX de uma lista existente é do Administrador em Importação.',
+      'Listas inativas continuam consultáveis, mas seus candidatos não podem ser alterados, nem receber anexos. Na aba Aprovados (e no Resumo por cargo e status, em Relatórios), elas ficam no "Histórico", junto com as listas de editais desativados (a de edital cancelado sai da tela: "Cancelar edital", em Editais, a retira, guardada): a vista "Ativos", a que abre, mostra a lista de trabalho (as listas ativas, inclusive as de edital já concluído, que estão em convocação), e os indicadores, os filtros e a exportação contam só a vista escolhida. Ativar ou inativar a lista é de quem pode importar (Editor em Importação, como o grupo Gestor), em Listas do edital ("Aplicar situação"); a lista que a validade inativou só volta com a validade em dia (prorrogue o edital ou use "Reativar edital", em Editais). Substituir ou remover o XLSX de uma lista existente é do Administrador em Importação.',
     fonte:
       "src/lib/aprovados/lista-aprovados-rules.ts; src/lib/acessos/access-roles.ts",
   },
@@ -6373,10 +6373,9 @@ export const VERBETES_AYA = Object.freeze([
       "convocacao de remanescentes",
       "estender o cronograma",
       "edital concluido por engano",
-      "reativar edital cancelado",
     ],
     resposta:
-      'Em Editais, na aba Histórico, o ⋯ da linha de um edital concluído tem "Reativar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede o motivo (de 10 a 500 caracteres, sem CPF nem e-mail), a nova data de fim (depois de hoje) e o nome da etapa ("Convocação de remanescentes", se ninguém mudar). Ao confirmar, a etapa entra no fim do cronograma, de hoje até a data informada, pelo mesmo salvar do formulário: com o cálculo automático, o status volta a "Em andamento", a data de encerramento do edital passa a ser a nova data e o edital sai do Histórico e volta para Ativos. A reativação fica no histórico do cronograma do edital ("Reativação do edital: " e o motivo), com quem fez e quando. Não se reativa por aqui: o edital cancelado (o cancelamento é status excepcional; tire o status excepcional no formulário do edital, em Editar), o edital com o cálculo manual (o status é o digitado; ligue o cálculo automático ou mude o status no formulário) e o edital sem cronograma. Se a lista de aprovados vigente ficou inativa porque a validade venceu, ela volta a ficar ativa ao reativar, depois de gravar o cronograma, com a validade contada da nova data de fim; o modal avisa antes ("volta a ficar ativa, com validade até …"). Isso é para quem tem Editor em Importação e convocação (ou o administrador global); sem essa permissão, o modal diz que a lista continua inativa e quem pode ativá-la, em Lista de aprovados › Listas do edital. Se a ativação falhar, o edital continua reativado e o aviso diz para ativar a lista em Listas do edital. Para estender uma etapa que já existe em vez de acrescentar outra, use o formulário do edital.',
+      'Em Editais, na aba Histórico, o ⋯ da linha de um edital concluído tem "Reativar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede o motivo (de 10 a 500 caracteres, sem CPF nem e-mail), a nova data de fim (depois de hoje) e o nome da etapa ("Convocação de remanescentes", se ninguém mudar). Ao confirmar, a etapa entra no fim do cronograma, de hoje até a data informada, pelo mesmo salvar do formulário: com o cálculo automático, o status volta a "Em andamento", a data de encerramento do edital passa a ser a nova data e o edital sai do Histórico e volta para Ativos. A reativação fica no histórico do cronograma do edital ("Reativação do edital: " e o motivo), com quem fez e quando. Não se reativa por aqui: o edital cancelado (use "Desfazer cancelamento", no mesmo ⋯), o edital com o cálculo manual (o status é o digitado; ligue o cálculo automático ou mude o status no formulário) e o edital sem cronograma. Se a lista de aprovados vigente ficou inativa porque a validade venceu, ela volta a ficar ativa ao reativar, depois de gravar o cronograma, com a validade contada da nova data de fim; o modal avisa antes ("volta a ficar ativa, com validade até …"). Isso é para quem tem Editor em Importação e convocação (ou o administrador global); sem essa permissão, o modal diz que a lista continua inativa e quem pode ativá-la, em Lista de aprovados › Listas do edital. Se a ativação falhar, o edital continua reativado e o aviso diz para ativar a lista em Listas do edital. Para estender uma etapa que já existe em vez de acrescentar outra, use o formulário do edital.',
     fonte:
       "src/modulos/editais/reativar-edital.tsx; src/lib/editais/reativar-edital.ts; src/modulos/editais/estado.ts (reativarEdital)",
     abrir: "nucleo",
@@ -6388,12 +6387,33 @@ export const VERBETES_AYA = Object.freeze([
       "status excepcional",
       "suspenso",
       "paralisado",
-      "edital cancelado",
       "como suspender um edital",
+      "como paralisar um edital",
     ],
     resposta:
-      "Status excepcional (Suspenso, Cancelado ou Paralisado) é para quando o cronograma não reflete a situação real do edital. Ele passa por cima do status calculado, exige motivo e data da decisão, e o motivo vai para o histórico do edital.",
+      'Status excepcional (Suspenso ou Paralisado) é para quando o cronograma não reflete a situação real do edital. Ele passa por cima do status calculado, exige motivo e data da decisão, e o motivo vai para o histórico do edital. Cancelar não é mais por aqui: é "Cancelar edital", no ⋯ da linha em Editais; no edital cancelado, o formulário mostra o status, o motivo e a data travados.',
     fonte: "src/lib/cronograma/cronograma-do-edital.ts",
+  },
+  {
+    arquivo: "regras-dos-editais.md",
+    titulo: "Cancelar um edital",
+    perguntas: [
+      "como cancelar um edital",
+      "cancelar edital",
+      "edital cancelado",
+      "edital foi cancelado",
+      "tirar lista de aprovados de edital cancelado",
+      "lista de aprovados de edital cancelado",
+      "desfazer cancelamento",
+      "descancelar edital",
+      "cancelado por engano",
+      "onde foi parar a lista do edital cancelado",
+    ],
+    resposta:
+      'Em Editais, o ⋯ da linha de um edital ativo tem "Cancelar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede a data da decisão (até hoje), o motivo (de 10 a 500 caracteres, sem CPF nem e-mail) e, se houver, o documento (ofício, processo SEI), e diz quantos candidatos tem a lista de aprovados vigente. Ao confirmar, o status vira "Cancelado" (com o motivo e a data), o edital vai para o Histórico e a lista de aprovados sai de circulação: some da Lista de aprovados, da Convocação, da Visão geral, dos painéis e das exportações, mas fica guardada no sistema, com os candidatos. Enquanto o edital estiver cancelado, nenhuma lista nova entra (importar a planilha ou publicar da Classificação dá "Edital cancelado"). Se a lista tiver candidato com status, matrícula ou sub judice, só quem substitui listas (administrador ou Administrador em Importação) cancela. O edital de treinamento não se cancela. Para voltar atrás, o ⋯ do edital cancelado tem "Desfazer cancelamento": pede o motivo, devolve o status de antes e a lista de aprovados. Cancelar e desfazer ficam registrados, com quem fez e quando, e vão ao histórico do cronograma do edital.',
+    fonte:
+      "src/modulos/editais/cancelar-edital.tsx; src/lib/editais/cancelar-edital.ts; supabase/migrations/20261209120000_cancelar_edital.sql",
+    abrir: "nucleo",
   },
   {
     arquivo: "regras-dos-editais.md",

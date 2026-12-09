@@ -4446,6 +4446,26 @@ $$;
 COMMENT ON FUNCTION private."FC_EDITAL_ANALISE_ENCERRADO"(p_planilha text, p_edital text, p_fim date) IS 'Regra do período das análises (20261111150000): o edital de análise está encerrado quando data_fim_analise é antes de hoje em Brasília (sem data, nunca), fora o edital com a avaliação no MONITORA.';
 
 --
+-- Name: FC_EDITAL_CANCELADO(uuid); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_EDITAL_CANCELADO"(p_edital uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (
+    select 1 from public."TB_CANCELAMENTO_EDITAL" c
+     where c."CO_MONITORAMENTO" = p_edital and c."DT_DESFEITO" is null
+  );
+$$;
+
+--
+-- Name: FUNCTION "FC_EDITAL_CANCELADO"(p_edital uuid); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_EDITAL_CANCELADO"(p_edital uuid) IS 'Verdadeiro se o edital tem cancelamento aberto em TB_CANCELAMENTO_EDITAL (20261209120000).';
+
+--
 -- Name: FC_EDITAL_EH_TREINAMENTO(uuid); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -16723,6 +16743,32 @@ $$;
 COMMENT ON FUNCTION private."FC_TG_HERDAR_CONVOCACAO"() IS 'Gatilho: candidato inserido com CO_CANDIDATO_ANTERIOR e status herda a data da convocação do anterior (publicação da lista da Classificação).';
 
 --
+-- Name: FC_TG_LISTA_DE_EDITAL_CANCELADO(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_TG_LISTA_DE_EDITAL_CANCELADO"() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if new.vigente is true
+     and (tg_op = 'INSERT' or old.vigente is not true or (new.ativo and not old.ativo))
+     and exists (select 1 from public."TB_CANCELAMENTO_EDITAL" c
+                  where c."CO_MONITORAMENTO"::text = new.edital_id and c."DT_DESFEITO" is null) then
+    raise exception 'Edital cancelado: não recebe lista de aprovados. Para publicar, desfaça o cancelamento em Editais.'
+      using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+--
+-- Name: FUNCTION "FC_TG_LISTA_DE_EDITAL_CANCELADO"(); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_TG_LISTA_DE_EDITAL_CANCELADO"() IS 'Gatilho TBA_LISTAAPROV_CANCELADO: edital com cancelamento aberto não recebe lista vigente nova (XLSX, Classificação, robô ou SQL), nem volta a dele a vigente ou ativa. 20261209120000.';
+
+--
 -- Name: FC_TG_LOTE_COM_FICHA(); Type: FUNCTION; Schema: private; Owner: -
 --
 
@@ -16778,6 +16824,29 @@ $$;
 --
 
 COMMENT ON FUNCTION private."FC_TG_NOME_VERSAO_IMUTAVEL"() IS 'Gatilho: o histórico de nomes das versões (TH_NOME_VERSAO_REGRA) não muda nem se apaga.';
+
+--
+-- Name: FC_TG_PEDIDO_DE_EDITAL_CANCELADO(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_TG_PEDIDO_DE_EDITAL_CANCELADO"() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if private."FC_EDITAL_CANCELADO"(new."CO_MONITORAMENTO") then
+    raise exception 'Edital cancelado: não recebe lista de aprovados. Para publicar, desfaça o cancelamento em Editais.'
+      using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+--
+-- Name: FUNCTION "FC_TG_PEDIDO_DE_EDITAL_CANCELADO"(); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_TG_PEDIDO_DE_EDITAL_CANCELADO"() IS 'Gatilho TBA_PEDCASLISTA_CANCELADO: recusa o pedido de nova versão da lista (pedir_casamento_da_lista, XLSX ou Classificação) de edital cancelado, antes de o robô do casamento rodar. 20261209120000.';
 
 --
 -- Name: FC_TG_PERIODO_EDITAL_ANALISE(); Type: FUNCTION; Schema: private; Owner: -
@@ -16990,6 +17059,35 @@ $$;
 --
 
 COMMENT ON FUNCTION private."FC_TG_SITUACAO_RECURSO"() IS 'Gatilho de TB_RECURSO_CANDIDATO: mudar a situação (fora REGISTRADO → EM_ANALISE_JURIDICA), o parecer ou a decisão exige recursos_parecer (42501).';
+
+--
+-- Name: FC_TG_STATUS_CANCELADO(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_TG_STATUS_CANCELADO"() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_novo boolean := lower(coalesce(new.status_override, new.status, '')) like '%cancel%';
+  v_antigo boolean := tg_op = 'UPDATE'
+                      and lower(coalesce(old.status_override, old.status, '')) like '%cancel%';
+begin
+  if v_novo is distinct from v_antigo
+     and not private."FC_EH_TREINAMENTO"(new."ST_TREINAMENTO")
+     and coalesce(current_setting('agsus.cancelamento_edital', true), '') <> 'sim' then
+    raise exception 'Cancelar um edital, ou desfazer o cancelamento, só por Editais (Cancelar edital), com a data e o motivo.'
+      using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+--
+-- Name: FUNCTION "FC_TG_STATUS_CANCELADO"(); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_TG_STATUS_CANCELADO"() IS 'Gatilho TBA_STATUS_CANCELADO: recusa pôr ou tirar "Cancelado" no status de um edital (status manual excepcional ou status) fora de cancelar_edital e desfazer_cancelamento_edital, que ligam agsus.cancelamento_edital na transação. O edital de treinamento passa (o reinício dele limpa o status). 20261209120000.';
 
 --
 -- Name: FC_TG_VERSAO_FONTE(); Type: FUNCTION; Schema: private; Owner: -
@@ -22067,6 +22165,157 @@ $$;
 COMMENT ON FUNCTION public.cancelar_ajuste_pontuacao(p_ajuste uuid, p_motivo text) IS 'Cancela o ajuste da pontuação proposto ou aprovado, com motivo (3 a 2.000 caracteres); cancelar o aprovado tira o ajuste da Classificação e desmarca "O recurso mudou a classificação". Só o parecer jurídico (42501). Histórico em TH_RECURSO_CANDIDATO (ajuste).';
 
 --
+-- Name: cancelar_edital(uuid, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    SET lock_timeout TO '5s'
+    AS $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+  v_documento text := nullif(btrim(coalesce(p_documento, '')), '');
+  v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_m public."TB_MONITORAMENTO_INDIGENA"%rowtype;
+  v_lista public."TB_LISTA_APROVADO"%rowtype;
+  v_candidatos integer := 0;
+  v_com_situacao integer := 0;
+  v_autor record;
+  v_id uuid;
+  v_cronograma jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sessão necessária' using errcode = '42501';
+  end if;
+  -- A mesma permissão de salvar o edital e, abaixo, a área.
+  if not (private.pode_recurso('nucleo', 2) or private.pode_recurso('calendario', 2)) then
+    raise exception 'Sem permissão para este recurso' using errcode = '42501';
+  end if;
+  if v_motivo is null or length(v_motivo) not between 10 and 500 then
+    raise exception 'Escreva o motivo (10 a 500 caracteres)' using errcode = '22023';
+  end if;
+  if v_documento is not null and length(v_documento) > 200 then
+    raise exception 'O documento tem até 200 caracteres' using errcode = '22023';
+  end if;
+  if not private."FC_TEXTO_SEGURO_DO_AVISO"(v_motivo)
+     or (v_documento is not null and not private."FC_TEXTO_SEGURO_DO_AVISO"(v_documento)) then
+    raise exception 'O motivo e o documento não podem ter CPF nem e-mail' using errcode = '22023';
+  end if;
+  if p_data_decisao is null or p_data_decisao < date '2015-01-01' or p_data_decisao > v_hoje then
+    raise exception 'Informe a data da decisão (até hoje)' using errcode = '22023';
+  end if;
+
+  select * into v_m from public."TB_MONITORAMENTO_INDIGENA" where id = p_edital for update;
+  if not found or not private."FC_PODE_VER_EDITAL"(p_edital) then
+    raise exception 'Edital não encontrado' using errcode = '22023';
+  end if;
+  if private."FC_EH_TREINAMENTO"(v_m."ST_TREINAMENTO") then
+    raise exception 'O edital de treinamento não se cancela: use Reiniciar treinamento' using errcode = '22023';
+  end if;
+  -- A mesma trava do salvar do edital.
+  if not pg_try_advisory_xact_lock(hashtext('cronograma:' || p_edital::text)::bigint) then
+    raise exception 'Outra alteração deste edital está em andamento' using errcode = '55P03';
+  end if;
+  if private."FC_EDITAL_CANCELADO"(p_edital) then
+    raise exception 'O edital já está cancelado' using errcode = '22023';
+  end if;
+
+  select * into v_lista
+    from public."TB_LISTA_APROVADO" l
+   where l.edital_id = p_edital::text and l.vigente is true
+   for update;
+  if found then
+    select count(*), count(*) filter (where c.status is not null
+                                         or nullif(btrim(c.matricula), '') is not null
+                                         or c.sub_judice)
+      into v_candidatos, v_com_situacao
+      from public."TB_CANDIDATO_APROVADO" c
+     where c.lista_id = v_lista.id and c.removido_em is null;
+    if v_com_situacao > 0 and not private."FC_PODE_SUBSTITUIR_LISTA"() then
+      raise exception 'A lista de aprovados tem candidato com status, matrícula ou sub judice: só quem substitui listas (administrador ou Importação nível administrador) cancela este edital.'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  select * into v_autor from private.autor_da_sessao();
+
+  insert into public."TB_CANCELAMENTO_EDITAL" (
+    "CO_MONITORAMENTO", "DT_DECISAO", "DS_MOTIVO", "DS_DOCUMENTO", "TP_ORIGEM",
+    "DS_STATUS_ANTERIOR", "CO_LISTA_APROVADO", "ST_LISTA_ATIVA", "QT_CANDIDATO_LISTA",
+    "CO_USUARIO", "DS_EMAIL_USUARIO", "NO_USUARIO")
+  values (
+    p_edital, p_data_decisao, v_motivo, v_documento, 'SISTEMA',
+    jsonb_build_object(
+      'status', v_m.status,
+      'etapa_override', v_m.etapa_override,
+      'status_override', v_m.status_override,
+      'status_override_motivo', v_m.status_override_motivo,
+      'status_override_data', v_m.status_override_data,
+      'status_override_previsao_retomada', v_m.status_override_previsao_retomada),
+    v_lista.id,
+    case when v_lista.id is null then null when v_lista.ativo then 'S' else 'N' end,
+    case when v_lista.id is null then null else v_candidatos end,
+    v_uid, v_autor.email, v_autor.nome)
+  returning "CO_CANCELAMENTO_EDITAL" into v_id;
+
+  -- A lista sai de circulação como em "remover lista": guardada, sem ser a vigente.
+  if v_lista.id is not null then
+    update public."TB_LISTA_APROVADO"
+       set vigente = false, ativo = false, substituido_por = v_uid, substituido_em = now(),
+           updated_at = now(),
+           "DS_EMAIL_SUBSTITUICAO" = v_autor.email, "NO_USUARIO_SUBSTITUICAO" = v_autor.nome
+     where id = v_lista.id;
+  end if;
+
+  perform set_config('agsus.cancelamento_edital', 'sim', true);
+  update public."TB_MONITORAMENTO_INDIGENA"
+     set status = 'Cancelado',
+         status_override = 'Cancelado',
+         status_override_motivo = v_motivo,
+         status_override_data = p_data_decisao,
+         status_override_previsao_retomada = null,
+         updated_by = v_uid,
+         updated_at = now()
+   where id = p_edital;
+  perform set_config('agsus.cancelamento_edital', '', true);
+
+  if v_lista.id is not null then
+    perform private."FC_ATUALIZAR_CONTRATADOS_DO_EDITAL"(p_edital);
+  end if;
+
+  v_cronograma := private.snapshot_monitoramento_cronograma(p_edital);
+  insert into public."TH_CRONOGRAMA_MONIT_INDIG" (
+    monitoramento_id, acao, motivo, created_by, created_by_email,
+    cronograma_antes, cronograma_depois, alteracoes, total_alteracoes)
+  values (
+    p_edital, 'status', 'Edital cancelado: ' || v_motivo, v_uid, v_autor.email,
+    v_cronograma, v_cronograma,
+    jsonb_build_array(jsonb_build_object('tipo', 'status', 'campo', 'status',
+                                         'antes', coalesce(v_m.status_override, v_m.status),
+                                         'depois', 'Cancelado')),
+    1);
+
+  return jsonb_build_object(
+    'id', v_id,
+    'edital_id', p_edital,
+    'edital', v_m.edital,
+    'data_decisao', p_data_decisao,
+    'cancelado_em', now(),
+    'lista_retirada', case when v_lista.id is null then null
+                           else jsonb_build_object('id', v_lista.id, 'candidatos', v_candidatos) end
+  );
+end;
+$$;
+
+--
+-- Name: FUNCTION cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text) IS 'Cancela o edital (20261209120000): grava TB_CANCELAMENTO_EDITAL (data da decisão até hoje, motivo de 10 a 500 e documento até 200, sem CPF nem e-mail), põe status e status manual excepcional "Cancelado" com o motivo e a data, retira a lista de aprovados vigente (vigente e ativo = false, guardada; contratados recalculados) e registra no histórico do cronograma (ação status). Exige quem edita editais (Núcleo ou Calendário, editor) e ver o edital; lista com candidato com status, matrícula ou sub judice exige também FC_PODE_SUBSTITUIR_LISTA. Recusa edital de treinamento e o já cancelado. Devolve {id, edital_id, edital, data_decisao, cancelado_em, lista_retirada: {id, candidatos} | null}.';
+
+--
 -- Name: cancelar_minha_solicitacao_acesso(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -24615,6 +24864,122 @@ $$;
 --
 
 COMMENT ON FUNCTION public.desfazer_alteracao_sub_judice(p_candidato_id uuid, p_observacao text) IS 'Desfaz a alteração judicial: volta à nota, modalidade e classificação do resultado publicado, recoloca na classificação e grava o histórico. Só aprovados = administrador e a área do edital.';
+
+--
+-- Name: desfazer_cancelamento_edital(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.desfazer_cancelamento_edital(p_edital uuid, p_motivo text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    SET lock_timeout TO '5s'
+    AS $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_motivo text := nullif(btrim(coalesce(p_motivo, '')), '');
+  v_m public."TB_MONITORAMENTO_INDIGENA"%rowtype;
+  v_c public."TB_CANCELAMENTO_EDITAL"%rowtype;
+  v_antes jsonb;
+  v_autor record;
+  v_lista_devolvida boolean := false;
+  v_cronograma jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sessão necessária' using errcode = '42501';
+  end if;
+  if not (private.pode_recurso('nucleo', 2) or private.pode_recurso('calendario', 2)) then
+    raise exception 'Sem permissão para este recurso' using errcode = '42501';
+  end if;
+  if v_motivo is null or length(v_motivo) not between 10 and 500 then
+    raise exception 'Escreva o motivo (10 a 500 caracteres)' using errcode = '22023';
+  end if;
+  if not private."FC_TEXTO_SEGURO_DO_AVISO"(v_motivo) then
+    raise exception 'O motivo não pode ter CPF nem e-mail' using errcode = '22023';
+  end if;
+
+  select * into v_m from public."TB_MONITORAMENTO_INDIGENA" where id = p_edital for update;
+  if not found or not private."FC_PODE_VER_EDITAL"(p_edital) then
+    raise exception 'Edital não encontrado' using errcode = '22023';
+  end if;
+  if not pg_try_advisory_xact_lock(hashtext('cronograma:' || p_edital::text)::bigint) then
+    raise exception 'Outra alteração deste edital está em andamento' using errcode = '55P03';
+  end if;
+  select * into v_c from public."TB_CANCELAMENTO_EDITAL"
+   where "CO_MONITORAMENTO" = p_edital and "DT_DESFEITO" is null
+   for update;
+  if not found then
+    raise exception 'O edital não está cancelado' using errcode = '22023';
+  end if;
+
+  select * into v_autor from private.autor_da_sessao();
+
+  -- Fecha primeiro: a trava da lista olha o cancelamento aberto.
+  update public."TB_CANCELAMENTO_EDITAL"
+     set "DT_DESFEITO" = now(), "DS_MOTIVO_DESFEITO" = v_motivo, "CO_USUARIO_DESFEITO" = v_uid,
+         "DS_EMAIL_USUARIO_DESFEITO" = v_autor.email, "NO_USUARIO_DESFEITO" = v_autor.nome
+   where "CO_CANCELAMENTO_EDITAL" = v_c."CO_CANCELAMENTO_EDITAL";
+
+  -- A lista retirada volta a ser a vigente, se nenhuma outra tomou o lugar.
+  if v_c."CO_LISTA_APROVADO" is not null
+     and not exists (select 1 from public."TB_LISTA_APROVADO" l
+                      where l.edital_id = p_edital::text and l.vigente is true) then
+    update public."TB_LISTA_APROVADO"
+       set vigente = true, ativo = (v_c."ST_LISTA_ATIVA" = 'S'), substituido_por = null,
+           substituido_em = null, "DS_EMAIL_SUBSTITUICAO" = null, "NO_USUARIO_SUBSTITUICAO" = null,
+           updated_at = now()
+     where id = v_c."CO_LISTA_APROVADO" and vigente is false;
+    v_lista_devolvida := found;
+  end if;
+
+  -- O status de antes; sem ele (origem MIGRACAO), sai o status manual e fica "Em andamento" até o
+  -- próximo salvar do edital recalcular pelas datas.
+  v_antes := v_c."DS_STATUS_ANTERIOR";
+  perform set_config('agsus.cancelamento_edital', 'sim', true);
+  update public."TB_MONITORAMENTO_INDIGENA"
+     set status = case when v_antes ? 'status' then v_antes ->> 'status' else 'Em andamento' end,
+         etapa_override = case when v_antes ? 'etapa_override' then v_antes ->> 'etapa_override'
+                               else etapa_override end,
+         status_override = v_antes ->> 'status_override',
+         status_override_motivo = v_antes ->> 'status_override_motivo',
+         status_override_data = (v_antes ->> 'status_override_data')::date,
+         status_override_previsao_retomada = (v_antes ->> 'status_override_previsao_retomada')::date,
+         updated_by = v_uid,
+         updated_at = now()
+   where id = p_edital;
+  perform set_config('agsus.cancelamento_edital', '', true);
+
+  if v_lista_devolvida then
+    perform private."FC_ATUALIZAR_CONTRATADOS_DO_EDITAL"(p_edital);
+  end if;
+
+  v_cronograma := private.snapshot_monitoramento_cronograma(p_edital);
+  insert into public."TH_CRONOGRAMA_MONIT_INDIG" (
+    monitoramento_id, acao, motivo, created_by, created_by_email,
+    cronograma_antes, cronograma_depois, alteracoes, total_alteracoes)
+  values (
+    p_edital, 'status', 'Cancelamento desfeito: ' || v_motivo, v_uid, v_autor.email,
+    v_cronograma, v_cronograma,
+    jsonb_build_array(jsonb_build_object('tipo', 'status', 'campo', 'status',
+                                         'antes', 'Cancelado',
+                                         'depois', coalesce(v_antes ->> 'status_override',
+                                                            v_antes ->> 'status', 'Em andamento'))),
+    1);
+
+  return jsonb_build_object(
+    'id', v_c."CO_CANCELAMENTO_EDITAL",
+    'edital_id', p_edital,
+    'edital', v_m.edital,
+    'desfeito_em', now(),
+    'lista_devolvida', v_lista_devolvida
+  );
+end;
+$$;
+
+--
+-- Name: FUNCTION desfazer_cancelamento_edital(p_edital uuid, p_motivo text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.desfazer_cancelamento_edital(p_edital uuid, p_motivo text) IS 'Desfaz o cancelamento aberto do edital (20261209120000): fecha a linha de TB_CANCELAMENTO_EDITAL com o motivo (10 a 500, sem CPF nem e-mail), devolve a lista retirada (vigente, com o ativo de antes) se nenhuma outra for a vigente, volta o status de antes (DS_STATUS_ANTERIOR; sem ele, sai o status manual e fica "Em andamento") e registra no histórico do cronograma. Mesma permissão de cancelar_edital. Devolve {id, edital_id, edital, desfeito_em, lista_devolvida}.';
 
 --
 -- Name: desfazer_coordenada_mapa_projetos(bigint, text); Type: FUNCTION; Schema: public; Owner: -
@@ -35057,6 +35422,92 @@ $$;
 --
 
 COMMENT ON FUNCTION public.obter_calculo_classificacao(p_pedido uuid, p_com_retrato boolean) IS 'A tela acompanha o pedido de cálculo (20261023200000): situação, mensagem, quando, o hash e, com p_com_retrato e a situação PRONTO, o retrato calculado pelo Python (com os nomes, como a lista). Classificação editor do edital.';
+
+--
+-- Name: obter_cancelamento_do_edital(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.obter_cancelamento_do_edital(p_edital uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_m public."TB_MONITORAMENTO_INDIGENA"%rowtype;
+  v_lista jsonb;
+  v_atual jsonb;
+  v_historico jsonb;
+  v_edita boolean;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sessão necessária' using errcode = '42501';
+  end if;
+  if not (private.pode_recurso('nucleo', 1) or private.pode_recurso('calendario', 1)) then
+    raise exception 'Sem permissão para este recurso' using errcode = '42501';
+  end if;
+  select * into v_m from public."TB_MONITORAMENTO_INDIGENA" where id = p_edital;
+  if not found or not private."FC_PODE_VER_EDITAL"(p_edital) then
+    raise exception 'Edital não encontrado' using errcode = '22023';
+  end if;
+  v_edita := private.pode_recurso('nucleo', 2) or private.pode_recurso('calendario', 2);
+
+  select jsonb_build_object(
+           'id', l.id,
+           'ativa', l.ativo,
+           'origem', l."TP_ORIGEM",
+           'importada_em', l.importado_em,
+           'candidatos', count(c.id),
+           'com_situacao', count(c.id) filter (where c.status is not null
+                                                  or nullif(btrim(c.matricula), '') is not null
+                                                  or c.sub_judice))
+    into v_lista
+    from public."TB_LISTA_APROVADO" l
+    left join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+   where l.edital_id = p_edital::text and l.vigente is true
+   group by l.id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', c."CO_CANCELAMENTO_EDITAL",
+           'data_decisao', c."DT_DECISAO",
+           'motivo', c."DS_MOTIVO",
+           'documento', c."DS_DOCUMENTO",
+           'origem', c."TP_ORIGEM",
+           'registrado_em', c."DT_REGISTRO",
+           'registrado_por', c."NO_USUARIO",
+           'lista_retirada', c."CO_LISTA_APROVADO" is not null,
+           'candidatos_da_lista', c."QT_CANDIDATO_LISTA",
+           'desfeito_em', c."DT_DESFEITO",
+           'motivo_desfeito', c."DS_MOTIVO_DESFEITO",
+           'desfeito_por', c."NO_USUARIO_DESFEITO"
+         ) order by c."DT_REGISTRO" desc), '[]'::jsonb)
+    into v_historico
+    from public."TB_CANCELAMENTO_EDITAL" c
+   where c."CO_MONITORAMENTO" = p_edital;
+
+  select h.value into v_atual
+    from jsonb_array_elements(v_historico) h
+   where h.value ->> 'desfeito_em' is null
+   limit 1;
+
+  return jsonb_build_object(
+    'edital_id', v_m.id,
+    'edital', v_m.edital,
+    'treinamento', private."FC_EH_TREINAMENTO"(v_m."ST_TREINAMENTO"),
+    'cancelado', v_atual is not null,
+    'atual', v_atual,
+    'historico', v_historico,
+    'lista_vigente', v_lista,
+    'pode_cancelar', v_edita and v_atual is null and not private."FC_EH_TREINAMENTO"(v_m."ST_TREINAMENTO"),
+    'pode_desfazer', v_edita and v_atual is not null,
+    'pode_retirar_lista_com_situacao', private."FC_PODE_SUBSTITUIR_LISTA"()
+  );
+end;
+$$;
+
+--
+-- Name: FUNCTION obter_cancelamento_do_edital(p_edital uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.obter_cancelamento_do_edital(p_edital uuid) IS 'Para a tela de Editais (20261209120000): o cancelamento aberto (atual) e o histórico do edital, a lista de aprovados vigente (id, ativa, origem, importada_em, candidatos, com_situacao = com status, matrícula ou sub judice) e o que quem chama pode fazer (pode_cancelar, pode_desfazer, pode_retirar_lista_com_situacao). Exige Núcleo ou Calendário (leitor) e ver o edital.';
 
 --
 -- Name: obter_casamento_da_lista(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -51139,6 +51590,201 @@ COMMENT ON COLUMN public."TB_CALCULO_RELATORIO_PAINEL"."DS_AVISOS" IS 'Avisos da
 COMMENT ON COLUMN public."TB_CALCULO_RELATORIO_PAINEL"."CO_USUARIO_CALCULO" IS 'Quem pediu o cálculo (auth.users); nulo quando foi o cron';
 
 --
+-- Name: TB_CANCELAMENTO_EDITAL; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."TB_CANCELAMENTO_EDITAL" (
+    "CO_CANCELAMENTO_EDITAL" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "CO_MONITORAMENTO" uuid NOT NULL,
+    "DT_DECISAO" date NOT NULL,
+    "DS_MOTIVO" character varying(500) NOT NULL,
+    "DS_DOCUMENTO" character varying(200),
+    "TP_ORIGEM" character varying(10) DEFAULT 'SISTEMA'::character varying NOT NULL,
+    "DS_STATUS_ANTERIOR" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "CO_LISTA_APROVADO" uuid,
+    "ST_LISTA_ATIVA" character varying(1),
+    "QT_CANDIDATO_LISTA" integer,
+    "CO_USUARIO" uuid,
+    "DS_EMAIL_USUARIO" character varying(320),
+    "NO_USUARIO" character varying(255),
+    "DT_REGISTRO" timestamp with time zone DEFAULT now() NOT NULL,
+    "DT_DESFEITO" timestamp with time zone,
+    "DS_MOTIVO_DESFEITO" character varying(500),
+    "CO_USUARIO_DESFEITO" uuid,
+    "DS_EMAIL_USUARIO_DESFEITO" character varying(320),
+    "NO_USUARIO_DESFEITO" character varying(255),
+    CONSTRAINT "CK_CANCELEDITAL_AUTOR" CHECK (((("TP_ORIGEM")::text = 'MIGRACAO'::text) OR ("CO_USUARIO" IS NOT NULL))),
+    CONSTRAINT "CK_CANCELEDITAL_DESFEITO" CHECK (((("DT_DESFEITO" IS NULL) AND ("DS_MOTIVO_DESFEITO" IS NULL) AND ("CO_USUARIO_DESFEITO" IS NULL)) OR (("DT_DESFEITO" IS NOT NULL) AND ((length(btrim(("DS_MOTIVO_DESFEITO")::text)) >= 10) AND (length(btrim(("DS_MOTIVO_DESFEITO")::text)) <= 500))))),
+    CONSTRAINT "CK_CANCELEDITAL_DSMOTIVO" CHECK (((length(btrim(("DS_MOTIVO")::text)) >= 10) AND (length(btrim(("DS_MOTIVO")::text)) <= 500))),
+    CONSTRAINT "CK_CANCELEDITAL_DTDECISAO" CHECK ((("DT_DECISAO" >= '2015-01-01'::date) AND ("DT_DECISAO" <= '2100-12-31'::date))),
+    CONSTRAINT "CK_CANCELEDITAL_STATUSANTERIOR" CHECK ((jsonb_typeof("DS_STATUS_ANTERIOR") = 'object'::text)),
+    CONSTRAINT "CK_CANCELEDITAL_STLISTAATIVA" CHECK (((("CO_LISTA_APROVADO" IS NULL) AND ("ST_LISTA_ATIVA" IS NULL)) OR (("CO_LISTA_APROVADO" IS NOT NULL) AND (("ST_LISTA_ATIVA")::text = ANY ((ARRAY['S'::character varying, 'N'::character varying])::text[]))))),
+    CONSTRAINT "CK_CANCELEDITAL_TPORIGEM" CHECK ((("TP_ORIGEM")::text = ANY ((ARRAY['SISTEMA'::character varying, 'MIGRACAO'::character varying])::text[])))
+);
+
+--
+-- Name: TABLE "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public."TB_CANCELAMENTO_EDITAL" IS 'Cancelamentos de edital (20261209120000): a decisão (data, motivo, documento), quem registrou, o status de antes e a lista de aprovados retirada; desfazer fecha a linha com quem, quando e o motivo. Um aberto por edital (UK_CANCELEDITAL_ABERTO); nada se apaga. Escrita só por cancelar_edital e desfazer_cancelamento_edital.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."CO_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."CO_CANCELAMENTO_EDITAL" IS 'Identificador do cancelamento.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."CO_MONITORAMENTO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."CO_MONITORAMENTO" IS 'Edital cancelado (TB_MONITORAMENTO_INDIGENA.id).';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DT_DECISAO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DT_DECISAO" IS 'Data da decisão de cancelar (a do ato), copiada para status_override_data do edital.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_MOTIVO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_MOTIVO" IS 'Motivo do cancelamento (10 a 500 caracteres, sem CPF nem e-mail), copiado para status_override_motivo do edital.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_DOCUMENTO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_DOCUMENTO" IS 'Documento que formaliza o cancelamento (ofício, processo SEI), opcional, até 200 caracteres.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."TP_ORIGEM"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."TP_ORIGEM" IS 'SISTEMA (pela tela de Editais) ou MIGRACAO (edital que já estava "Cancelado" em 09/12/2026, sem autor registrado).';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_STATUS_ANTERIOR"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_STATUS_ANTERIOR" IS 'O status do edital antes do cancelamento (status, etapa_override e status_override com motivo, data e previsão de retomada), devolvido ao desfazer. JSON objeto.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."CO_LISTA_APROVADO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."CO_LISTA_APROVADO" IS 'Lista de aprovados vigente retirada pelo cancelamento (TB_LISTA_APROVADO.id); nulo se o edital não tinha lista.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."ST_LISTA_ATIVA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."ST_LISTA_ATIVA" IS 'S/N: a lista retirada estava ativa; ao desfazer, ela volta assim. Nulo sem lista.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."QT_CANDIDATO_LISTA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."QT_CANDIDATO_LISTA" IS 'Candidatos (não removidos) da lista retirada, no momento do cancelamento.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."CO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."CO_USUARIO" IS 'Quem registrou o cancelamento (auth.uid); nulo só na origem MIGRACAO.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_EMAIL_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_EMAIL_USUARIO" IS 'E-mail de quem registrou, copiado da sessão.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."NO_USUARIO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."NO_USUARIO" IS 'Nome de quem registrou, copiado do perfil.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DT_REGISTRO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DT_REGISTRO" IS 'Quando o cancelamento foi registrado no sistema.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DT_DESFEITO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DT_DESFEITO" IS 'Quando o cancelamento foi desfeito; nulo = edital cancelado.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_MOTIVO_DESFEITO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_MOTIVO_DESFEITO" IS 'Motivo de desfazer o cancelamento (10 a 500 caracteres).';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."CO_USUARIO_DESFEITO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."CO_USUARIO_DESFEITO" IS 'Quem desfez o cancelamento (auth.uid).';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."DS_EMAIL_USUARIO_DESFEITO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."DS_EMAIL_USUARIO_DESFEITO" IS 'E-mail de quem desfez, copiado da sessão.';
+
+--
+-- Name: COLUMN "TB_CANCELAMENTO_EDITAL"."NO_USUARIO_DESFEITO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_CANCELAMENTO_EDITAL"."NO_USUARIO_DESFEITO" IS 'Nome de quem desfez, copiado do perfil.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_AUTOR" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_AUTOR" ON public."TB_CANCELAMENTO_EDITAL" IS 'Pela tela sempre há autor; só a origem MIGRACAO fica sem.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_DESFEITO" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_DESFEITO" ON public."TB_CANCELAMENTO_EDITAL" IS 'Desfazer exige data e motivo de 10 a 500 caracteres; aberto não tem nada do desfazer.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_DSMOTIVO" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_DSMOTIVO" ON public."TB_CANCELAMENTO_EDITAL" IS 'Motivo de 10 a 500 caracteres.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_DTDECISAO" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_DTDECISAO" ON public."TB_CANCELAMENTO_EDITAL" IS 'Data da decisão entre 2015 e 2100, como as datas do edital.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_STATUSANTERIOR" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_STATUSANTERIOR" ON public."TB_CANCELAMENTO_EDITAL" IS 'O status de antes é um objeto JSON.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_STLISTAATIVA" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_STLISTAATIVA" ON public."TB_CANCELAMENTO_EDITAL" IS 'Com lista retirada, S ou N; sem lista, nulo.';
+
+--
+-- Name: CONSTRAINT "CK_CANCELEDITAL_TPORIGEM" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_CANCELEDITAL_TPORIGEM" ON public."TB_CANCELAMENTO_EDITAL" IS 'SISTEMA ou MIGRACAO.';
+
+--
 -- Name: TB_CASO_AVISO_CONFERENCIA; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -65071,6 +65717,19 @@ ALTER TABLE ONLY public."TB_CALCULO_RELATORIO_PAINEL"
     ADD CONSTRAINT "PK_TB_CALCULO_RELATORIO_PAINEL" PRIMARY KEY ("CO_AREA", "CO_RELATORIO");
 
 --
+-- Name: TB_CANCELAMENTO_EDITAL PK_TB_CANCELAMENTO_EDITAL; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TB_CANCELAMENTO_EDITAL"
+    ADD CONSTRAINT "PK_TB_CANCELAMENTO_EDITAL" PRIMARY KEY ("CO_CANCELAMENTO_EDITAL");
+
+--
+-- Name: CONSTRAINT "PK_TB_CANCELAMENTO_EDITAL" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "PK_TB_CANCELAMENTO_EDITAL" ON public."TB_CANCELAMENTO_EDITAL" IS 'Um identificador por cancelamento.';
+
+--
 -- Name: TB_CASO_AVISO_CONFERENCIA PK_TB_CASO_AVISO_CONFERENCIA; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -67557,6 +68216,30 @@ CREATE INDEX "IN_FKAVISOCONF_COMONITOR" ON public."TB_AVISO_CONFERENCIA" USING b
 COMMENT ON INDEX public."IN_FKAVISOCONF_COMONITOR" IS 'Chave estrangeira para TB_MONITORAMENTO_INDIGENA.';
 
 --
+-- Name: IN_FKCANCELEDITAL_LISTAAPROV; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IN_FKCANCELEDITAL_LISTAAPROV" ON public."TB_CANCELAMENTO_EDITAL" USING btree ("CO_LISTA_APROVADO") WHERE ("CO_LISTA_APROVADO" IS NOT NULL);
+
+--
+-- Name: INDEX "IN_FKCANCELEDITAL_LISTAAPROV"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public."IN_FKCANCELEDITAL_LISTAAPROV" IS 'Índice da FK da lista retirada.';
+
+--
+-- Name: IN_FKCANCELEDITAL_MONIT; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IN_FKCANCELEDITAL_MONIT" ON public."TB_CANCELAMENTO_EDITAL" USING btree ("CO_MONITORAMENTO", "DT_REGISTRO" DESC);
+
+--
+-- Name: INDEX "IN_FKCANCELEDITAL_MONIT"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public."IN_FKCANCELEDITAL_MONIT" IS 'Histórico dos cancelamentos de um edital, do mais recente.';
+
+--
 -- Name: IN_FKCANDAPROVADO_ANALISE; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -69027,6 +69710,18 @@ CREATE UNIQUE INDEX "UK_APELIDORESPONSAVEL_APELIDOAREA" ON public."TB_APELIDO_RE
 COMMENT ON INDEX public."UK_APELIDORESPONSAVEL_APELIDOAREA" IS 'Um apelido por área (e um geral).';
 
 --
+-- Name: UK_CANCELEDITAL_ABERTO; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "UK_CANCELEDITAL_ABERTO" ON public."TB_CANCELAMENTO_EDITAL" USING btree ("CO_MONITORAMENTO") WHERE ("DT_DESFEITO" IS NULL);
+
+--
+-- Name: INDEX "UK_CANCELEDITAL_ABERTO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public."UK_CANCELEDITAL_ABERTO" IS 'No máximo um cancelamento aberto (não desfeito) por edital.';
+
+--
 -- Name: UK_DECISAOLOTE_ATIVA; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -69477,10 +70172,46 @@ ALTER TABLE private."TL_ALTERACAO_CACHE" ENABLE ALWAYS TRIGGER "TG_VERSAO_FONTE_
 CREATE TRIGGER "TBA_ANALISE_CURRICULAR" BEFORE INSERT OR UPDATE OF grupo, "CO_AREA" ON public."TB_ANALISE_CURRICULAR" FOR EACH ROW EXECUTE FUNCTION private."FC_DEFINIR_AREA_ANALISE"();
 
 --
+-- Name: TB_LISTA_APROVADO TBA_LISTAAPROV_CANCELADO; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TBA_LISTAAPROV_CANCELADO" BEFORE INSERT OR UPDATE OF vigente, ativo ON public."TB_LISTA_APROVADO" FOR EACH ROW EXECUTE FUNCTION private."FC_TG_LISTA_DE_EDITAL_CANCELADO"();
+
+--
+-- Name: TRIGGER "TBA_LISTAAPROV_CANCELADO" ON "TB_LISTA_APROVADO"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER "TBA_LISTAAPROV_CANCELADO" ON public."TB_LISTA_APROVADO" IS 'Edital cancelado não recebe nem reativa lista de aprovados (private."FC_TG_LISTA_DE_EDITAL_CANCELADO"). 20261209120000.';
+
+--
 -- Name: TB_MONITORAMENTO_INDIGENA TBA_MONITORAMENTO_INDIGENA; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER "TBA_MONITORAMENTO_INDIGENA" BEFORE INSERT OR UPDATE OF responsavel, unidade, "CO_AREA" ON public."TB_MONITORAMENTO_INDIGENA" FOR EACH ROW EXECUTE FUNCTION private."FC_DEFINIR_AREA_EDITAL"();
+
+--
+-- Name: TB_PEDIDO_CASAMENTO_LISTA TBA_PEDCASLISTA_CANCELADO; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TBA_PEDCASLISTA_CANCELADO" BEFORE INSERT ON public."TB_PEDIDO_CASAMENTO_LISTA" FOR EACH ROW EXECUTE FUNCTION private."FC_TG_PEDIDO_DE_EDITAL_CANCELADO"();
+
+--
+-- Name: TRIGGER "TBA_PEDCASLISTA_CANCELADO" ON "TB_PEDIDO_CASAMENTO_LISTA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER "TBA_PEDCASLISTA_CANCELADO" ON public."TB_PEDIDO_CASAMENTO_LISTA" IS 'Pedido de lista nova de edital cancelado é recusado (private."FC_TG_PEDIDO_DE_EDITAL_CANCELADO"). 20261209120000.';
+
+--
+-- Name: TB_MONITORAMENTO_INDIGENA TBA_STATUS_CANCELADO; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "TBA_STATUS_CANCELADO" BEFORE INSERT OR UPDATE OF status, status_override ON public."TB_MONITORAMENTO_INDIGENA" FOR EACH ROW EXECUTE FUNCTION private."FC_TG_STATUS_CANCELADO"();
+
+--
+-- Name: TRIGGER "TBA_STATUS_CANCELADO" ON "TB_MONITORAMENTO_INDIGENA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER "TBA_STATUS_CANCELADO" ON public."TB_MONITORAMENTO_INDIGENA" IS 'Pôr ou tirar "Cancelado" no status só pelas RPCs do cancelamento (private."FC_TG_STATUS_CANCELADO"). 20261209120000.';
 
 --
 -- Name: TL_ACESSO_FICHA_ANALISE TG_ACESSOFICHA_IMUTAVEL; Type: TRIGGER; Schema: public; Owner: -
@@ -72980,6 +73711,19 @@ ALTER TABLE ONLY public."TH_PUBLICACAO_APROVADO"
 COMMENT ON CONSTRAINT "FK_LISTAAPROVADO_PUBAPROVADO" ON public."TH_PUBLICACAO_APROVADO" IS 'Lista que entrou em vigor.';
 
 --
+-- Name: TB_CANCELAMENTO_EDITAL FK_LISTAAPROV_CANCELEDITAL; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TB_CANCELAMENTO_EDITAL"
+    ADD CONSTRAINT "FK_LISTAAPROV_CANCELEDITAL" FOREIGN KEY ("CO_LISTA_APROVADO") REFERENCES public."TB_LISTA_APROVADO"(id);
+
+--
+-- Name: CONSTRAINT "FK_LISTAAPROV_CANCELEDITAL" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "FK_LISTAAPROV_CANCELEDITAL" ON public."TB_CANCELAMENTO_EDITAL" IS 'Lista de aprovados retirada.';
+
+--
 -- Name: TB_AGENDA_ENTREVISTA FK_LISTACLASSIF_AGENDAENTREV; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -73142,6 +73886,19 @@ ALTER TABLE ONLY public."TB_CATEGORIA_CONVOCACAO"
 
 ALTER TABLE ONLY public."TB_CONVOCACAO_EDITAL"
     ADD CONSTRAINT "FK_MODELO_CONVOCACAO_EDITAL" FOREIGN KEY ("CO_MODELO") REFERENCES public."TB_MODELO_CONVOCACAO"("CO_MODELO") ON DELETE SET NULL;
+
+--
+-- Name: TB_CANCELAMENTO_EDITAL FK_MONITINDIG_CANCELEDITAL; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TB_CANCELAMENTO_EDITAL"
+    ADD CONSTRAINT "FK_MONITINDIG_CANCELEDITAL" FOREIGN KEY ("CO_MONITORAMENTO") REFERENCES public."TB_MONITORAMENTO_INDIGENA"(id);
+
+--
+-- Name: CONSTRAINT "FK_MONITINDIG_CANCELEDITAL" ON "TB_CANCELAMENTO_EDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "FK_MONITINDIG_CANCELEDITAL" ON public."TB_CANCELAMENTO_EDITAL" IS 'Edital cancelado.';
 
 --
 -- Name: RL_COORDENACAO_EDITAL FK_MONITINDIG_COORDEDITAL; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -75061,6 +75818,12 @@ ALTER TABLE public."TB_BRIDGE_AYA" ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public."TB_CALCULO_RELATORIO_PAINEL" ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: TB_CANCELAMENTO_EDITAL; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public."TB_CANCELAMENTO_EDITAL" ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: TB_CANDIDATO_APROVADO; Type: ROW SECURITY; Schema: public; Owner: -
@@ -77061,6 +77824,12 @@ GRANT ALL ON FUNCTION private."FC_EDITAIS_VISIVEIS"() TO authenticated;
 REVOKE ALL ON FUNCTION private."FC_EDITAL_ANALISE_ENCERRADO"(p_planilha text, p_edital text, p_fim date) FROM PUBLIC;
 
 --
+-- Name: FUNCTION "FC_EDITAL_CANCELADO"(p_edital uuid); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_EDITAL_CANCELADO"(p_edital uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION "FC_EDITAL_EH_TREINAMENTO"(p_edital uuid); Type: ACL; Schema: private; Owner: -
 --
 
@@ -78579,6 +79348,12 @@ REVOKE ALL ON FUNCTION private."FC_TG_FUNDAMENTO_IMUTAVEL"() FROM PUBLIC;
 REVOKE ALL ON FUNCTION private."FC_TG_HERDAR_CONVOCACAO"() FROM PUBLIC;
 
 --
+-- Name: FUNCTION "FC_TG_LISTA_DE_EDITAL_CANCELADO"(); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_TG_LISTA_DE_EDITAL_CANCELADO"() FROM PUBLIC;
+
+--
 -- Name: FUNCTION "FC_TG_LOTE_COM_FICHA"(); Type: ACL; Schema: private; Owner: -
 --
 
@@ -78589,6 +79364,12 @@ REVOKE ALL ON FUNCTION private."FC_TG_LOTE_COM_FICHA"() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION private."FC_TG_NOME_VERSAO_IMUTAVEL"() FROM PUBLIC;
+
+--
+-- Name: FUNCTION "FC_TG_PEDIDO_DE_EDITAL_CANCELADO"(); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_TG_PEDIDO_DE_EDITAL_CANCELADO"() FROM PUBLIC;
 
 --
 -- Name: FUNCTION "FC_TG_PERIODO_EDITAL_ANALISE"(); Type: ACL; Schema: private; Owner: -
@@ -78631,6 +79412,12 @@ REVOKE ALL ON FUNCTION private."FC_TG_REGRA_TRIAGEM_IMUTAVEL"() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION private."FC_TG_SITUACAO_RECURSO"() FROM PUBLIC;
+
+--
+-- Name: FUNCTION "FC_TG_STATUS_CANCELADO"(); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_TG_STATUS_CANCELADO"() FROM PUBLIC;
 
 --
 -- Name: FUNCTION "FC_TG_VERSAO_FONTE"(); Type: ACL; Schema: private; Owner: -
@@ -79195,6 +79982,13 @@ GRANT ALL ON FUNCTION public.cancelar_ajuste_pontuacao(p_ajuste uuid, p_motivo t
 GRANT ALL ON FUNCTION public.cancelar_ajuste_pontuacao(p_ajuste uuid, p_motivo text) TO service_role;
 
 --
+-- Name: FUNCTION cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cancelar_edital(p_edital uuid, p_data_decisao date, p_motivo text, p_documento text) TO authenticated;
+
+--
 -- Name: FUNCTION cancelar_minha_solicitacao_acesso(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -79535,6 +80329,13 @@ GRANT ALL ON FUNCTION public.desconvocar_da_entrevista(p_entrevista uuid, p_moti
 
 REVOKE ALL ON FUNCTION public.desfazer_alteracao_sub_judice(p_candidato_id uuid, p_observacao text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.desfazer_alteracao_sub_judice(p_candidato_id uuid, p_observacao text) TO authenticated;
+
+--
+-- Name: FUNCTION desfazer_cancelamento_edital(p_edital uuid, p_motivo text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.desfazer_cancelamento_edital(p_edital uuid, p_motivo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.desfazer_cancelamento_edital(p_edital uuid, p_motivo text) TO authenticated;
 
 --
 -- Name: FUNCTION desfazer_coordenada_mapa_projetos(p_historico bigint, p_motivo text); Type: ACL; Schema: public; Owner: -
@@ -80595,6 +81396,13 @@ GRANT ALL ON FUNCTION public.obter_branding_acesso_publico() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.obter_calculo_classificacao(p_pedido uuid, p_com_retrato boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.obter_calculo_classificacao(p_pedido uuid, p_com_retrato boolean) TO authenticated;
+
+--
+-- Name: FUNCTION obter_cancelamento_do_edital(p_edital uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.obter_cancelamento_do_edital(p_edital uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.obter_cancelamento_do_edital(p_edital uuid) TO authenticated;
 
 --
 -- Name: FUNCTION obter_casamento_da_lista(p_pedido uuid); Type: ACL; Schema: public; Owner: -

@@ -2896,17 +2896,29 @@ bloco("componentes/nucleo-treinamento", () => {
   });
 });
 
-bloco("componentes/nucleo-reativar-edital", () => {
+bloco("componentes/nucleo-reativar-e-cancelar-edital", () => {
   /*
     Reativar edital: no "⋯" da linha do Histórico, só para quem edita
     editais. O modal lê o cronograma, pede motivo, nova data de fim e o nome
     da etapa, e grava pela mesma RPC do formulário
     (`salvar_monitoramento_com_cronograma_v2`), com o motivo no histórico.
-    Cancelado e cálculo manual só explicam. "Agora" é 24/11/2026.
+    Cálculo manual só explica. O cancelado não se reativa: tem "Desfazer
+    cancelamento".
+
+    Cancelar edital (20261209120000): no "⋯" do edital ativo, só para quem
+    edita editais. O modal lê `obter_cancelamento_do_edital`, pede a data da
+    decisão (até hoje), o motivo e o documento, diz quantos aprovados saem e
+    grava por `cancelar_edital`; no cancelado, mostra a decisão e desfaz por
+    `desfazer_cancelamento_edital` com o motivo. "Agora" é 24/11/2026.
   */
   const AGORA = new Date("2026-11-24T15:00:00Z");
 
-  beforeAll(() => import("../src/modulos/editais/reativar-edital.tsx"));
+  beforeAll(() =>
+    Promise.all([
+      import("../src/modulos/editais/reativar-edital.tsx"),
+      import("../src/modulos/editais/cancelar-edital.tsx"),
+    ]),
+  );
 
   const LINHAS = () => [
     {
@@ -2966,11 +2978,15 @@ bloco("componentes/nucleo-reativar-edital", () => {
     listaAtiva = false,
     listasComErro = false,
     ativarComErro = false,
+    comSituacao = 0,
+    podeRetirar = false,
   }: {
     manual?: boolean;
     listaAtiva?: boolean;
     listasComErro?: boolean;
     ativarComErro?: boolean;
+    comSituacao?: number;
+    podeRetirar?: boolean;
   } = {}) {
     return {
       auth: authFalso("x"),
@@ -3020,6 +3036,59 @@ bloco("componentes/nucleo-reativar-edital", () => {
           if (nome === "salvar_monitoramento_com_cronograma_v2")
             return {
               data: { ok: true, registro: { id: "concluido" } },
+              error: null,
+            };
+          if (nome === "obter_cancelamento_do_edital") {
+            const cancelado = _argumentos?.p_edital === "cancelado";
+            const atual = {
+              id: "canc-16",
+              data_decisao: "2026-10-22",
+              motivo: "Decisão do conselho distrital.",
+              documento: "Ofício 1/2026",
+              origem: "SISTEMA",
+              registrado_em: "2026-10-23T10:00:00Z",
+              registrado_por: "Pessoa Fictícia",
+              lista_retirada: true,
+              candidatos_da_lista: 57,
+              desfeito_em: null,
+              motivo_desfeito: null,
+              desfeito_por: null,
+            };
+            return {
+              data: {
+                edital_id: _argumentos?.p_edital,
+                edital: cancelado ? "16/2025" : "40/2026",
+                treinamento: false,
+                cancelado,
+                atual: cancelado ? atual : null,
+                historico: cancelado ? [atual] : [],
+                lista_vigente: cancelado
+                  ? null
+                  : {
+                      id: "lista-40",
+                      ativa: true,
+                      candidatos: 12,
+                      com_situacao: comSituacao,
+                    },
+                pode_cancelar: !cancelado,
+                pode_desfazer: cancelado,
+                pode_retirar_lista_com_situacao: podeRetirar,
+              },
+              error: null,
+            };
+          }
+          if (nome === "cancelar_edital")
+            return {
+              data: {
+                id: "canc-40",
+                edital_id: "ativo",
+                lista_retirada: { id: "lista-40", candidatos: 12 },
+              },
+              error: null,
+            };
+          if (nome === "desfazer_cancelamento_edital")
+            return {
+              data: { id: "canc-16", lista_devolvida: true },
               error: null,
             };
           return { data: null, error: { message: `RPC inesperada: ${nome}` } };
@@ -3119,7 +3188,7 @@ bloco("componentes/nucleo-reativar-edital", () => {
     await clicar(vista("historico"));
     await esperar(() => linha("concluido"));
     expect(await botaoReativar("concluido")).toBeTruthy();
-    expect(await botaoReativar("cancelado")).toBeTruthy();
+    expect(await botaoReativar("cancelado")).toBeFalsy();
   });
 
   it("reativa: pede motivo e data futura, grava a etapa nova pela RPC do formulário e volta aos Ativos", async () => {
@@ -3212,21 +3281,149 @@ bloco("componentes/nucleo-reativar-edital", () => {
     expect(vista("ativos")?.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("edital cancelado: a ação explica que é no formulário e não lê nem grava nada", async () => {
-    const { supabase } = await montar();
+  /* "Cancelar edital" / "Desfazer cancelamento" também ficam no "⋯". */
+  const botaoDoCancelamento = async (
+    id: string,
+    acao: "cancelar-edital" | "desfazer-cancelamento",
+  ) => {
+    const menu = linha(id)?.querySelector<HTMLElement>(
+      '[aria-label^="Mais ações de"]',
+    );
+    if (menu && menu.getAttribute("aria-expanded") !== "true")
+      await clicar(menu);
+    return linha(id)?.querySelector<HTMLElement>(`[data-acao="${acao}"]`);
+  };
+  const modalDoCancelamento = () => document.getElementById("cancelarEdital");
+
+  it("cancelar e desfazer: só quem edita editais; o ativo cancela, o cancelado desfaz", async () => {
+    await montar({ perfil: LEITOR });
+    await esperar(() => linha("ativo"));
+    expect(await botaoDoCancelamento("ativo", "cancelar-edital")).toBeFalsy();
+    await act(async () => controlador?.raiz?.unmount());
+    controlador?.estado.desligar();
+    await act(async () => redefinirDadosDoMonitoramento());
+
+    await montar({ perfil: EDITOR });
+    await esperar(() => linha("ativo"));
+    expect(await botaoDoCancelamento("ativo", "cancelar-edital")).toBeTruthy();
+    expect(
+      await botaoDoCancelamento("ativo", "desfazer-cancelamento"),
+    ).toBeFalsy();
     await clicar(vista("historico"));
     await esperar(() => linha("cancelado"));
-    await clicar(await botaoReativar("cancelado"));
-    await esperar(() => modal());
-    expect(modal()?.textContent).toContain("tire o status excepcional");
     expect(
-      modal()?.querySelector('[data-acao="abrir-formulario"]'),
+      await botaoDoCancelamento("cancelado", "desfazer-cancelamento"),
     ).toBeTruthy();
-    expect(document.getElementById("reativarMotivo")).toBeNull();
-    expect(chamadas(supabase, "get_monitoramento_cronograma")).toHaveLength(0);
     expect(
-      chamadas(supabase, "salvar_monitoramento_com_cronograma_v2"),
-    ).toHaveLength(0);
+      await botaoDoCancelamento("cancelado", "cancelar-edital"),
+    ).toBeFalsy();
+  });
+
+  it("cancelar: diz quantos aprovados saem, valida a data e o motivo e grava por cancelar_edital", async () => {
+    const { supabase, toast, aoSalvar } = await montar();
+    await clicar(vista("ativos"));
+    await esperar(() => linha("ativo"));
+    await clicar(await botaoDoCancelamento("ativo", "cancelar-edital"));
+    await esperar(() => document.getElementById("cancelarMotivo"));
+    expect(
+      modalDoCancelamento()?.querySelector("[data-lista-no-cancelamento]")
+        ?.textContent,
+    ).toContain("12 candidatos");
+    const confirmar = () =>
+      modalDoCancelamento()?.querySelector<HTMLElement>(
+        '[data-acao="confirmar-cancelamento"]',
+      );
+    await clicar(confirmar());
+    expect(modalDoCancelamento()?.textContent).toContain(
+      "Informe a data da decisão.",
+    );
+    expect(chamadas(supabase, "cancelar_edital")).toHaveLength(0);
+    await digitar(document.getElementById("cancelarDataDecisao"), "2026-11-25");
+    await digitar(document.getElementById("cancelarMotivo"), "curto");
+    await clicar(confirmar());
+    expect(modalDoCancelamento()?.textContent).toContain(
+      "não pode ser depois de hoje",
+    );
+    expect(modalDoCancelamento()?.textContent).toContain("de 10 a 500");
+    await digitar(document.getElementById("cancelarDataDecisao"), "2026-10-22");
+    await digitar(
+      document.getElementById("cancelarMotivo"),
+      "Decisão do conselho distrital.",
+    );
+    await digitar(
+      document.getElementById("cancelarDocumento"),
+      "Ofício 2/2026",
+    );
+    await clicar(confirmar());
+    await esperar(() => chamadas(supabase, "cancelar_edital").length === 1);
+    expect(chamadas(supabase, "cancelar_edital")[0]?.[1]).toEqual({
+      p_edital: "ativo",
+      p_data_decisao: "2026-10-22",
+      p_motivo: "Decisão do conselho distrital.",
+      p_documento: "Ofício 2/2026",
+    });
+    await esperar(() => !modalDoCancelamento());
+    expect(aoSalvar).toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      "40/2026 cancelado. A lista de aprovados (12 candidatos) saiu de circulação.",
+    );
+  });
+
+  it("cancelar: lista com status, matrícula ou sub judice sem quem substitui listas só explica", async () => {
+    const { supabase } = await montar({
+      supabase: supabaseFalso({ comSituacao: 2 }),
+    });
+    await clicar(vista("ativos"));
+    await esperar(() => linha("ativo"));
+    await clicar(await botaoDoCancelamento("ativo", "cancelar-edital"));
+    await esperar(() =>
+      modalDoCancelamento()?.querySelector("[data-bloqueio-do-cancelamento]"),
+    );
+    expect(modalDoCancelamento()?.textContent).toContain(
+      "2 candidatos com status, matrícula ou sub judice",
+    );
+    expect(document.getElementById("cancelarMotivo")).toBeNull();
+    expect(chamadas(supabase, "cancelar_edital")).toHaveLength(0);
+  });
+
+  it("desfazer: mostra a decisão, pede o motivo e grava por desfazer_cancelamento_edital", async () => {
+    const { supabase, toast } = await montar();
+    await clicar(vista("historico"));
+    await esperar(() => linha("cancelado"));
+    await clicar(
+      await botaoDoCancelamento("cancelado", "desfazer-cancelamento"),
+    );
+    await esperar(() => document.getElementById("desfazerCancelamentoMotivo"));
+    expect(
+      modalDoCancelamento()?.querySelector("[data-cancelamento-atual]")
+        ?.textContent,
+    ).toBe(
+      "Cancelado em 22/10/2026 (Ofício 1/2026), registrado por Pessoa Fictícia: Decisão do conselho distrital.",
+    );
+    expect(modalDoCancelamento()?.textContent).toContain(
+      "a lista de aprovados retirada (57 candidatos) volta a ser a vigente",
+    );
+    const confirmar = () =>
+      modalDoCancelamento()?.querySelector<HTMLElement>(
+        '[data-acao="confirmar-desfazer-cancelamento"]',
+      );
+    await clicar(confirmar());
+    expect(chamadas(supabase, "desfazer_cancelamento_edital")).toHaveLength(0);
+    await digitar(
+      document.getElementById("desfazerCancelamentoMotivo"),
+      "Cancelamento registrado no edital errado.",
+    );
+    await clicar(confirmar());
+    await esperar(
+      () => chamadas(supabase, "desfazer_cancelamento_edital").length === 1,
+    );
+    expect(chamadas(supabase, "desfazer_cancelamento_edital")[0]?.[1]).toEqual({
+      p_edital: "cancelado",
+      p_motivo: "Cancelamento registrado no edital errado.",
+    });
+    expect(toast).toHaveBeenCalledWith(
+      "Cancelamento do 16/2025 desfeito. A lista de aprovados voltou.",
+    );
   });
 
   /* Preenche o modal do 15/2025 e confirma. */
