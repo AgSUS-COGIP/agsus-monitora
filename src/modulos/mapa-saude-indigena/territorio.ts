@@ -9,7 +9,8 @@ import type { RespostaDoTerritorio } from "../../lib/mapas/mapa-saude-indigena/t
 
   `/api/territorio-dos-dseis` (função da Vercel) lê as duas rotas do SIGEPSI
   com o token do servidor; aqui só se manda o token da sessão. Um pedido por
-  CACHE_MS para a página. Cada fonte vem com o próprio `ok`: a negada mostra
+  CACHE_MS para a página se ambas as fontes vierem; um minuto se alguma falhar.
+  Cada fonte vem com o próprio `ok`: a negada mostra
   "Dado do SIGEPSI indisponível" e as outras seguem. O pedido inteiro
   falhando (sem a rota no servidor local, rede) também é indisponível, e o
   mapa continua: território e CNES são acréscimo, não a base do mapa.
@@ -17,8 +18,10 @@ import type { RespostaDoTerritorio } from "../../lib/mapas/mapa-saude-indigena/t
 
 export const ROTA_DO_TERRITORIO = "/api/territorio-dos-dseis";
 export const CACHE_MS = 10 * 60_000;
+const CACHE_PARCIAL_MS = 60_000;
 
-let guardado: { em: number; resposta: RespostaDoTerritorio } | null = null;
+let guardado: { expiraEm: number; resposta: RespostaDoTerritorio } | null =
+  null;
 let emVoo: Promise<RespostaDoTerritorio | null> | null = null;
 
 /** Só para os testes. */
@@ -31,7 +34,7 @@ export function carregarTerritorio(
   supabase: ClienteDaSessao | SupabaseClient | null,
   { buscar = fetch, relogio = () => Date.now() } = {},
 ): Promise<RespostaDoTerritorio | null> {
-  if (guardado && relogio() - guardado.em < CACHE_MS)
+  if (guardado && relogio() < guardado.expiraEm)
     return Promise.resolve(guardado.resposta);
   if (emVoo) return emVoo;
   emVoo = (async () => {
@@ -49,7 +52,9 @@ export function carregarTerritorio(
         return null;
       }
       const lida = respostaDoTerritorio(await resposta.json());
-      guardado = { em: relogio(), resposta: lida };
+      const validade =
+        lida.territorio.ok && lida.cnes.ok ? CACHE_MS : CACHE_PARCIAL_MS;
+      guardado = { expiraEm: relogio() + validade, resposta: lida };
       return lida;
     } catch (erro) {
       console.warn("Território do SIGEPSI indisponível:", erro);
@@ -70,7 +75,7 @@ export function usarTerritorioDoSigepsi(
   supabase: SupabaseClient | null,
 ): TerritorioNaTela {
   const [territorio, definir] = useState<TerritorioNaTela>(() =>
-    guardado
+    guardado && Date.now() < guardado.expiraEm
       ? { estado: "pronto", resposta: guardado.resposta }
       : { estado: "carregando", resposta: null },
   );
