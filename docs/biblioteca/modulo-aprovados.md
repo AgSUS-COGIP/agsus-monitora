@@ -239,8 +239,12 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
 - **Convocados**: os escolhidos na Convocação ou os convocados num período (data da convocação),
   em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite). A data limite parte do
   prazo do modelo da carta.
-- Sub judice com "*" e a nota abaixo da tabela. Campos (edital, processo, unidade, autoridade,
-  local, data) e textos valem só para a emissão; não se guardam por edital.
+- Sub judice com "*" e a nota abaixo da tabela.
+- Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
+  `colunas-do-documento.tsx`, e as regras ficam em `src/lib/classificacao/colunas-do-documento.ts`,
+  com as chaves APROVADOS e CONVOCADOS: Classificação e Nome são obrigatórias e a Modalidade só
+  sai na Classificação Geral de vaga com cota. Os campos (edital, processo, unidade, autoridade,
+  local, data), os textos e as colunas valem só para a emissão e não se guardam por edital.
 
 Registro antes de cada saída: `registrar_documento_aprovados` (migration `20261214120000`) grava em
 `TL_EXPORTACAO_APROVADO` (conteúdo APROVADOS ou CONVOCADOS; formato SEI, DOCX ou PDF), confere que

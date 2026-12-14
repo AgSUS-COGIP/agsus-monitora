@@ -5073,6 +5073,90 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
     });
   });
 
+  describe("colunas escolhidas (aba Colunas)", () => {
+    it("as colunas de cada documento, com as obrigatórias da Classificação", () => {
+      expect(
+        documentos
+          .colunasDoDocumento("APROVADOS")
+          .map((c) => [c.id, c.rotulo, c.obrigatoria]),
+      ).toEqual([
+        ["CLASSIFICACAO", "CLASSIFICAÇÃO", true],
+        ["NOME", "NOME", true],
+        ["MODALIDADE", "MODALIDADE", false],
+        ["NOTA", "NOTA FINAL", false],
+        ["SITUACAO", "SITUAÇÃO", false],
+      ]);
+      expect(
+        documentos.colunasDoDocumento("CONVOCADOS").map((c) => c.rotulo),
+      ).toEqual([
+        "Nº",
+        "NOME",
+        "VAGA",
+        "MODALIDADE",
+        "CLASSIFICAÇÃO",
+        "DATA LIMITE",
+      ]);
+    });
+
+    it("aprovados: a ordem escolhida em todas as tabelas; a modalidade só na geral", () => {
+      const doc = aprovados(vaga, {
+        colunas: ["NOME", "SITUACAO", "MODALIDADE", "CLASSIFICACAO"],
+      });
+      const [geral, pp] = doc.blocos[0]?.tabelas ?? [];
+      expect(geral?.colunas.map((c) => c.rotulo)).toEqual([
+        "NOME",
+        "SITUAÇÃO",
+        "MODALIDADE",
+        "CLASSIFICAÇÃO",
+      ]);
+      expect(geral?.linhas[0]).toEqual([
+        "Ana Exemplo",
+        "Vagas imediatas",
+        "AC",
+        "1º",
+      ]);
+      expect(pp?.linhas).toEqual([
+        ["Bruno Ficticio", "Vagas imediatas", "1º"],
+        ["Elisa Amostra", "Cadastro reserva", "2º"],
+      ]);
+      expect(geral?.colunas[0]?.alinhamento).toBe("esquerda");
+    });
+
+    it("a Classificação e o Nome não saem, mesmo tirados", () => {
+      const [geral] =
+        aprovados(vaga, { colunas: ["NOTA"] }).blocos[0]?.tabelas ?? [];
+      expect(geral?.colunas.map((c) => c.rotulo)).toEqual([
+        "CLASSIFICAÇÃO",
+        "NOME",
+        "NOTA FINAL",
+      ]);
+    });
+
+    it("convocados: sem a data limite e com a vaga por último", () => {
+      const doc = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [vaga[0]!],
+        obterConfiguracao: obter,
+        dataLimite: "2026-12-21",
+        colunas: ["NUMERO", "NOME", "CLASSIFICACAO", "VAGA"],
+        hoje: "2026-12-14",
+      });
+      const [tabela] = doc.blocos[0]?.tabelas ?? [];
+      expect(tabela?.colunas.map((c) => c.rotulo)).toEqual([
+        "Nº",
+        "NOME",
+        "CLASSIFICAÇÃO",
+        "VAGA",
+      ]);
+      expect(tabela?.linhas).toEqual([
+        ["1", "Ana Exemplo", "1º", "40101 - Enfermeiro"],
+      ]);
+      expect(
+        tabela?.colunas.reduce((s, c) => s + c.largura, 0),
+      ).toBeLessThanOrEqual(100);
+    });
+  });
+
   describe("lista de convocados", () => {
     it("uma tabela por vaga e classificação, com a data limite da leva", () => {
       const outros: Candidato[] = [
