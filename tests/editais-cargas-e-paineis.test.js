@@ -7165,15 +7165,47 @@ bloco("saude-das-cargas", () => {
       ).toBeNull();
     });
 
-    it("robô da Empregare sem prazo: só roda quando alguém pede, nunca fica atrasado", () => {
-      const domingo = new Date("2026-10-04T15:00:00Z");
-      const umMesAntes = new Date("2026-09-02T09:40:00Z").toISOString();
-      const s = comRobo(
-        [{ inicio: umMesAntes, fim: umMesAntes, situacao: "CONCLUIDA" }],
-        domingo,
+    it("robô da Empregare: atrasado com mais de 7 dias sem uma carga que trouxe candidatos", () => {
+      const hoje = new Date("2026-12-14T15:00:00Z");
+      const dias = (n) => new Date(hoje.getTime() - n * 864e5).toISOString();
+      const carga = (n, linhas, situacao = "CONCLUIDA") => ({
+        inicio: dias(n),
+        fim: dias(n),
+        situacao,
+        linhas,
+      });
+      const robo = (execucoes) =>
+        normalizarSaude({ ...PAYLOAD, empregare: execucoes }, hoje)
+          .grupos.find((g) => g.id === "robos")
+          .cargas.find((c) => c.id === "empregare");
+
+      // Seis dias atrás, com candidatos: em dia.
+      expect(robo([carga(6, 7726)])).toMatchObject({
+        situacao: "em_dia",
+        prazoMin: 7 * 24 * 60,
+      });
+      // Oito dias: atrasado (de 15/10 a 14/12/2026 a tela dizia "em dia").
+      expect(robo([carga(8, 7726)]).situacao).toBe("atrasada");
+      // A execução sem linhas (Só anexos) termina bem, mas não renova o prazo:
+      // conta a de 60 dias atrás, que trouxe os candidatos.
+      const semLinhas = robo([carga(55, 0), carga(60, 7726)]);
+      expect(semLinhas.situacao).toBe("atrasada");
+      expect(semLinhas.idadeMin).toBe(60 * 24 * 60);
+      // Só execuções sem linhas entre as últimas: atrasado.
+      expect(robo([carga(1, 0)]).situacao).toBe("atrasada");
+      // Falha e nunca rodou continuam como antes.
+      expect(robo([carga(1, 0, "FALHOU"), carga(2, 50)]).situacao).toBe(
+        "falhou",
       );
-      const robo = visaoSimples(s).linhas.find((l) => l.id === "empregare");
-      expect(robo.situacao).toBe("em_dia");
+      expect(robo([]).situacao).toBe("nunca");
+      // Na visão simples, a linha vai para a atenção e explica o prazo.
+      const linha = visaoSimples(
+        normalizarSaude({ ...PAYLOAD, empregare: [carga(60, 7726)] }, hoje),
+      ).linhas.find((l) => l.id === "empregare");
+      expect(linha.situacao).toBe("atrasada");
+      expect(linha.explicacao).toContain(
+        "mais de 7 dias sem trazer candidatos",
+      );
     });
   });
 
