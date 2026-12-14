@@ -39,7 +39,7 @@ import re
 import time
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from monitora.mascaramento import mascarar, resumo_do_erro
 
@@ -71,6 +71,18 @@ TENTATIVAS_DE_EXPORTAR = 2  # a 1ª vaga depois da Central às vezes esgota o te
 TENTATIVAS_DE_LOGIN = 2  # a tela da senha às vezes não fica pronta a tempo
 ESPERA_ENTRE_LOGINS = 5  # segundos
 FOLGA_DO_RELOGIO = timedelta(minutes=10)  # relógio da Empregare × do runner
+
+
+def descrever_pagina(url, titulo):
+    """
+    "página /empresa/vagas, título “Vagas”": só o caminho (a query e o fragmento
+    levam tokens da área logada) e o título em até 60 caracteres, mascarados
+    (o log do repositório público não leva e-mail, CPF nem token).
+    """
+    caminho = urlsplit(str(url or "")).path[:80] or "?"
+    titulo = " ".join(str(titulo or "").split())[:60]
+    return mascarar(f"página {caminho}" + (f", título “{titulo}”" if titulo else ""))
+
 
 JS_LER_LINHAS = """
 const linhas = document.querySelectorAll('.tabulator-row');
@@ -751,6 +763,26 @@ class PortalEmpregare:
 
     # ── login e vagas ──
 
+    def onde_estou(self):
+        """A página atual para o log: caminho sem query (tokens) e título curto, mascarados."""
+        try:
+            return descrever_pagina(self.driver.current_url, self.driver.title)
+        except Exception:
+            return "página desconhecida"
+
+    def _esperar_na_etapa(self, etapa, segundos, condicao):
+        """
+        Espera como `_esperar(...).until`, mas o tempo esgotado diz a etapa e a página:
+        14/12/2026, o teste de fumaça falhou só com "Erro: TimeoutException", sem dizer
+        se parou no login, nas Vagas Anunciadas ou na Central.
+        """
+        from selenium.common.exceptions import TimeoutException
+
+        try:
+            return self._esperar(segundos).until(condicao)
+        except TimeoutException as erro:
+            raise TimeoutException(f"{etapa}: não apareceu em {segundos} s ({self.onde_estou()})") from erro
+
     def entrar(self, email, senha):
         """
         Login no portal. A tela da senha às vezes ainda não está pronta quando o
@@ -781,11 +813,12 @@ class PortalEmpregare:
         # Clicável (visível e habilitado), não só presente: digitar num campo escondido dá
         # ElementNotInteractableException.
         clicavel = EC.element_to_be_clickable
-        self._esperar(20).until(clicavel((By.ID, "loginEmail"))).send_keys(email)
-        self._esperar(20).until(clicavel((By.ID, "btn-login-avancar"))).click()
+        etapa = self._esperar_na_etapa
+        etapa("Login, campo do e-mail", 20, clicavel((By.ID, "loginEmail"))).send_keys(email)
+        etapa("Login, botão Avançar", 20, clicavel((By.ID, "btn-login-avancar"))).click()
         time.sleep(1)
-        self._esperar(20).until(clicavel((By.ID, "loginSenha"))).send_keys(senha)
-        self._esperar(20).until(clicavel((By.ID, "btn-login-acessar"))).click()
+        etapa("Login, campo da senha", 20, clicavel((By.ID, "loginSenha"))).send_keys(senha)
+        etapa("Login, botão Acessar", 20, clicavel((By.ID, "btn-login-acessar"))).click()
         try:
             self._esperar(30).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/empresa/vagas"]')))
         except TimeoutException as erro:
@@ -794,6 +827,8 @@ class PortalEmpregare:
                     "A Empregare não aceitou o login: confira EMPREGARE_EMAIL e EMPREGARE_SENHA "
                     "nos secrets do repositório."
                 ) from erro
+            # Passou do login, mas o menu não veio (outra tela no caminho?): segue e deixa no log.
+            self.registrar(f"Login: o menu de vagas não apareceu em 30 s ({self.onde_estou()}).")
         time.sleep(2)
 
     def abrir_vagas_anunciadas(self):
@@ -808,7 +843,9 @@ class PortalEmpregare:
             self.clicar(link)
         except TimeoutException:
             self.driver.get(URL_VAGAS)
-        self._esperar(20).until(EC.presence_of_element_located((By.ID, "Palavras")))
+        self._esperar_na_etapa(
+            "Vagas Anunciadas, campo de busca", 20, EC.presence_of_element_located((By.ID, "Palavras"))
+        )
         time.sleep(1)
 
     def _marcar_checkbox(self, id_campo):

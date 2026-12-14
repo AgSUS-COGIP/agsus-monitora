@@ -33,8 +33,7 @@ import { roboDeCarga } from "./robos-de-carga.ts";
     Em dia          a última que deu certo está dentro do prazo.
     Desligada       a chave da aba está desligada em Configurações › Automação
                     (20261022190000): não conta como atraso nem como falha.
-  Carga sem prazo (a completa das análises e o robô da Empregare, que rodam
-  quando alguém pede) só
+  Carga sem prazo (a completa das análises, que roda quando alguém pede) só
   fica "em dia" ou "falhou".
 
   OS PRAZOS SAEM DA AGENDA DO BANCO (cron.job), não de constantes da tela
@@ -54,7 +53,11 @@ import { roboDeCarga } from "./robos-de-carga.ts";
 
     Análises, incremental   esperado a cada 20 min · atrasada depois de 1 h (o
                             gatilho fica no Apps Script, fora do banco)
-    Robô da Empregare       sem prazo: só roda pelo "Rodar agora" (decisão de 05/10/2026)
+    Robô da Empregare       só roda pelo "Rodar agora" (decisão de 05/10/2026), mas
+                            fica atrasado com mais de 7 dias sem uma carga que trouxe
+                            candidatos (PRAZO_DO_ROBO_DA_EMPREGARE_MIN): de 15/10 a
+                            14/12/2026 ninguém o pediu e a tela seguiu "em dia". Execução
+                            sem linhas (Só anexos, nenhuma vaga baixada) não renova o prazo
     Classificação em Python sem prazo: roda quando uma lista é gerada (o relatório de
                             desempate) e quando alguém clica em Gerar com a chave "Gerar
                             listas pelo Python" ligada (o cálculo). O selo sai de cada lista
@@ -87,6 +90,8 @@ export const PRAZO_ANALISES_MIN = 7 * 60;
 export const PRAZO_DIARIO_MIN = 26 * 60;
 export const PRAZO_FREQUENTE_MIN = 15;
 export const PRAZO_MENSAL_MIN = 32 * 24 * 60;
+/* Robô da Empregare: sem agenda, avisa quando os candidatos envelhecem (ver o topo). */
+export const PRAZO_DO_ROBO_DA_EMPREGARE_MIN = 7 * 24 * 60;
 /* Classificação em Python: depois disto, o pedido que ainda espera o job conta como falha. */
 export const ESPERA_DO_RELATORIO_MIN = 30;
 export const ESPERA_DO_CALCULO_MIN = 15;
@@ -435,6 +440,35 @@ function montarAgenda(
   };
 }
 
+/*
+  O robô da Empregare conta o prazo da última execução que deu certo E trouxe
+  candidatos (linhas > 0): a do Só anexos ou a que não baixou vaga nenhuma
+  terminam bem, mas não atualizam a lista. Sem nenhuma assim entre as últimas
+  execuções, a carga fica atrasada. Falhou e em andamento ficam como estão.
+*/
+function cargaDoRoboDaEmpregare(carga: Carga, agora: Date): Carga {
+  if (carga.situacao !== "em_dia" && carga.situacao !== "atrasada")
+    return carga;
+  const comCandidatos =
+    carga.historico.find((e) => e.situacao === "ok" && (e.linhas ?? 0) > 0) ??
+    null;
+  const referencia = comCandidatos
+    ? comCandidatos.fim || comCandidatos.inicio
+    : null;
+  const idadeMin = referencia
+    ? Math.max(0, Math.floor((agora.getTime() - referencia.getTime()) / MINUTO))
+    : null;
+  return {
+    ...carga,
+    situacao:
+      idadeMin === null || idadeMin > PRAZO_DO_ROBO_DA_EMPREGARE_MIN
+        ? "atrasada"
+        : "em_dia",
+    ultimaOk: comCandidatos ?? carga.ultimaOk,
+    idadeMin: idadeMin ?? carga.idadeMin,
+  };
+}
+
 function montarCarga(
   {
     id,
@@ -561,16 +595,20 @@ export function normalizarSaude(
   // O robô só aparece depois da migration 20261005170000 (a chave vem no payload).
   const robos = Array.isArray(dados?.empregare)
     ? [
-        montarCarga(
-          {
-            id: "empregare",
-            nome: "Robô da Empregare",
-            onde: "GitHub Actions · Robô da Empregare",
-            esperado: "quando um administrador pede",
-            prazoMin: null,
-            tipo: "robo",
-            execucoes: registros(dados.empregare).map(execucaoDoRobo),
-          },
+        cargaDoRoboDaEmpregare(
+          montarCarga(
+            {
+              id: "empregare",
+              nome: "Robô da Empregare",
+              onde: "GitHub Actions · Robô da Empregare",
+              esperado:
+                "quando um administrador pede (atrasado com mais de 7 dias sem trazer candidatos)",
+              prazoMin: PRAZO_DO_ROBO_DA_EMPREGARE_MIN,
+              tipo: "robo",
+              execucoes: registros(dados.empregare).map(execucaoDoRobo),
+            },
+            agora,
+          ),
           agora,
         ),
       ]
@@ -922,7 +960,7 @@ export function visaoSimples(
   ): Record<string, readonly [string, string]> => ({
     empregare: [
       "Robô da Empregare",
-      "Traz os candidatos de cada vaga dos editais em curso a partir da Empregare, quando um administrador clica em Rodar agora.",
+      "Traz os candidatos de cada vaga dos editais em curso a partir da Empregare, quando um administrador clica em Rodar agora. Fica atrasado com mais de 7 dias sem trazer candidatos.",
     ],
     conferencias: [
       "Conferências de consistência",
