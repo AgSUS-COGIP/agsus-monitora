@@ -140,6 +140,8 @@ import {
 import type { PreviaDaSubstituicao } from "./tipos-do-estado.ts";
 import { irParaTela } from "../../app/ir-para-tela.ts";
 import { criarEstadoDaCarta } from "./carta-de-convocacao/estado.ts";
+import { criarEstadoDosDocumentos } from "./documentos/estado.ts";
+import type { TipoDoDocumento } from "../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import {
   copiarParaAreaDeTransferencia,
   imprimirPagina,
@@ -217,6 +219,9 @@ const ESTADO_INICIAL: Readonly<SnapshotDosAprovados> = Object.freeze({
       { tipo: "candidato", candidatoId }       a gaveta do candidato
       { tipo: "carta", candidatoIds }          emitir a carta de convocação
       { tipo: "modelos-carta" }                os modelos da carta
+      { tipo: "documento", documento, editalId, candidatoIds }
+                                               a lista de aprovados ou de
+                                               convocados para o SEI
   */
   modal: null,
   /*
@@ -444,6 +449,20 @@ export function criarEstadoDaListaDeAprovados({
     cabecalho,
     hoje,
     marcarConvocados: (...argumentos) => marcarConvocados(...argumentos),
+  });
+
+  /* Os documentos para o SEI e a publicação (documentos/estado.ts). */
+  const documentos = criarEstadoDosDocumentos({
+    supabase,
+    toast,
+    perfil,
+    areaAtual: () => text(areaAtual()),
+    baixar,
+    imprimir,
+    copiar,
+    carregarLogo,
+    cabecalho,
+    hoje,
   });
 
   // ── Leitura ────────────────────────────────────────────────────────────
@@ -923,6 +942,37 @@ export function criarEstadoDaListaDeAprovados({
   function abrirModelosDaCarta() {
     abrir({ tipo: "modelos-carta" });
     void carta.carregarModelos();
+  }
+
+  /*
+    O documento para o SEI e a publicação: a lista de aprovados de um edital
+    ou a lista de convocados (os escolhidos na Convocação, ou por período).
+    Editor em Aprovados, como a carta. Os modelos da carta dão o prazo da
+    data limite.
+  */
+  function abrirDocumento(
+    documento: TipoDoDocumento,
+    {
+      editalId = "",
+      candidatoIds = [],
+    }: {
+      editalId?: string;
+      candidatoIds?: readonly string[];
+    } = {},
+  ) {
+    if (!documentos.podeEmitir()) {
+      toast("Sem permissão para gerar o documento.", "warn");
+      return;
+    }
+    abrir({
+      tipo: "documento",
+      documento,
+      editalId: String(editalId || ""),
+      candidatoIds: [...new Set((candidatoIds || []).map(String))].filter(
+        (id) => candidatoPorId(id),
+      ),
+    });
+    if (documento === "CONVOCADOS") void carta.carregarModelos();
   }
 
   function abrirAnexos(candidatoId: string) {
@@ -2042,9 +2092,11 @@ export function criarEstadoDaListaDeAprovados({
     abrirCandidato,
     abrirCarta,
     abrirModelosDaCarta,
+    abrirDocumento,
     marcarConvocados,
     alterarStatusEmLote,
     carta,
+    documentos,
     /* Baixa um arquivo gerado na tela (o CSV da ordem de convocação). */
     baixarArquivo: (arquivo: Blob, nome: string) => baixar(arquivo, nome),
     exportarLista,

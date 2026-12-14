@@ -1,0 +1,617 @@
+import type {
+  BlocoDoDocumento,
+  DocumentoOficial,
+  ItemDoDocumento,
+  TabelaDoDocumento,
+} from "../../classificacao/tipos-dos-documentos.ts";
+import type {
+  CandidatoDaConvocacao,
+  ConfiguracaoDaVagaParaChamada,
+} from "../tipos-da-lista-de-convocacao.ts";
+import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts";
+/*
+  Os documentos da Lista de aprovados para o SEI e para a publicação, pedido da
+  coordenação (14/12/2026): a LISTA DE APROVADOS de um edital e a LISTA DE
+  CONVOCADOS (convocação para contratação), no padrão do documento da
+  Classificação.
+
+  Aqui só se monta o `DocumentoOficial` (título, "1. Disposições
+  preliminares", um bloco por vaga com as tabelas, "2. Disposições finais"):
+  o HTML do SEI, o texto, a prévia/PDF e o DOCX timbrado são os da
+  Classificação (classificacao/documento-sei.ts e documento-docx.ts), que só
+  leem esse modelo.
+
+  SÓ NOME COMPLETO — como nas publicações da Classificação: nada de CPF (a
+  lista não guarda), matrícula ou status. A modalidade sai em sigla.
+  Sub judice: "*" depois do nome e a nota abaixo da tabela.
+
+  LISTA DE APROVADOS (um edital): por vaga (código e cargo, com as vagas
+  imediatas do quadro da convocação), a Classificação Geral (Classificação |
+  Nome | Modalidade | Nota final | Situação) e uma tabela por reserva com
+  candidato (Pretos e pardos, PcD…), na ordem da classificação. A Situação é a
+  do resultado: "Vagas imediatas" ou "Cadastro reserva", pela ordem de
+  convocação calculada como se ninguém tivesse saído (o status de hoje não
+  muda o que foi publicado). A mesma pessoa em duas linhas da vaga (lista de
+  planilha: uma na ampla, outra na cota) aparece uma vez na geral, pela linha
+  da ampla, e entra na tabela da cota.
+
+  LISTA DE CONVOCADOS (um edital): uma tabela, por vaga e classificação:
+  Nº | Nome | Vaga | Modalidade | Classificação | Data limite (uma data para
+  a leva, digitada na tela).
+*/
+import {
+  camposDoEdital,
+  colunasComLargura,
+  dataPorExtenso,
+  emTitulo,
+  itensDoTexto,
+  LOCAL_PADRAO,
+  numeroDoEdital,
+  preencherSemVazios,
+  trechos,
+  unidadeDoEdital,
+} from "../../classificacao/documento-sei.ts";
+import { formatarNota, ordinal } from "../../classificacao/numeros.ts";
+import { MARCA_SEM_VALOR_OFICIAL } from "../../editais/edital-de-treinamento.ts";
+import {
+  categoriaDaAmpla,
+  categoriasDeReserva,
+  lerModalidade,
+  normalizarModelo,
+} from "../carta-de-convocacao/modelo-de-convocacao.ts";
+import { montarListaDeConvocacao } from "../lista-convocacao-rules.ts";
+
+export type TipoDoDocumento = "APROVADOS" | "CONVOCADOS";
+
+export interface TextosDoDocumento {
+  titulo: string;
+  preliminares: string;
+  finais: string;
+}
+
+/** Os dados do edital que vão nos textos (ajustáveis na tela). */
+export interface CamposDoDocumento {
+  /** Número do edital ("83/2026"); vazio = o do nome do edital. */
+  edital: string;
+  processo: string;
+  /** A unidade por extenso; vazio = a deduzida da sigla (DSEI, CASAI). */
+  unidade: string;
+  autoridade: string;
+  local: string;
+  /** "AAAA-MM-DD"; vazio = "na data da assinatura digital". */
+  data: string;
+}
+
+export interface CandidatoDoDocumento extends CandidatoDaConvocacao {
+  sub_judice?: unknown;
+}
+
+export type ObterConfiguracao = (
+  editalId: string,
+  codigoVaga: string,
+) => ConfiguracaoDaVagaParaChamada | null | undefined;
+
+const texto = (valor: unknown) => String(valor ?? "").trim();
+const linhas = (...itens: string[]) => itens.join("\n");
+const AGSUS = "Agência Brasileira de Apoio à Gestão do SUS (AgSUS)";
+const COMPROMISSO =
+  "no exercício de seu compromisso institucional com a transparência, responsabilidade e adequada condução de seus certames";
+
+export const NOTA_DO_SUB_JUDICE =
+  "* Incluído(a) por decisão judicial (sub judice).";
+
+/** Os textos-padrão (o gestor ajusta na tela antes de copiar ou baixar). */
+export const MODELOS_DOS_DOCUMENTOS: Readonly<
+  Record<TipoDoDocumento, TextosDoDocumento & { rotulo: string }>
+> = Object.freeze({
+  APROVADOS: {
+    rotulo: "Lista de aprovados",
+    titulo: linhas(
+      "LISTA DE APROVADOS - PROCESSO SELETIVO SIMPLIFICADO",
+      "**EDITAL Nº {edital} – {unidade_sigla}**",
+    ),
+    preliminares: linhas(
+      `A **${AGSUS}**{autoridade}, em conformidade com o **Edital nº {edital}**, referente ao Processo Seletivo Simplificado destinado {ao} **{unidade}**, ${COMPROMISSO}, torna pública a **Lista de Aprovados do Processo Seletivo**, conforme o resultado final publicado.`,
+      "A presente lista apresenta, por vaga, os(as) candidatos(as) aprovados(as) em ordem de classificação, com o nome completo, a modalidade de concorrência, a nota final e a situação: dentro das vagas imediatas ou cadastro de reserva.",
+      "Os(as) candidatos(as) que concorrem às vagas reservadas constam também da Classificação Geral, nos termos do edital.",
+    ),
+    finais: linhas(
+      "Os(as) candidatos(as) aprovados(as) dentro do quantitativo de vagas imediatas serão convocados(as) para a contratação, seguindo rigorosamente a ordem de classificação e a reserva de vagas prevista no edital.",
+      "Os(as) candidatos(as) do cadastro de reserva poderão ser convocados(as) à medida que surgirem novas vagas, observados o prazo de validade do processo seletivo e as necessidades operacionais {do} {unidade_sigla}.",
+      "As convocações serão divulgadas na página oficial da AgSUS.",
+    ),
+  },
+  CONVOCADOS: {
+    rotulo: "Lista de convocados",
+    titulo: linhas(
+      "COMUNICADO EXTERNO",
+      "**CONVOCAÇÃO PARA CONTRATAÇÃO**",
+      "**PROCESSO SELETIVO SIMPLIFICADO – {unidade_sigla} – EDITAL Nº {edital}**",
+    ),
+    preliminares: linhas(
+      `A ${AGSUS}{autoridade_entre_virgulas} torna pública a convocação para contratação dos(as) candidatos(as) aprovados(as) no Processo Seletivo Simplificado destinado {ao} {unidade}, regido pelo **Edital nº {edital}**, relacionados(as) a seguir na ordem de classificação.`,
+      "Os(as) convocados(as) deverão apresentar a documentação exigida no edital até a **data limite** indicada, conforme as orientações da carta de convocação enviada ao endereço eletrônico cadastrado na plataforma de inscrições.",
+      "O(A) candidato(a) que não apresentar a documentação até a data limite será considerado(a) desistente, nos termos do edital.",
+    ),
+    finais: linhas(
+      "Havendo desistência ou documentação rejeitada, novos(as) candidatos(as) poderão ser convocados(as), respeitada a ordem de classificação.",
+      "As próximas convocações serão divulgadas na página oficial da AgSUS.",
+    ),
+  },
+});
+
+/** Os textos-padrão de um documento (cópia, para o rascunho da tela). */
+export function textosPadrao(tipo: TipoDoDocumento): TextosDoDocumento {
+  const { titulo, preliminares, finais } = MODELOS_DOS_DOCUMENTOS[tipo];
+  return { titulo, preliminares, finais };
+}
+
+export const CAMPOS_VAZIOS: Readonly<CamposDoDocumento> = Object.freeze({
+  edital: "",
+  processo: "",
+  unidade: "",
+  autoridade: "",
+  local: "",
+  data: "",
+});
+
+/* ── Leitura das linhas ──────────────────────────────────────────────── */
+
+const numero = (valor: unknown) => {
+  if (valor === null || valor === undefined || texto(valor) === "") return NaN;
+  const n = Number(valor);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+/** "Ana  Ávila" → "ana avila": a mesma pessoa em duas linhas da vaga. */
+const chaveDoNome = (nome: unknown) =>
+  texto(nome)
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+
+/** Classificação (menor primeiro), depois nota (maior primeiro), depois nome. */
+function compararPelaClassificacao(
+  a: CandidatoDoDocumento,
+  b: CandidatoDoDocumento,
+) {
+  const ca = numero(a.classificacao);
+  const cb = numero(b.classificacao);
+  if (Number.isFinite(ca) !== Number.isFinite(cb))
+    return Number.isFinite(ca) ? -1 : 1;
+  if (Number.isFinite(ca) && ca !== cb) return ca - cb;
+  const na = numero(a.nota);
+  const nb = numero(b.nota);
+  if (Number.isFinite(na) !== Number.isFinite(nb))
+    return Number.isFinite(na) ? -1 : 1;
+  if (Number.isFinite(na) && na !== nb) return nb - na;
+  return texto(a.nome).localeCompare(texto(b.nome), "pt-BR");
+}
+
+const subJudice = (c: CandidatoDoDocumento) =>
+  c.sub_judice === true || texto(c.sub_judice).toLowerCase() === "true";
+
+const nomeNoDocumento = (c: CandidatoDoDocumento) =>
+  subJudice(c) ? `${texto(c.nome)} *` : texto(c.nome);
+
+const comNotaDoSubJudice = (
+  tabela: TabelaDoDocumento,
+  candidatos: readonly CandidatoDoDocumento[],
+): TabelaDoDocumento =>
+  candidatos.some(subJudice)
+    ? { ...tabela, notas: [...(tabela.notas || []), NOTA_DO_SUB_JUDICE] }
+    : tabela;
+
+const siglaDaCategoria = (sigla: string) =>
+  sigla.toUpperCase() === "PCD" ? "PcD" : sigla;
+
+/**
+ * A modalidade em sigla, pelo modelo da convocação: as reservas da pessoa
+ * ("PP", "PcD / IND") ou a sigla da ampla ("AC"). Modalidade que o modelo
+ * não reconhece sai como está na lista.
+ */
+export function siglaDaModalidade(
+  modalidades: readonly unknown[],
+  modelo: ModeloDaConvocacao,
+) {
+  const reservas = new Set<string>();
+  const naoReconhecidas: string[] = [];
+  for (const m of modalidades) {
+    const lida = lerModalidade(m, modelo);
+    lida.reservas.forEach((r) => reservas.add(r));
+    if (!lida.reconhecida && texto(m) && !naoReconhecidas.includes(texto(m)))
+      naoReconhecidas.push(texto(m));
+  }
+  const siglas = categoriasDeReserva(modelo)
+    .filter((c) => reservas.has(c.id))
+    .map((c) => siglaDaCategoria(c.sigla || c.id));
+  if (siglas.length) return siglas.join(" / ");
+  if (naoReconhecidas.length) return naoReconhecidas.join(" / ");
+  return siglaDaCategoria(categoriaDaAmpla(modelo)?.sigla || "AC");
+}
+
+/* ── Os campos e os textos ───────────────────────────────────────────── */
+
+export interface EditalDoDocumento {
+  /** O nome do edital na lista ("Edital 83/2026 - DSEI Xingu"). */
+  nome: string;
+  /** A sigla da unidade ("DSEI Xingu"). */
+  unidade: string;
+  /** Edital de treinamento: o título abre com a marca "sem valor oficial". */
+  treinamento?: boolean;
+}
+
+/** O que a tela mostra como exemplo em cada campo (o que vale quando vazio). */
+export function exemplosDosCampos(edital: EditalDoDocumento) {
+  return {
+    edital: numeroDoEdital(edital.nome),
+    unidade: unidadeDoEdital(edital.unidade).nome,
+    local: LOCAL_PADRAO,
+  };
+}
+
+function cabecaDoDocumento({
+  tipo,
+  edital,
+  campos,
+  textos,
+  hoje,
+}: {
+  tipo: TipoDoDocumento;
+  edital: EditalDoDocumento;
+  campos: CamposDoDocumento;
+  textos: TextosDoDocumento;
+  hoje: string;
+}) {
+  const unidade = unidadeDoEdital(edital.unidade, campos.unidade);
+  const numeroDoTexto = texto(campos.edital) || numeroDoEdital(edital.nome);
+  const valores = camposDoEdital({
+    edital: numeroDoTexto,
+    unidade,
+    autoridade: campos.autoridade,
+    processo: campos.processo,
+  });
+  const preencher = (t: unknown) => preencherSemVazios(t, valores);
+  const itens = (bruto: string): ItemDoDocumento[] =>
+    itensDoTexto(bruto)
+      .map((i) => ({ ...i, texto: preencher(i.texto) }))
+      .filter((i) => i.texto.trim());
+  const titulo = itensDoTexto(textos.titulo).map((i) => preencher(i.texto));
+  const local = texto(campos.local) || LOCAL_PADRAO;
+  const data = texto(campos.data);
+  const rotulo = MODELOS_DOS_DOCUMENTOS[tipo].rotulo;
+  const nome = `${emTitulo(rotulo)} - Edital ${numeroDoTexto.replace("/", "-")}`;
+  return {
+    chave: tipo,
+    tipo,
+    lista: "todas",
+    fase: null,
+    titulo: edital.treinamento
+      ? [`**${MARCA_SEM_VALOR_OFICIAL}**`, ...titulo]
+      : titulo,
+    localData: data
+      ? `${local}, ${dataPorExtenso(data)}.`
+      : `${local}, na data da assinatura digital.`,
+    localDataPorExtenso: `${local}, ${dataPorExtenso(data || hoje)}.`,
+    preliminares: itens(textos.preliminares),
+    finais: itens(textos.finais),
+    nome: edital.treinamento ? `TREINAMENTO - ${nome}` : nome,
+    treinamento: Boolean(edital.treinamento),
+    edital: numeroDoTexto,
+    processo: texto(campos.processo),
+  };
+}
+
+/* ── Lista de aprovados ──────────────────────────────────────────────── */
+
+const SITUACAO_IMEDIATA = "Vagas imediatas";
+const SITUACAO_RESERVA = "Cadastro reserva";
+const VAZIA_APROVADOS = "Não houve candidatos aprovados.";
+
+interface PessoaDaVaga {
+  geral: CandidatoDoDocumento;
+  linhas: CandidatoDoDocumento[];
+  reservas: Set<string>;
+  imediata: boolean;
+}
+
+/** "VAGA 40101 - ENFERMEIRO - POLO X/PA - 2 VAGAS (1 AC, 1 PP)". */
+function cabecalhoDaVaga(
+  codigo: string,
+  cargo: string,
+  quadro: Record<string, number>,
+  modelo: ModeloDaConvocacao,
+) {
+  const partes = modelo.categorias
+    .filter((c) => (quadro[c.id] || 0) > 0)
+    .map((c) => `${quadro[c.id]} ${siglaDaCategoria(c.sigla || c.id)}`);
+  const total = modelo.categorias.reduce((s, c) => s + (quadro[c.id] || 0), 0);
+  const vagas = total
+    ? `${total} ${total === 1 ? "VAGA" : "VAGAS"}${partes.length ? ` (${partes.join(", ")})` : ""}`
+    : "CADASTRO RESERVA";
+  return [codigo ? `VAGA ${codigo}` : "VAGA", cargo, vagas]
+    .filter(Boolean)
+    .join(" - ")
+    .toLocaleUpperCase("pt-BR")
+    .replace(/\bPCD\b/g, "PcD");
+}
+
+/**
+ * Os blocos da lista de aprovados de um edital: um por vaga, na ordem da
+ * Convocação (cargo, código). `candidatos` são as linhas vigentes do edital.
+ */
+export function blocosDosAprovados(
+  candidatos: readonly CandidatoDoDocumento[],
+  obterConfiguracao: ObterConfiguracao,
+): BlocoDoDocumento[] {
+  // O resultado: a ordem calculada com todos, sem o status de hoje.
+  const semStatus = candidatos.map((c) => ({
+    ...c,
+    status: null,
+    contratacao_situacao: null,
+  }));
+  const grupos = montarListaDeConvocacao(semStatus, obterConfiguracao);
+  return grupos.map((grupo) => {
+    const modelo = grupo.modelo?.categorias
+      ? grupo.modelo
+      : normalizarModelo(grupo.modelo);
+    const imediatas = new Set(
+      grupo.linhas
+        .filter((l) => l.imediata)
+        .map((l) => String(l.candidato.candidato_id)),
+    );
+    // Uma pessoa por nome na vaga; a linha da geral é a da ampla, se houver.
+    const pessoas = new Map<string, PessoaDaVaga>();
+    const ordenadas = [...grupo.candidatos].sort(compararPelaClassificacao);
+    for (const c of ordenadas) {
+      const chave = chaveDoNome(c.nome) || String(c.candidato_id);
+      const reservas = lerModalidade(c.modalidade, modelo).reservas;
+      const pessoa = pessoas.get(chave);
+      if (!pessoa) {
+        pessoas.set(chave, {
+          geral: c,
+          linhas: [c],
+          reservas: new Set(reservas),
+          imediata: imediatas.has(String(c.candidato_id)),
+        });
+        continue;
+      }
+      pessoa.linhas.push(c);
+      reservas.forEach((r) => pessoa.reservas.add(r));
+      if (imediatas.has(String(c.candidato_id))) pessoa.imediata = true;
+      // A linha da ampla é a da classificação geral.
+      if (
+        !reservas.length &&
+        lerModalidade(pessoa.geral.modalidade, modelo).reservas.length
+      )
+        pessoa.geral = c;
+    }
+    const geral = [...pessoas.values()].sort((a, b) =>
+      compararPelaClassificacao(a.geral, b.geral),
+    );
+    const temCota = geral.some(
+      (p) =>
+        p.reservas.size ||
+        p.linhas.some((l) => !lerModalidade(l.modalidade, modelo).reconhecida),
+    );
+    const situacao = (p: PessoaDaVaga) =>
+      p.imediata ? SITUACAO_IMEDIATA : SITUACAO_RESERVA;
+    const nota = (c: CandidatoDoDocumento) => formatarNota(numero(c.nota), 2);
+    const classificacao = (c: CandidatoDoDocumento, indice: number) => {
+      const n = numero(c.classificacao);
+      return ordinal(Number.isFinite(n) ? n : indice + 1);
+    };
+
+    const rotulosDaGeral = [
+      "CLASSIFICAÇÃO",
+      "NOME",
+      ...(temCota ? ["MODALIDADE"] : []),
+      "NOTA FINAL",
+      "SITUAÇÃO",
+    ];
+    const tabelas: TabelaDoDocumento[] = [
+      comNotaDoSubJudice(
+        {
+          titulo: "Classificação Geral",
+          colunas: colunasComLargura(rotulosDaGeral, "centro"),
+          linhas: geral.map((p, i) => [
+            classificacao(p.geral, i),
+            nomeNoDocumento(p.geral),
+            ...(temCota
+              ? [
+                  siglaDaModalidade(
+                    p.linhas.map((l) => l.modalidade),
+                    modelo,
+                  ),
+                ]
+              : []),
+            nota(p.geral),
+            situacao(p),
+          ]),
+          vazia: VAZIA_APROVADOS,
+        },
+        geral.map((p) => p.geral),
+      ),
+    ];
+    for (const categoria of categoriasDeReserva(modelo)) {
+      const daCota = geral.filter((p) => p.reservas.has(categoria.id));
+      if (!daCota.length) continue;
+      const sigla = siglaDaCategoria(categoria.sigla || categoria.id);
+      tabelas.push(
+        comNotaDoSubJudice(
+          {
+            titulo: categoria.rotulo ? `${categoria.rotulo} (${sigla})` : sigla,
+            colunas: colunasComLargura(
+              ["CLASSIFICAÇÃO", "NOME", "NOTA FINAL", "SITUAÇÃO"],
+              "centro",
+            ),
+            linhas: daCota.map((p, i) => [
+              ordinal(i + 1),
+              nomeNoDocumento(p.geral),
+              nota(p.geral),
+              situacao(p),
+            ]),
+            vazia: VAZIA_APROVADOS,
+          },
+          daCota.map((p) => p.geral),
+        ),
+      );
+    }
+    // O Nome à esquerda (as demais colunas são números e siglas).
+    for (const t of tabelas)
+      t.colunas = t.colunas.map((c) =>
+        c.rotulo === "NOME" ? { ...c, alinhamento: "esquerda" } : c,
+      );
+    return {
+      cabecalho: cabecalhoDaVaga(
+        grupo.codigoVaga,
+        grupo.cargo,
+        grupo.quadro,
+        modelo,
+      ),
+      tabelas,
+    };
+  });
+}
+
+/** O documento da lista de aprovados de um edital. */
+export function documentoDosAprovados({
+  edital,
+  candidatos,
+  obterConfiguracao,
+  campos = CAMPOS_VAZIOS,
+  textos = textosPadrao("APROVADOS"),
+  hoje,
+}: {
+  edital: EditalDoDocumento;
+  candidatos: readonly CandidatoDoDocumento[];
+  obterConfiguracao: ObterConfiguracao;
+  campos?: CamposDoDocumento;
+  textos?: TextosDoDocumento;
+  /** "AAAA-MM-DD" (a data do Word quando o campo Data fica vazio). */
+  hoje: string;
+}): DocumentoOficial {
+  return {
+    ...cabecaDoDocumento({ tipo: "APROVADOS", edital, campos, textos, hoje }),
+    blocos: blocosDosAprovados(candidatos, obterConfiguracao),
+  };
+}
+
+/* ── Lista de convocados ─────────────────────────────────────────────── */
+
+const VAZIA_CONVOCADOS = "Não houve candidatos convocados.";
+
+/** "2026-12-21" → "21/12/2026" (vazio fica vazio). */
+export function dataCurta(valor: unknown) {
+  const m = texto(valor).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+/** Os convocados na ordem do documento: por cargo e vaga, depois pela classificação. */
+export function ordenarConvocados<T extends CandidatoDoDocumento>(
+  candidatos: readonly T[],
+): T[] {
+  return [...candidatos].sort(
+    (a, b) =>
+      texto(a.cargo).localeCompare(texto(b.cargo), "pt-BR") ||
+      texto(a.codigo_vaga).localeCompare(texto(b.codigo_vaga), "pt-BR", {
+        numeric: true,
+      }) ||
+      compararPelaClassificacao(a, b),
+  );
+}
+
+/** A tabela única dos convocados. */
+export function tabelaDosConvocados(
+  candidatos: readonly CandidatoDoDocumento[],
+  obterConfiguracao: ObterConfiguracao,
+  dataLimite: string,
+): BlocoDoDocumento {
+  const ordenados = ordenarConvocados(candidatos);
+  const limite = dataCurta(dataLimite);
+  const colunas = colunasComLargura(
+    ["Nº", "NOME", "Vaga", "MODALIDADE", "CLASSIFICAÇÃO", "DATA LIMITE"],
+    "nome-esquerda",
+  ).map((c) => (c.rotulo === "Vaga" ? { ...c, rotulo: "VAGA" } : c));
+  const tabela: TabelaDoDocumento = {
+    titulo: "",
+    colunas,
+    linhas: ordenados.map((c, i) => {
+      const configuracao = obterConfiguracao(
+        String(c.edital_id ?? ""),
+        texto(c.codigo_vaga),
+      );
+      const modelo = configuracao?.modelo?.categorias
+        ? configuracao.modelo
+        : normalizarModelo(configuracao?.modelo);
+      const n = numero(c.classificacao);
+      return [
+        String(i + 1),
+        nomeNoDocumento(c),
+        [texto(c.codigo_vaga), texto(c.cargo)].filter(Boolean).join(" - "),
+        siglaDaModalidade([c.modalidade], modelo),
+        Number.isFinite(n) ? ordinal(n) : "",
+        limite,
+      ];
+    }),
+    vazia: VAZIA_CONVOCADOS,
+  };
+  return { cabecalho: "", tabelas: [comNotaDoSubJudice(tabela, ordenados)] };
+}
+
+/** O documento da lista de convocados de um edital. */
+export function documentoDosConvocados({
+  edital,
+  candidatos,
+  obterConfiguracao,
+  dataLimite,
+  campos = CAMPOS_VAZIOS,
+  textos = textosPadrao("CONVOCADOS"),
+  hoje,
+}: {
+  edital: EditalDoDocumento;
+  candidatos: readonly CandidatoDoDocumento[];
+  obterConfiguracao: ObterConfiguracao;
+  /** "AAAA-MM-DD", a mesma para todos; vazio = coluna em branco. */
+  dataLimite: string;
+  campos?: CamposDoDocumento;
+  textos?: TextosDoDocumento;
+  hoje: string;
+}): DocumentoOficial {
+  return {
+    ...cabecaDoDocumento({ tipo: "CONVOCADOS", edital, campos, textos, hoje }),
+    blocos: [tabelaDosConvocados(candidatos, obterConfiguracao, dataLimite)],
+  };
+}
+
+/* ── Quem entra ──────────────────────────────────────────────────────── */
+
+/**
+ * Os convocados de um período: quem tem a data da convocação entre `de` e
+ * `ate` (inclusive; "AAAA-MM-DD"; vazio = sem limite daquele lado), qualquer
+ * que seja o status de hoje — a data fica registrada depois do Convocado.
+ * `convocacoes`: candidato_id → { data } (listar_convocacoes_aprovados).
+ */
+export function convocadosNoPeriodo<T extends CandidatoDoDocumento>(
+  candidatos: readonly T[],
+  convocacoes: ReadonlyMap<string, { data?: unknown }>,
+  { de = "", ate = "" }: { de?: string; ate?: string } = {},
+): T[] {
+  return candidatos.filter((c) => {
+    const data = texto(convocacoes.get(String(c.candidato_id))?.data).slice(
+      0,
+      10,
+    );
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return false;
+    if (de && data < de) return false;
+    if (ate && data > ate) return false;
+    return true;
+  });
+}
+
+/** O texto sem as marcas de negrito (título da janela, nome do arquivo). */
+export const semMarcas = (valor: unknown) =>
+  trechos(valor)
+    .map((t) => t.texto)
+    .join("");

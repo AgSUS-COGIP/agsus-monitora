@@ -68,6 +68,7 @@ import { ModalListasDoEdital } from "./modal-listas-do-edital.tsx";
 import { GavetaDoCandidato } from "./gaveta-do-candidato.tsx";
 import { ModalDaCarta } from "./carta-de-convocacao/modal-da-carta.tsx";
 import { ModelosDaCarta } from "./carta-de-convocacao/modelos-da-carta.tsx";
+import { ModalDoDocumento } from "./documentos/modal-do-documento.tsx";
 import { plural } from "./partes.tsx";
 import { SeloDeAvisos } from "../conferencias/avisos-de-conferencia.tsx";
 import {
@@ -271,6 +272,20 @@ function ModalAberto({
         podeEditarModelos={canChangeCandidateStatus(dados.perfil)}
       />
     );
+  if (modal.tipo === "documento")
+    return (
+      <ModalDoDocumento
+        key={modal.abertura}
+        estado={estado}
+        tipo={modal.documento}
+        editalInicial={modal.editalId}
+        escolhidos={modal.candidatoIds}
+        candidatos={daArea.candidatos}
+        convocacoes={dados.convocacoes}
+        configs={dados.configs}
+        modelos={dados.modelos}
+      />
+    );
   if (modal.tipo === "modelos-carta")
     return (
       <ModelosDaCarta
@@ -376,6 +391,8 @@ export function ListaAprovados({
   const dadosDasPendencias = usarPendencias(pendencias);
   const [editalDaPendencia, setEditalDaPendencia] = useState("");
   const { carregado, erroAoCarregar, perfil } = dados;
+  // Os documentos para o SEI: Editor em Aprovados, como a carta.
+  const podeGerarDocumento = canChangeCandidateStatus(perfil);
   /*
     Só as listas e os candidatos dos editais da área escolhida no menu — o
     seletor de edital, os filtros, as duas abas e o sub judice partem daqui.
@@ -622,6 +639,26 @@ export function ListaAprovados({
           >
             <i className="fa-solid fa-download" aria-hidden="true" /> Exportar
           </button>
+          {podeGerarDocumento ? (
+            <button
+              id="approvedDocumentoBtn"
+              data-tour="aprovados-documento"
+              className="btn secondary"
+              type="button"
+              disabled={!carregado || !listasDaVista.some((l) => l.ativo)}
+              onClick={() =>
+                estado.abrirDocumento("APROVADOS", {
+                  editalId:
+                    efetivos.editalId.length === 1
+                      ? String(efetivos.editalId[0])
+                      : "",
+                })
+              }
+            >
+              <i className="fa-solid fa-file-lines" aria-hidden="true" /> Lista
+              para o SEI
+            </button>
+          ) : null}
           <VerEmRelatorios
             relatorio="resumo-por-cargo"
             editais={efetivos.editalId}

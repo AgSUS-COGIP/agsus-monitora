@@ -4807,3 +4807,630 @@ bloco("status-em-lote-dos-aprovados", () => {
     });
   });
 });
+
+bloco("lib/aprovados/documentos-para-publicacao", async () => {
+  /*
+    Os documentos da Lista de aprovados para o SEI e a publicação (lista de
+    aprovados e lista de convocados), montados no modelo do documento da
+    Classificação. Dados fictícios.
+  */
+  const documentos =
+    await import("../src/lib/aprovados/documentos/documentos-para-publicacao.ts");
+  const sei = await import("../src/lib/classificacao/documento-sei.ts");
+  const { gerarDocxOficial } =
+    await import("../src/lib/classificacao/documento-docx.ts");
+  type Candidato =
+    import("../src/lib/aprovados/documentos/documentos-para-publicacao.ts").CandidatoDoDocumento;
+
+  const modelo = normalizarModelo({
+    nome: "Teste",
+    distribuicao: "proporcional",
+    cotaMultipla: "maior_percentual",
+    categorias: [
+      {
+        id: "ampla",
+        rotulo: "Ampla concorrência",
+        sigla: "AC",
+        ampla: true,
+        termos: ["ampla*", "ac"],
+      },
+      {
+        id: "pp",
+        rotulo: "Pretos e Pardos",
+        sigla: "PP",
+        percentual: 25,
+        termos: ["pp", "pret*", "pard*"],
+      },
+    ],
+  });
+  const configuracao = {
+    proporcionalidade: true,
+    quadro: { ampla: 1, pp: 1 },
+    modelo,
+  };
+  const obter = () => configuracao;
+  const edital = {
+    nome: "Edital 999/2026 - DSEI Xingu",
+    unidade: "DSEI Xingu",
+  };
+  const base = {
+    edital_id: "e1",
+    codigo_vaga: "40101",
+    cargo: "Enfermeiro",
+    lista_ativa: true,
+  };
+  const vaga: Candidato[] = [
+    {
+      ...base,
+      candidato_id: "1",
+      nome: "Ana Exemplo",
+      classificacao: 1,
+      nota: 42.5,
+      modalidade: "AC",
+    },
+    {
+      ...base,
+      candidato_id: "2",
+      nome: "Bruno Ficticio",
+      classificacao: 2,
+      nota: 40,
+      modalidade: "PP",
+    },
+    {
+      ...base,
+      candidato_id: "3",
+      nome: "Carla Modelo",
+      classificacao: 3,
+      nota: 38.75,
+      modalidade: "AC",
+    },
+    {
+      ...base,
+      candidato_id: "4",
+      nome: "Diego Teste",
+      classificacao: 4,
+      nota: 36,
+      modalidade: "AC",
+      sub_judice: true,
+    },
+    {
+      ...base,
+      candidato_id: "5",
+      nome: "Elisa Amostra",
+      classificacao: 5,
+      nota: 35.25,
+      modalidade: "PP",
+    },
+  ];
+  const aprovados = (candidatos: Candidato[], extra = {}) =>
+    documentos.documentoDosAprovados({
+      edital,
+      candidatos,
+      obterConfiguracao: obter,
+      hoje: "2026-12-14",
+      ...extra,
+    });
+
+  describe("lista de aprovados", () => {
+    it("uma vaga: a geral com a modalidade, a tabela da cota e a situação do resultado", () => {
+      const doc = aprovados(vaga);
+      expect(doc.blocos).toHaveLength(1);
+      const [bloco] = doc.blocos;
+      expect(bloco?.cabecalho).toBe(
+        "VAGA 40101 - ENFERMEIRO - 2 VAGAS (1 AC, 1 PP)",
+      );
+      const [geral, pp] = bloco?.tabelas ?? [];
+      expect(geral?.titulo).toBe("Classificação Geral");
+      expect(geral?.colunas.map((c) => c.rotulo)).toEqual([
+        "CLASSIFICAÇÃO",
+        "NOME",
+        "MODALIDADE",
+        "NOTA FINAL",
+        "SITUAÇÃO",
+      ]);
+      expect(geral?.linhas).toEqual([
+        ["1º", "Ana Exemplo", "AC", "42,50", "Vagas imediatas"],
+        ["2º", "Bruno Ficticio", "PP", "40,00", "Vagas imediatas"],
+        ["3º", "Carla Modelo", "AC", "38,75", "Cadastro reserva"],
+        ["4º", "Diego Teste *", "AC", "36,00", "Cadastro reserva"],
+        ["5º", "Elisa Amostra", "PP", "35,25", "Cadastro reserva"],
+      ]);
+      expect(geral?.notas).toEqual([documentos.NOTA_DO_SUB_JUDICE]);
+      expect(pp?.titulo).toBe("Pretos e Pardos (PP)");
+      expect(pp?.linhas).toEqual([
+        ["1º", "Bruno Ficticio", "40,00", "Vagas imediatas"],
+        ["2º", "Elisa Amostra", "35,25", "Cadastro reserva"],
+      ]);
+      expect(pp?.notas).toBeUndefined();
+      expect(
+        geral?.colunas.reduce((s, c) => s + c.largura, 0),
+      ).toBeLessThanOrEqual(100);
+    });
+
+    it("o status de hoje não muda a situação publicada (quem saiu continua nas vagas imediatas)", () => {
+      const comStatus = vaga.map((c) =>
+        c.candidato_id === "1" ? { ...c, status: "Desistente" } : c,
+      );
+      const linhas = aprovados(comStatus).blocos[0]?.tabelas[0]?.linhas;
+      expect(linhas?.[0]?.[4]).toBe("Vagas imediatas");
+      expect(linhas?.[2]?.[4]).toBe("Cadastro reserva");
+    });
+
+    it("a mesma pessoa em duas linhas (planilha: ampla e cota) aparece uma vez na geral", () => {
+      const planilha: Candidato[] = [
+        {
+          ...base,
+          candidato_id: "a",
+          nome: "Ana Exemplo",
+          classificacao: 1,
+          nota: 42.5,
+          modalidade: "AC",
+        },
+        {
+          ...base,
+          candidato_id: "b1",
+          nome: "Bruno Fictício",
+          classificacao: 2,
+          nota: 40,
+          modalidade: "AC",
+        },
+        {
+          ...base,
+          candidato_id: "b2",
+          nome: "bruno  ficticio",
+          classificacao: 1,
+          nota: 40,
+          modalidade: "PP",
+        },
+      ];
+      const [geral, pp] = aprovados(planilha).blocos[0]?.tabelas ?? [];
+      expect(geral?.linhas.map((l) => l.slice(0, 3))).toEqual([
+        ["1º", "Ana Exemplo", "AC"],
+        ["2º", "Bruno Fictício", "PP"],
+      ]);
+      expect(pp?.linhas.map((l) => l[1])).toEqual(["Bruno Fictício"]);
+    });
+
+    it("vaga sem cota: só a geral, sem a coluna de modalidade; sem quadro é cadastro reserva", () => {
+      const doc = documentos.documentoDosAprovados({
+        edital,
+        candidatos: vaga.filter((c) => c.modalidade === "AC"),
+        obterConfiguracao: () => ({
+          proporcionalidade: true,
+          quadro: {},
+          modelo,
+        }),
+        hoje: "2026-12-14",
+      });
+      const [bloco] = doc.blocos;
+      expect(bloco?.cabecalho).toBe(
+        "VAGA 40101 - ENFERMEIRO - CADASTRO RESERVA",
+      );
+      expect(bloco?.tabelas).toHaveLength(1);
+      expect(bloco?.tabelas[0]?.colunas.map((c) => c.rotulo)).not.toContain(
+        "MODALIDADE",
+      );
+      expect(
+        bloco?.tabelas[0]?.linhas.every((l) => l.at(-1) === "Cadastro reserva"),
+      ).toBe(true);
+    });
+
+    it("textos com os campos do edital; data, autoridade e treinamento", () => {
+      const doc = aprovados(vaga);
+      expect(doc.titulo).toEqual([
+        "LISTA DE APROVADOS - PROCESSO SELETIVO SIMPLIFICADO",
+        "**EDITAL Nº 999/2026 – DSEI Xingu**",
+      ]);
+      expect(doc.preliminares[0]?.texto).toContain(
+        "destinado ao **Distrito Sanitário Especial Indígena Xingu (DSEI Xingu)**",
+      );
+      expect(doc.preliminares[0]?.texto).toContain(
+        "(AgSUS)**, em conformidade",
+      );
+      expect(doc.localData).toBe("Brasília, na data da assinatura digital.");
+      expect(doc.localDataPorExtenso).toBe("Brasília, 14 de dezembro de 2026.");
+      expect(doc.nome).toBe("Lista de Aprovados - Edital 999-2026");
+
+      const ajustado = aprovados(vaga, {
+        campos: {
+          ...documentos.CAMPOS_VAZIOS,
+          edital: "12/2027",
+          processo: " AGSUS.000123/2027-01 ",
+          autoridade: "por intermédio da Diretoria",
+          local: "Manaus",
+          data: "2027-01-01",
+        },
+        edital: { ...edital, treinamento: true },
+      });
+      expect(ajustado.processo).toBe("AGSUS.000123/2027-01");
+      expect(ajustado.titulo[0]).toContain("TREINAMENTO");
+      expect(ajustado.titulo[2]).toContain("12/2027");
+      expect(ajustado.preliminares[0]?.texto).toContain(
+        "(AgSUS)**, por intermédio da Diretoria, em",
+      );
+      expect(ajustado.localData).toBe("Manaus, 1º de janeiro de 2027.");
+      expect(ajustado.nome).toBe(
+        "TREINAMENTO - Lista de Aprovados - Edital 12-2027",
+      );
+    });
+
+    it("sai pelo gerador da Classificação: SEI, texto e DOCX, só com o nome", () => {
+      const doc = aprovados(vaga);
+      const html = sei.htmlParaSei(doc);
+      expect(html).toContain("<strong>Classificação Geral</strong>");
+      expect(html).toContain("Diego Teste *");
+      expect(html).toContain(documentos.NOTA_DO_SUB_JUDICE);
+      const textoPuro = sei.textoParaSei(doc);
+      expect(textoPuro).toContain("1. DISPOSIÇÕES PRELIMINARES");
+      expect(textoPuro).toContain(
+        "1º\tAna Exemplo\tAC\t42,50\tVagas imediatas",
+      );
+      expect(textoPuro).not.toMatch(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
+      const bytes = gerarDocxOficial(doc, {
+        quando: new Date("2026-12-14T12:00:00Z"),
+      });
+      expect(bytes.byteLength).toBeGreaterThan(1000);
+    });
+  });
+
+  describe("lista de convocados", () => {
+    it("uma tabela por vaga e classificação, com a data limite da leva", () => {
+      const outros: Candidato[] = [
+        {
+          ...base,
+          candidato_id: "9",
+          codigo_vaga: "40102",
+          cargo: "Técnico de Enfermagem",
+          nome: "Fábio Hipotético",
+          classificacao: 1,
+          nota: 33,
+          modalidade: "AC",
+        },
+      ];
+      const doc = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [outros[0]!, vaga[1]!, vaga[3]!, vaga[0]!],
+        obterConfiguracao: obter,
+        dataLimite: "2026-12-21",
+        hoje: "2026-12-14",
+      });
+      expect(doc.titulo).toEqual([
+        "COMUNICADO EXTERNO",
+        "**CONVOCAÇÃO PARA CONTRATAÇÃO**",
+        "**PROCESSO SELETIVO SIMPLIFICADO – DSEI Xingu – EDITAL Nº 999/2026**",
+      ]);
+      const [tabela] = doc.blocos[0]?.tabelas ?? [];
+      expect(tabela?.colunas.map((c) => c.rotulo)).toEqual([
+        "Nº",
+        "NOME",
+        "VAGA",
+        "MODALIDADE",
+        "CLASSIFICAÇÃO",
+        "DATA LIMITE",
+      ]);
+      expect(tabela?.linhas).toEqual([
+        ["1", "Ana Exemplo", "40101 - Enfermeiro", "AC", "1º", "21/12/2026"],
+        ["2", "Bruno Ficticio", "40101 - Enfermeiro", "PP", "2º", "21/12/2026"],
+        ["3", "Diego Teste *", "40101 - Enfermeiro", "AC", "4º", "21/12/2026"],
+        [
+          "4",
+          "Fábio Hipotético",
+          "40102 - Técnico de Enfermagem",
+          "AC",
+          "1º",
+          "21/12/2026",
+        ],
+      ]);
+      expect(tabela?.notas).toEqual([documentos.NOTA_DO_SUB_JUDICE]);
+      expect(doc.nome).toBe("Lista de Convocados - Edital 999-2026");
+    });
+
+    it("sem convocados, a tabela diz que não houve; sem data limite, a coluna fica em branco", () => {
+      const vazio = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [],
+        obterConfiguracao: obter,
+        dataLimite: "",
+        hoje: "2026-12-14",
+      });
+      expect(vazio.blocos[0]?.tabelas[0]?.linhas).toEqual([]);
+      expect(vazio.blocos[0]?.tabelas[0]?.vazia).toBe(
+        "Não houve candidatos convocados.",
+      );
+      const semData = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [vaga[0]!],
+        obterConfiguracao: obter,
+        dataLimite: "",
+        hoje: "2026-12-14",
+      });
+      expect(semData.blocos[0]?.tabelas[0]?.linhas[0]?.at(-1)).toBe("");
+    });
+
+    it("os convocados de um período, pela data da convocação (inclusive, qualquer status)", () => {
+      const convocacoes = new Map([
+        ["1", { data: "2026-12-01" }],
+        ["2", { data: "2026-12-05" }],
+        ["3", { data: "2026-12-10" }],
+        ["4", { data: "" }],
+      ]);
+      const ids = (de: string, ate: string) =>
+        documentos
+          .convocadosNoPeriodo(vaga, convocacoes, { de, ate })
+          .map((c) => c.candidato_id);
+      expect(ids("2026-12-01", "2026-12-05")).toEqual(["1", "2"]);
+      expect(ids("2026-12-05", "")).toEqual(["2", "3"]);
+      expect(ids("", "")).toEqual(["1", "2", "3"]);
+    });
+
+    it("a data limite sai no formato curto", () => {
+      expect(documentos.dataCurta("2026-12-21")).toBe("21/12/2026");
+      expect(documentos.dataCurta("")).toBe("");
+    });
+  });
+});
+
+bloco("documentos-de-aprovados-no-banco", () => {
+  /*
+    Migration 20261214120000 (registro dos documentos da Lista de aprovados para
+    o SEI e a publicação) num Postgres de verdade (PGlite). As tabelas são as
+    colunas que a RPC lê, e TL_EXPORTACAO_APROVADO como está no banco (esquema
+    atual); sessão e permissões são imitações que leem configurações do teste.
+    Dados fictícios.
+  */
+  const MIGRATION = readFileSync(
+    "supabase/migrations/20261214120000_documentos_da_lista_de_aprovados.sql",
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const USUARIO = "11111111-1111-1111-1111-111111111111";
+  const EDITAL = "a0000000-0000-0000-0000-0000000000a1";
+  const EDITAL_TREINO = "a0000000-0000-0000-0000-0000000000a9";
+  const EDITAL_SEM_LISTA = "a0000000-0000-0000-0000-0000000000a8";
+  const EDITAL_SEDE = "b0000000-0000-0000-0000-0000000000b1";
+  const ids = (prefixo: string, n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) =>
+        `${prefixo}0000000-0000-0000-0000-${String(i + 1).padStart(12, "0")}`,
+    );
+  const DA_LISTA = ids("c", 5);
+  const REMOVIDO = ids("d", 1)[0] ?? "";
+  const DA_ANTIGA = ids("e", 1)[0] ?? "";
+  const DO_TREINO = ids("f", 2);
+  const DA_SEDE = ids("9", 1)[0] ?? "";
+
+  const BANCO = `
+create role anon;
+create role authenticated;
+create schema private;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('teste.uid', true), '')::uuid
+$$;
+create function private.pode_recurso(p_recurso text, p_minimo integer default 1) returns boolean
+language sql stable as $$
+  select p_recurso = 'aprovados'
+     and coalesce(nullif(current_setting('teste.nivel', true), ''), '0')::integer >= greatest(p_minimo, 1)
+$$;
+create function private."FC_AREAS_USUARIO"() returns text[] language sql stable as $$
+  select string_to_array(coalesce(current_setting('teste.areas', true), ''), ',')
+$$;
+create function private."FC_EDITAIS_VISIVEIS"() returns uuid[] language sql stable as $$
+  select nullif(current_setting('teste.visiveis', true), '')::uuid[]
+$$;
+create function private."FC_EH_TREINAMENTO"(p_marca text) returns boolean
+language sql immutable as $$ select coalesce(p_marca, 'N') = 'S' $$;
+create function private.autor_da_sessao(out email text, out nome text) returns record
+language sql stable as $$ select 'pessoa@exemplo.org'::text, 'Pessoa de Teste'::text $$;
+
+create table public."TB_AREA" ("CO_AREA" text primary key);
+create table public."TB_MONITORAMENTO_INDIGENA" (id uuid primary key, "CO_AREA" text, "ST_TREINAMENTO" text);
+create table public."TB_LISTA_APROVADO" (id uuid primary key default gen_random_uuid(), edital_id text, vigente boolean);
+create table public."TB_CANDIDATO_APROVADO" (id uuid primary key, lista_id uuid, removido_em timestamptz);
+create table public."TL_EXPORTACAO_APROVADO" (
+  "CO_EXPORTACAO_APROVADO" uuid default gen_random_uuid() not null,
+  "CO_AREA" text not null,
+  "TP_FORMATO" character varying(4) not null,
+  "DS_FILTRO" jsonb not null,
+  "QT_EDITAL" integer not null,
+  "QT_RECORTE" integer not null,
+  "QT_REGISTRO" integer not null,
+  "CO_USUARIO" uuid not null,
+  "NO_USUARIO" character varying(255),
+  "DS_EMAIL_USUARIO" character varying(320),
+  "DT_EMISSAO" timestamp with time zone default now() not null,
+  "TP_CONTEUDO" character varying(10) default 'LISTA' not null,
+  constraint "CK_EXPAPROV_DSFILTRO" check (jsonb_typeof("DS_FILTRO") = 'object'),
+  constraint "CK_EXPAPROV_QUANTIDADES" check ("QT_EDITAL" >= 1 and "QT_RECORTE" >= 0 and "QT_REGISTRO" >= 0 and "QT_REGISTRO" <= "QT_RECORTE"),
+  constraint "CK_EXPAPROV_TPCONTEUDO" check ("TP_CONTEUDO"::text = any (array['LISTA', 'RESUMO', 'DIRETORIA'])),
+  constraint "CK_EXPAPROV_TPFORMATO" check ("TP_FORMATO"::text = any (array['XLSX', 'CSV', 'PDF']))
+);
+
+insert into public."TB_AREA" values ('saude-indigena'), ('sede');
+insert into public."TB_MONITORAMENTO_INDIGENA" values
+  ('${EDITAL}', 'saude-indigena', 'N'), ('${EDITAL_TREINO}', 'saude-indigena', 'S'),
+  ('${EDITAL_SEM_LISTA}', 'saude-indigena', 'N'), ('${EDITAL_SEDE}', 'sede', 'N');
+insert into public."TB_LISTA_APROVADO" (id, edital_id, vigente) values
+  ('10000000-0000-0000-0000-000000000001', '${EDITAL}', true),
+  ('10000000-0000-0000-0000-000000000002', '${EDITAL}', false),
+  ('10000000-0000-0000-0000-000000000009', '${EDITAL_TREINO}', true),
+  ('10000000-0000-0000-0000-000000000003', '${EDITAL_SEDE}', true);
+insert into public."TB_CANDIDATO_APROVADO" (id, lista_id, removido_em)
+  select unnest(array['${DA_LISTA.join("','")}']::uuid[]), '10000000-0000-0000-0000-000000000001', null;
+insert into public."TB_CANDIDATO_APROVADO" values
+  ('${REMOVIDO}', '10000000-0000-0000-0000-000000000001', now()),
+  ('${DA_ANTIGA}', '10000000-0000-0000-0000-000000000002', null),
+  ('${DO_TREINO[0]}', '10000000-0000-0000-0000-000000000009', null),
+  ('${DO_TREINO[1]}', '10000000-0000-0000-0000-000000000009', null),
+  ('${DA_SEDE}', '10000000-0000-0000-0000-000000000003', null);
+`;
+  const molde = moldeDeBanco(async () => {
+    const db = await PGlite.create();
+    await db.exec(BANCO);
+    await db.exec(MIGRATION);
+    return db;
+  });
+
+  async function como(
+    db: PGlite,
+    { uid = USUARIO, nivel = 2, areas = "saude-indigena", visiveis = "" } = {},
+  ) {
+    await db.query(
+      `select set_config('teste.uid', $1, false), set_config('teste.nivel', $2, false),
+            set_config('teste.areas', $3, false), set_config('teste.visiveis', $4, false)`,
+      [uid, String(nivel), areas, visiveis],
+    );
+  }
+  type Pedido = {
+    area?: string;
+    edital?: string;
+    conteudo?: string;
+    formato?: string;
+    candidatos?: string[];
+  };
+  const registrar = (db: PGlite, p: Pedido = {}) =>
+    db.query<{
+      r: {
+        exportacao_id: string;
+        emitida_em: string;
+        registros: number;
+        treinamento: boolean;
+      };
+    }>(
+      `select public.registrar_documento_aprovados($1, $2::uuid, $3, $4, $5::uuid[]) as r`,
+      [
+        p.area ?? "saude-indigena",
+        p.edital ?? EDITAL,
+        p.conteudo ?? "APROVADOS",
+        p.formato ?? "sei",
+        p.candidatos ?? DA_LISTA,
+      ],
+    );
+
+  describe("registrar_documento_aprovados (PGlite)", () => {
+    let db: PGlite;
+    beforeAll(() => molde(), 60_000);
+    beforeEach(async () => {
+      db = await molde();
+      await como(db);
+    });
+
+    it("registra a lista de aprovados inteira, sem dado de candidato", async () => {
+      const r = (await registrar(db)).rows[0]?.r;
+      expect(r?.exportacao_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(r?.registros).toBe(5);
+      expect(r?.treinamento).toBe(false);
+      const linha = await uma<Record<string, unknown>>(
+        db,
+        `select "CO_AREA", "TP_FORMATO", "TP_CONTEUDO", "DS_FILTRO", "QT_EDITAL", "QT_RECORTE",
+                "QT_REGISTRO", "CO_USUARIO" from public."TL_EXPORTACAO_APROVADO"`,
+      );
+      expect(linha).toEqual({
+        CO_AREA: "saude-indigena",
+        TP_FORMATO: "SEI",
+        TP_CONTEUDO: "APROVADOS",
+        DS_FILTRO: { editais: [EDITAL], documento: "APROVADOS" },
+        QT_EDITAL: 1,
+        QT_RECORTE: 5,
+        QT_REGISTRO: 5,
+        CO_USUARIO: USUARIO,
+      });
+    });
+
+    it("a lista de convocados leva parte da lista; a de aprovados, só a lista inteira", async () => {
+      const r = (
+        await registrar(db, {
+          conteudo: "convocados",
+          formato: "DOCX",
+          candidatos: DA_LISTA.slice(0, 2),
+        })
+      ).rows[0]?.r;
+      expect(r?.registros).toBe(2);
+      const erro = await erroDe(
+        registrar(db, { candidatos: DA_LISTA.slice(0, 4) }),
+      );
+      expect(erro?.codigo).toBe("40001");
+      expect(erro?.mensagem).toContain("4 no documento, 5 no banco");
+    });
+
+    it("recusa candidato removido, de lista antiga ou de outro edital", async () => {
+      for (const intruso of [REMOVIDO, DA_ANTIGA, DA_SEDE]) {
+        const erro = await erroDe(
+          registrar(db, {
+            conteudo: "CONVOCADOS",
+            candidatos: [DA_LISTA[0] ?? "", intruso],
+          }),
+        );
+        expect(erro?.codigo).toBe("40001");
+      }
+      expect(
+        (
+          await erroDe(
+            registrar(db, { conteudo: "CONVOCADOS", candidatos: [] }),
+          )
+        )?.codigo,
+      ).toBe("22023");
+    });
+
+    it("o edital de treinamento gera, e o banco avisa para marcar", async () => {
+      const r = (
+        await registrar(db, { edital: EDITAL_TREINO, candidatos: DO_TREINO })
+      ).rows[0]?.r;
+      expect(r?.treinamento).toBe(true);
+    });
+
+    it("confere sessão, Editor em Aprovados, área, edital e o que se pede", async () => {
+      await como(db, { uid: "" });
+      expect((await erroDe(registrar(db)))?.codigo).toBe("28000");
+      await como(db, { nivel: 1 });
+      expect((await erroDe(registrar(db)))?.codigo).toBe("42501");
+      await como(db, { areas: "sede" });
+      expect((await erroDe(registrar(db)))?.codigo).toBe("42501");
+      await como(db, { visiveis: `{${EDITAL_TREINO}}` });
+      expect((await erroDe(registrar(db)))?.codigo).toBe("42501");
+      await como(db);
+      for (const pedido of [
+        { edital: EDITAL_SEM_LISTA },
+        { edital: EDITAL_SEDE, candidatos: [DA_SEDE] },
+      ])
+        expect((await erroDe(registrar(db, pedido)))?.codigo).toBe("42501");
+      for (const pedido of [
+        { area: "nao-existe" },
+        { conteudo: "LISTA" },
+        { formato: "XLSX" },
+      ])
+        expect((await erroDe(registrar(db, pedido)))?.codigo).toBe("22023");
+      expect(
+        (
+          await uma<{ n: number }>(
+            db,
+            `select count(*)::int n from public."TL_EXPORTACAO_APROVADO"`,
+          )
+        )?.n,
+      ).toBe(0);
+    });
+
+    it("só authenticated executa; as exportações de antes seguem valendo", async () => {
+      const p = await uma<Record<string, boolean>>(
+        db,
+        `select has_function_privilege('anon', 'public.registrar_documento_aprovados(text, uuid, text, text, uuid[])', 'execute') as anon,
+                has_function_privilege('authenticated', 'public.registrar_documento_aprovados(text, uuid, text, text, uuid[])', 'execute') as autenticado`,
+      );
+      expect(p).toEqual({ anon: false, autenticado: true });
+      await db.query(
+        `insert into public."TL_EXPORTACAO_APROVADO" ("CO_AREA", "TP_FORMATO", "TP_CONTEUDO", "DS_FILTRO", "QT_EDITAL", "QT_RECORTE", "QT_REGISTRO", "CO_USUARIO")
+         values ('sede', 'XLSX', 'DIRETORIA', '{}', 1, 1, 1, $1)`,
+        [USUARIO],
+      );
+      expect(
+        await erroDe(
+          db.query(
+            `insert into public."TL_EXPORTACAO_APROVADO" ("CO_AREA", "TP_FORMATO", "TP_CONTEUDO", "DS_FILTRO", "QT_EDITAL", "QT_RECORTE", "QT_REGISTRO", "CO_USUARIO")
+             values ('sede', 'ODT', 'APROVADOS', '{}', 1, 1, 1, $1)`,
+            [USUARIO],
+          ),
+        ),
+      ).toMatchObject({ codigo: "23514" });
+    });
+  });
+});

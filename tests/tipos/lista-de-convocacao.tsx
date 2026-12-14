@@ -35,6 +35,7 @@ const estado: EstadoDaAbaDaConvocacao = {
   abrirStatus: () => {},
   abrirCarta: () => {},
   abrirModelosDaCarta: () => {},
+  abrirDocumento: () => {},
   baixarArquivo: () => {},
 };
 void (

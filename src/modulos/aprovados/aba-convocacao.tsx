@@ -798,6 +798,21 @@ export function AbaConvocacao({
             <button
               type="button"
               className="btn secondary"
+              id="convocacaoDocumentoBtn"
+              data-tour="aprovados-lista-de-convocados"
+              title="Os escolhidos, ou os convocados de um período, no documento para o SEI"
+              onClick={() =>
+                estado.abrirDocumento("CONVOCADOS", {
+                  candidatoIds: escolhidosValidos,
+                })
+              }
+            >
+              <i className="fa-solid fa-file-lines" aria-hidden="true" /> Lista
+              de convocados
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
               id="convocacaoModelosBtn"
               data-tour="aprovados-modelos-da-carta"
               onClick={estado.abrirModelosDaCarta}

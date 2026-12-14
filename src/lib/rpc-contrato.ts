@@ -793,6 +793,18 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "Registra a exportação da Lista de aprovados (XLSX/CSV/PDF gerado no navegador): confere área, editais da lista vigente e o total do recorte; p_conteudo LISTA (padrão) ou RESUMO (Resumo por cargo e status, migration 20261111210000); devolve exportacao_id e emitida_em. Aprovados leitor.",
   },
+  registrar_documento_aprovados: {
+    argumentos: [
+      "p_area",
+      "p_edital",
+      "p_conteudo",
+      "p_formato",
+      "p_candidatos",
+    ],
+    critica: false,
+    resumo:
+      "Registra o documento da Lista de aprovados para o SEI e a publicação (APROVADOS ou CONVOCADOS; SEI, DOCX ou PDF, montado no navegador): área, edital com lista vigente e os candidatos dela (na lista de aprovados, a lista inteira); devolve exportacao_id, emitida_em, registros e treinamento. Aprovados editor (migration 20261214120000).",
+  },
   exportar_aprovados_da_diretoria: {
     argumentos: ["p_area", "p_formato", "p_editais"],
     critica: false,
