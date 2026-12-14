@@ -3,7 +3,7 @@
 A tela Lista de aprovados (view `approved`): status dos candidatos, importação, convocação, sub
 judice e anexos. Fontes: `src/modulos/aprovados/`, `src/lib/aprovados/lista-aprovados-rules.ts`,
 `src/lib/aprovados/aprovados-import.ts`, `src/lib/aprovados/lista-convocacao-rules.ts`,
-`src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `src/lib/aprovados/anexos-do-candidato.ts`, `src/lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts`, `src/lib/acessos/access-roles.ts` e as
+`src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `src/lib/aprovados/anexos-do-candidato.ts`, `src/lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts`, `src/lib/aprovados/documentos/documentos-para-publicacao.ts`, `src/lib/acessos/access-roles.ts` e as
 migrations `20260928235000_anexos_so_admin.sql`, `20260930200000_aprovados_por_grupo_edital_gestor_edita.sql`,
 `20261001150000_sub_judice_alteracao.sql`, `20261005160000_lista_de_aprovados_da_classificacao.sql` (lista
 publicada do resultado final da Classificação; `src/lib/aprovados/publicacao-de-aprovados.ts`) e
@@ -131,6 +131,13 @@ publicada do resultado final da Classificação; `src/lib/aprovados/publicacao-d
 **perguntas:** carta de convocacao | emitir carta de convocacao | como emitir a carta de convocacao | carta para contratacao | convocar por carta
 **resposta:** Na aba Convocação, marque os candidatos e clique em "Carta de convocação" (ou use o envelope na linha ou na gaveta do candidato). Escolha o modelo (os do edital aparecem primeiro), confira a data limite, o local, os documentos e o contato desta emissão, e se sai um documento com todas ou uma carta por candidato. A prévia mostra como fica no SEI. As saídas são Copiar para o SEI, DOCX (com uma carta por candidato, vem um .zip) e PDF. A primeira saída registra a emissão: quem, quando, o modelo e a versão e os candidatos. Emitir é de quem tem Editor em Aprovados.
 **fonte:** src/modulos/aprovados/carta-de-convocacao/; src/lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts; src/lib/aprovados/carta-de-convocacao/carta-de-convocacao-documento.ts
+**abrir:** approved
+
+## Lista de aprovados e lista de convocados para o SEI
+
+**perguntas:** lista de aprovados para o sei | documento da lista de aprovados | lista de aprovados no sei | lista de convocados | comunicado de convocacao | gerar pdf da lista de aprovados | docx da lista de convocados | convocados para publicacao
+**resposta:** Na aba Aprovados, "Lista para o SEI" monta a lista de aprovados de um edital no mesmo padrão do documento da Classificação: por vaga, a Classificação Geral (classificação, nome, modalidade, nota final e situação: vagas imediatas ou cadastro reserva, como no resultado publicado, sem mudar com o status de hoje) e uma tabela por cota com quem concorre a ela. Na aba Convocação, "Lista de convocados" monta o comunicado de convocação com os candidatos escolhidos ou com os convocados num período, e a data limite (sugerida pelo prazo do modelo da carta). No painel, ajuste o número do edital, o processo SEI, a unidade, a autoridade, o local, a data e os textos; vale só para aquela emissão. Quem está sub judice sai com * e a nota abaixo da tabela. As saídas são Copiar para o SEI, DOCX e PDF; cada uma é registrada antes (quem, quando, o edital e quantos candidatos). Gerar é de quem tem Editor em Aprovados. No edital de treinamento, o documento sai marcado como sem valor oficial.
+**fonte:** src/modulos/aprovados/documentos/; src/lib/aprovados/documentos/documentos-para-publicacao.ts; supabase/migrations/20261214120000_documentos_da_lista_de_aprovados.sql (registrar_documento_aprovados)
 **abrir:** approved
 
 ## Marcar convocados depois da carta

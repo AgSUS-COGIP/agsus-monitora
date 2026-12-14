@@ -346,6 +346,16 @@ bloco("componentes/convocado-e-carta", () => {
           },
           error: null,
         };
+      else if (nome === "registrar_documento_aprovados")
+        resposta = {
+          data: {
+            exportacao_id: "00000000-0000-0000-0000-0000000000d1",
+            emitida_em: "2026-10-05T13:00:00Z",
+            registros: tamanho(definido(argumentos).p_candidatos),
+            treinamento: false,
+          },
+          error: null,
+        };
       else if (nome === "marcar_candidatos_convocados")
         resposta = {
           data: {
@@ -791,6 +801,98 @@ bloco("componentes/convocado-e-carta", () => {
       expect(cartas).toContain("Carta padrão");
       expect(cartas).toContain("com mais 2 candidatos");
       expect(cartas).toContain("marcado Convocado em 01/10/2026");
+    });
+  });
+
+  describe("H8: lista de aprovados e de convocados para o SEI", () => {
+    const documento = () =>
+      document
+        .querySelector("#aprovadosDocumento iframe")
+        ?.getAttribute("srcdoc") || "";
+
+    it("lista de aprovados: todos do edital, registrada antes de copiar para o SEI", async () => {
+      const { supabase, copiar } = await montar();
+      await clicar($("approvedDocumentoBtn"));
+      expect($("aprovadosDocumentoTitulo")?.textContent).toBe(
+        "Lista de aprovados",
+      );
+      expect(documento()).toContain("LISTA DE APROVADOS");
+      expect(documento()).toContain("EDITAL Nº 3/2025");
+      expect(documento()).toContain("Ana Ribeiro");
+      expect(documento()).toContain("Diego Alves");
+      expect(documento()).toContain("Cadastro reserva");
+
+      // O número do edital digitado vai ao título.
+      await digitar(
+        document.querySelector('[data-campo-documento="edital"]'),
+        "07/2025",
+      );
+      expect(documento()).toContain("EDITAL Nº 07/2025");
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSei"));
+      expect(chamadas(supabase, "registrar_documento_aprovados")).toEqual([
+        {
+          p_area: "saude-indigena",
+          p_edital: "10",
+          p_conteudo: "APROVADOS",
+          p_formato: "SEI",
+          p_candidatos: ["ana", "bruno", "carla", "diego"],
+        },
+      ]);
+      const copiado = definido(copiar.mock.calls[0])[0];
+      expect(copiado.html).toContain("Ana Ribeiro");
+      expect(copiado.texto).toContain("Diego Alves");
+    });
+
+    it("lista de convocados: os escolhidos, com a data limite do modelo da carta, em DOCX", async () => {
+      const { supabase, baixar } = await montar();
+      await irParaConvocacao();
+      for (const nome of ["Bruno Lima", "Carla Souza"])
+        await clicar(
+          linhaDe("approvedPanelConvocacao", nome)?.querySelector(
+            '[data-convocacao-action="escolher"]',
+          ),
+        );
+      await clicar($("convocacaoDocumentoBtn"));
+      await esperar(() => Promise.resolve());
+      expect(campo("aprovadosDocumentoDataLimite")?.value).toBe("2026-10-10");
+      expect(documento()).toContain("CONVOCAÇÃO PARA CONTRATAÇÃO");
+      expect(documento()).toContain("Bruno Lima");
+      expect(documento()).toContain("10/10/2026");
+      expect(documento()).not.toContain("Ana Ribeiro");
+
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoDocx"));
+      expect(chamadas(supabase, "registrar_documento_aprovados")).toEqual([
+        expect.objectContaining({
+          p_conteudo: "CONVOCADOS",
+          p_formato: "DOCX",
+          p_candidatos: ["bruno", "carla"],
+        }),
+      ]);
+      expect(baixar.mock.calls.at(-1)?.[1]).toBe(
+        "Lista de Convocados - Edital 3-2025.docx",
+      );
+    });
+
+    it("lista de convocados por período: os convocados nas datas escolhidas", async () => {
+      await montar();
+      await irParaConvocacao();
+      await clicar($("convocacaoDocumentoBtn"));
+      // Sem escolhidos, abre por período: a última leva (01/10/2026).
+      expect(campo("aprovadosDocumentoDe")?.value).toBe("2026-10-01");
+      expect(documento()).toContain("Ana Ribeiro");
+      expect(documento()).not.toContain("Bruno Lima");
+      await digitar($("aprovadosDocumentoDe"), "2026-10-02");
+      expect(documento()).not.toContain("Ana Ribeiro");
+      expect(botao("aprovadosDocumentoPdf")?.disabled).toBe(true);
+    });
+
+    it("quem só consulta não vê os botões dos documentos", async () => {
+      await montar({ perfil: { perfil: "usuario" } });
+      expect($("approvedDocumentoBtn")).toBeNull();
+      await irParaConvocacao();
+      expect($("convocacaoDocumentoBtn")).toBeNull();
     });
   });
 });

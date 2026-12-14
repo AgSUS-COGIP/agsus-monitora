@@ -107,6 +107,10 @@ formulario-de-convocacao.tsx, editor-de-modelo.tsx, previa-da-convocacao.tsx  co
                             convocação (modelo de reserva de vagas)
 carta-de-convocacao/        estado.ts (modelos, versão, inativar, emitir SEI/DOCX/PDF registrando
                             uma vez por carta), modal-da-carta.tsx, modelos-da-carta.tsx, carta.css
+documentos/                 lista de aprovados e lista de convocados para o SEI e a publicação:
+                            modal-do-documento.tsx (na janela "Como fica no SEI" da Classificação,
+                            classificacao/janela-do-documento.tsx) e estado.ts (registro no banco →
+                            Copiar para o SEI, DOCX ou PDF)
 pendencias/                 aba Pendências (migration 20261026190000; detecção em
                             scripts/aprovados/pendencias.py; regras em src/lib/aprovados/pendencias-do-edital.ts)
 exportacao/                 "Exportar" da aba Aprovados: modal-da-exportacao.tsx, exportar.ts
@@ -220,6 +224,29 @@ Campos: {NOME}, {CPF} (sempre mascarado; a lista não guarda CPF, sai em branco 
 {CARGO}, {VAGA}, {LOTACAO} / {LOTAÇÃO/UNIDADE}, {UNIDADE}, {EDITAL}, {POSICAO}, {MODALIDADE},
 {DATA_LIMITE}, {LOCAL}, {DOCUMENTOS} (sozinho na linha vira lista), {CONTATO} e {DATA}.
 
+## Lista de aprovados e de convocados para o SEI
+
+Pedido da coordenação (12/2026), para os comunicados no SEI e as publicações. "Lista para o SEI"
+(aba Aprovados) e "Lista de convocados" (aba Convocação, ao lado da carta), só para Editor em
+Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
+`src/lib/aprovados/documentos/documentos-para-publicacao.ts` e saído pelos mesmos geradores
+(`htmlParaSei`, `textoParaSei`, `paginaDaPrevia`, `gerarDocxOficial`):
+
+- **Aprovados**: um bloco por vaga ("VAGA cód - CARGO - N VAGAS (1 AC, 1 PP)"), a Classificação
+  Geral (uma pessoa por nome na vaga; a modalidade só se alguém concorre a cota) e uma tabela por
+  cota com gente. A situação (vagas imediatas ou cadastro reserva) é a da ordem de convocação com
+  status e contratação zerados: o resultado publicado, não o de hoje.
+- **Convocados**: os escolhidos na Convocação ou os convocados num período (data da convocação),
+  em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite). A data limite parte do
+  prazo do modelo da carta.
+- Sub judice com "*" e a nota abaixo da tabela. Campos (edital, processo, unidade, autoridade,
+  local, data) e textos valem só para a emissão; não se guardam por edital.
+
+Registro antes de cada saída: `registrar_documento_aprovados` (migration `20261214120000`) grava em
+`TL_EXPORTACAO_APROVADO` (conteúdo APROVADOS ou CONVOCADOS; formato SEI, DOCX ou PDF), confere que
+os candidatos são da lista vigente do edital (na de aprovados, a lista inteira) e diz se o edital é
+de treinamento (o documento leva a marca).
+
 ## Convocação e contratos (tudo em TypeScript)
 
 - Configuração: `src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `aprovados/carta-de-convocacao/configuracao-de-convocacao.ts`; tipos em
@@ -255,6 +282,9 @@ convocação, anexos, convocações e pendências; erro por parte em `erros.<par
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-da-lista-de-aprovados`), `tests/entrevistas-e-aprovados.test.ts` (bloco `exportacao-de-aprovados-no-banco`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resumo-por-cargo-e-status`), `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-do-resumo-por-cargo`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resultado-final-na-lista`),
+`tests/entrevistas-e-aprovados.test.ts` (blocos `lib/aprovados/documentos-para-publicacao` e
+`documentos-de-aprovados-no-banco`), `tests/entrevistas-e-aprovados-na-tela.test.ts` (bloco
+`componentes/convocado-e-carta`, H8),
 `tests/editais-cargas-e-paineis.test.ts` (bloco `exportacao-do-resumo-migration`),
 `tests/entrevistas-e-aprovados.test.js` (bloco `lista-convocacao-rules`), `tests/entrevistas-e-aprovados.test.js` (bloco `lista-aprovados-filtros-multiplos`),
 `tests/tipos/modais-dos-aprovados.tsx`.

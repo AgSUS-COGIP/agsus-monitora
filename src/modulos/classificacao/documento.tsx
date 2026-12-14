@@ -3,15 +3,7 @@ import type {
   ListaRegistrada,
   RetratoDaClassificacao,
 } from "./tipos-do-estado.ts";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useId, useMemo, useState } from "react";
 import {
   chaveDoModelo,
   listaComNotaDeDesempate,
@@ -24,32 +16,23 @@ import {
   unidadeDoEdital,
 } from "../../lib/classificacao/documento-sei.ts";
 import {
-  ALTURA_DA_PAGINA,
-  escalaParaLargura,
-  LARGURA_DA_FOLHA,
-  limitarEscala,
-  proximoZoom,
-  rotuloDoZoom,
-  tamanhoEscalado,
-} from "../../lib/classificacao/escala-da-previa.ts";
-import {
   colunasDisponiveis,
   colunasEscolhidas,
   colunasParaGuardar,
   ehOPadrao,
 } from "../../lib/classificacao/colunas-do-documento.ts";
 import { documentoDaRegra } from "../../lib/classificacao/regra.ts";
-import { Abas, Campo, classes, FecharModal, Modal } from "../../ui/index.ts";
+import { Abas, Campo } from "../../ui/index.ts";
+import { JanelaDoDocumento } from "./janela-do-documento.tsx";
 import {
   ColunasDoDocumento,
   type ColunaDisponivel,
 } from "./colunas-do-documento.tsx";
 
 /*
-  "Como fica no SEI": o documento oficial da lista registrada. O modal ocupa
-  quase a tela toda (ou a tela inteira, no botão de tela cheia; Esc fecha) e
-  a PRÉVIA é o centro: a folha A4 inteira (iframe sem script, as classes do
-  SEI imitadas), em escala que cabe na largura ("Ajustar") ou no zoom − / +.
+  "Como fica no SEI": o documento oficial da lista registrada, na janela de
+  janela-do-documento.tsx (quase a tela toda, a PRÉVIA A4 no centro, com
+  zoom; a mesma dos documentos da Lista de aprovados).
   Os textos do edital que o gestor ajusta antes de copiar ficam num painel
   recolhível à esquerda, em três abas: "Dados" (número do edital, processo
   SEI, unidade, autoridade do 1.1, local e data), "Textos" (título e
@@ -162,114 +145,6 @@ export function documentoParaSalvar(
   };
 }
 
-/* A largura da "mesa" da prévia, para o "Ajustar" (ResizeObserver). */
-function usarLargura<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [largura, setLargura] = useState(0);
-  useLayoutEffect(() => {
-    const elemento = ref.current;
-    if (!elemento) return undefined;
-    setLargura(elemento.clientWidth);
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observador = new ResizeObserver(([entrada]) => {
-      if (entrada) setLargura(entrada.contentRect.width);
-    });
-    observador.observe(elemento);
-    return () => observador.disconnect();
-  }, []);
-  return [ref, largura] as const;
-}
-
-/* A folha A4 da prévia, com zoom (− / + / Ajustar) e a altura medida. */
-function FolhaDaPrevia({ pagina, nome }: { pagina: string; nome: string }) {
-  const [mesa, largura] = usarLargura<HTMLDivElement>();
-  const [ajustar, setAjustar] = useState(true);
-  const [zoom, setZoom] = useState(1);
-  const [altura, setAltura] = useState(ALTURA_DA_PAGINA);
-  const quadro = useRef<HTMLIFrameElement | null>(null);
-  const escala = ajustar ? escalaParaLargura(largura) : limitarEscala(zoom);
-  const area = tamanhoEscalado(altura, escala);
-
-  /* A altura do documento: o iframe não roda script; o mesmo origem deixa medir. */
-  const medir = useCallback(() => {
-    const h = quadro.current?.contentDocument?.documentElement?.scrollHeight;
-    if (h && h > 0) setAltura(h);
-  }, []);
-  useEffect(() => {
-    medir();
-  }, [pagina, medir]);
-
-  const mudarZoom = (sentido: 1 | -1) => {
-    setZoom(proximoZoom(escala, sentido));
-    setAjustar(false);
-  };
-
-  return (
-    <section
-      className="classificacao-documento-previa-area"
-      aria-label="Prévia do documento"
-    >
-      <div
-        className="classificacao-documento-zoom"
-        role="toolbar"
-        aria-label="Zoom da prévia"
-      >
-        <button
-          type="button"
-          className="btn secondary small"
-          data-acao="zoom-menos"
-          aria-label="Diminuir"
-          onClick={() => mudarZoom(-1)}
-        >
-          <i className="fa-solid fa-minus" aria-hidden="true" />
-        </button>
-        <span className="classificacao-documento-escala" aria-live="polite">
-          {rotuloDoZoom(escala)}
-        </span>
-        <button
-          type="button"
-          className="btn secondary small"
-          data-acao="zoom-mais"
-          aria-label="Aumentar"
-          onClick={() => mudarZoom(1)}
-        >
-          <i className="fa-solid fa-plus" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={classes("btn secondary small", ajustar && "is-ativo")}
-          data-acao="zoom-ajustar"
-          aria-pressed={ajustar}
-          onClick={() => setAjustar(true)}
-        >
-          <i className="fa-solid fa-arrows-left-right" aria-hidden="true" />{" "}
-          Ajustar
-        </button>
-      </div>
-      <div className="classificacao-documento-mesa" ref={mesa}>
-        <div
-          className="classificacao-documento-folha"
-          style={{ width: area.largura, height: area.altura }}
-        >
-          <iframe
-            ref={quadro}
-            className="classificacao-documento-previa"
-            title={`Prévia do documento no SEI${nome ? `: ${nome}` : ""}`}
-            sandbox="allow-same-origin"
-            srcDoc={pagina}
-            onLoad={medir}
-            style={{
-              width: LARGURA_DA_FOLHA,
-              height: Math.max(ALTURA_DA_PAGINA, altura),
-              transform: `scale(${escala})`,
-            }}
-          />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function DocumentoDoSei({
   estado,
   podeEditar,
@@ -305,8 +180,6 @@ export function DocumentoDoSei({
   );
   const [salvando, setSalvando] = useState(false);
   const [aba, setAba] = useState("dados");
-  const [painelAberto, setPainelAberto] = useState(true);
-  const [telaCheia, setTelaCheia] = useState(false);
   const id = useId();
   const exemplos: Partial<Record<CampoDoEdital, string>> = {
     edital: numeroDoEdital(registrado.retrato.edital?.edital),
@@ -382,74 +255,23 @@ export function DocumentoDoSei({
     setSalvando(false);
   }
 
-  const painelId = `${id}-painel`;
   return (
-    <Modal
+    <JanelaDoDocumento
       id="classificacaoDocumento"
       rotuloId="classificacaoDocumentoTitulo"
+      titulo="Como fica no SEI"
+      subtitulo={
+        <>
+          {PADROES[chave]?.rotulo} · {doc?.nome}
+        </>
+      }
       aoFechar={aoFechar}
       alterado={mudou}
-      className="classificacao-documento-fundo"
-      cartaoClassName={classes(
-        "classificacao-documento",
-        telaCheia && "is-tela-cheia",
-      )}
-    >
-      <header className="classificacao-documento-topo">
-        <div className="classificacao-documento-titulo">
-          <h2 id="classificacaoDocumentoTitulo">Como fica no SEI</h2>
-          <p className="ui-texto-secundario">
-            {PADROES[chave]?.rotulo} · {doc?.nome}
-          </p>
-        </div>
-        <div className="classificacao-documento-janela">
-          <button
-            type="button"
-            className="btn secondary small"
-            data-acao="alternar-painel"
-            aria-expanded={painelAberto}
-            aria-controls={painelId}
-            onClick={() => setPainelAberto((v) => !v)}
-          >
-            <i className="fa-solid fa-table-columns" aria-hidden="true" />{" "}
-            {painelAberto ? "Ocultar painel" : "Textos e colunas"}
-          </button>
-          <button
-            type="button"
-            className="btn secondary small"
-            data-acao="tela-cheia"
-            aria-pressed={telaCheia}
-            aria-label={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
-            title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
-            onClick={() => setTelaCheia((v) => !v)}
-          >
-            <i
-              className={`fa-solid ${telaCheia ? "fa-compress" : "fa-expand"}`}
-              aria-hidden="true"
-            />
-          </button>
-          <FecharModal
-            className="btn secondary small"
-            data-acao="fechar"
-            aria-label="Fechar"
-            title="Fechar (Esc)"
-          >
-            <i className="fa-solid fa-xmark" aria-hidden="true" />
-          </FecharModal>
-        </div>
-      </header>
-
-      <div
-        className={classes(
-          "classificacao-documento-corpo",
-          !painelAberto && "is-sem-painel",
-        )}
-      >
-        <aside
-          id={painelId}
-          className="classificacao-documento-painel"
-          hidden={!painelAberto}
-        >
+      rotuloDoPainel="Textos e colunas"
+      pagina={pagina}
+      nome={doc?.nome || ""}
+      painel={
+        <>
           <Abas
             rotulo="Ajustes do documento"
             compactas
@@ -552,12 +374,10 @@ export function DocumentoDoSei({
               />
             </div>
           </form>
-        </aside>
-        <FolhaDaPrevia pagina={pagina} nome={doc?.nome || ""} />
-      </div>
-
-      <footer className="classificacao-documento-rodape">
-        <div className="ui-acoes">
+        </>
+      }
+      acoesDoPainel={
+        <>
           <button
             type="button"
             className="btn secondary small"
@@ -582,8 +402,10 @@ export function DocumentoDoSei({
               Salvar no edital
             </button>
           ) : null}
-        </div>
-        <div className="ui-acoes">
+        </>
+      }
+      saidas={
+        <>
           <button
             type="button"
             className="btn secondary"
@@ -611,8 +433,8 @@ export function DocumentoDoSei({
             <i className="fa-solid fa-copy" aria-hidden="true" /> Copiar para o
             SEI
           </button>
-        </div>
-      </footer>
-    </Modal>
+        </>
+      }
+    />
   );
 }
