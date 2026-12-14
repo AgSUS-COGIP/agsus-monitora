@@ -5157,6 +5157,79 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
     });
   });
 
+  describe("salvar no edital", () => {
+    it("lê o salvo, parte dele e manda só o que difere do padrão", () => {
+      const salvo = documentos.lerDocumentoSalvo({
+        tem_regra: true,
+        versao: 7,
+        documento: {
+          processo: " AGSUS.1 ",
+          modelos: { APROVADOS: { titulo: "OUTRO TÍTULO", finais: "" } },
+          colunas: { CONVOCADOS: ["NUMERO", "NOME"], FINAL_FINAL: ["NOME"] },
+        },
+      });
+      expect(salvo).toEqual({
+        temRegra: true,
+        versao: 7,
+        campos: {
+          edital: "",
+          processo: "AGSUS.1",
+          unidade: "",
+          autoridade: "",
+          local: "",
+        },
+        textos: { APROVADOS: { titulo: "OUTRO TÍTULO" } },
+        colunas: { CONVOCADOS: ["NUMERO", "NOME"] },
+      });
+      const aprovadosSalvos = documentos.ajustesSalvos(salvo, "APROVADOS");
+      expect(aprovadosSalvos.textos.titulo).toBe("OUTRO TÍTULO");
+      expect(aprovadosSalvos.textos.finais).toBe(
+        documentos.textosPadrao("APROVADOS").finais,
+      );
+      expect(aprovadosSalvos.colunas).toBeNull();
+      expect(documentos.pedidoParaSalvar("APROVADOS", aprovadosSalvos)).toEqual(
+        {
+          p_tipo: "APROVADOS",
+          p_campos: {
+            edital: "",
+            processo: "AGSUS.1",
+            unidade: "",
+            autoridade: "",
+            local: "",
+          },
+          p_textos: { titulo: "OUTRO TÍTULO" },
+          p_colunas: null,
+        },
+      );
+      // As colunas do padrão (mesmo escolhidas uma a uma) se salvam como "padrão".
+      const padrao = documentos.ajustesSalvos(null, "CONVOCADOS");
+      expect(
+        documentos.pedidoParaSalvar("CONVOCADOS", {
+          ...padrao,
+          colunas: [
+            "NUMERO",
+            "NOME",
+            "VAGA",
+            "MODALIDADE",
+            "CLASSIFICACAO",
+            "DATA_LIMITE",
+          ],
+        }),
+      ).toMatchObject({ p_textos: null, p_colunas: null });
+      // A data não conta: não se salva.
+      expect(
+        documentos.mesmosAjustes("CONVOCADOS", padrao, {
+          ...padrao,
+          campos: { ...padrao.campos, data: "2026-12-20" },
+        }),
+      ).toBe(true);
+      expect(documentos.lerDocumentoSalvo(null)).toMatchObject({
+        temRegra: false,
+        versao: 0,
+      });
+    });
+  });
+
   describe("lista de convocados", () => {
     it("uma tabela por vaga e classificação, com a data limite da leva", () => {
       const outros: Candidato[] = [
@@ -5515,6 +5588,321 @@ insert into public."TB_CANDIDATO_APROVADO" values
           ),
         ),
       ).toMatchObject({ codigo: "23514" });
+    });
+  });
+});
+
+bloco("documentos-de-aprovados-salvos-no-banco", () => {
+  /*
+    Migration 20261214160000 ("Salvar no edital" dos documentos da Lista de
+    aprovados): obter_documento_aprovados e salvar_documento_aprovados num
+    Postgres de verdade (PGlite). As tabelas da regra de classificação são as
+    do esquema atual (só as colunas que as RPCs usam); sessão, permissões e o
+    validador da regra são imitações. Dados fictícios.
+  */
+  const MIGRATION = readFileSync(
+    "supabase/migrations/20261214160000_salvar_documentos_da_lista_de_aprovados.sql",
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const USUARIO = "11111111-1111-1111-1111-111111111111";
+  const EDITAL = "a0000000-0000-0000-0000-0000000000a1";
+  const SEM_REGRA = "a0000000-0000-0000-0000-0000000000a2";
+  const DA_SEDE = "b0000000-0000-0000-0000-0000000000b1";
+  const REGRA = "20000000-0000-0000-0000-000000000001";
+  const CONFIGURACAO = {
+    schema: 3,
+    empate_final: { metodo: "SORTEIO" },
+    documento: {
+      edital: "83/2026",
+      local: "Manaus",
+      data: "2026-11-30",
+      modelos: { FINAL_FINAL: { titulo: "RESULTADO FINAL" } },
+      colunas: { FINAL_FINAL: ["CLASSIFICACAO", "NOME", "NOTA"] },
+    },
+  };
+
+  const BANCO = `
+create role anon;
+create role authenticated;
+create schema private;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('teste.uid', true), '')::uuid
+$$;
+create function private.pode_recurso(p_recurso text, p_minimo integer default 1) returns boolean
+language sql stable as $$
+  select p_recurso = 'aprovados'
+     and coalesce(nullif(current_setting('teste.nivel', true), ''), '0')::integer >= greatest(p_minimo, 1)
+$$;
+create function private."FC_AREAS_USUARIO"() returns text[] language sql stable as $$
+  select string_to_array(coalesce(current_setting('teste.areas', true), ''), ',')
+$$;
+create function private."FC_EDITAIS_VISIVEIS"() returns uuid[] language sql stable as $$
+  select nullif(current_setting('teste.visiveis', true), '')::uuid[]
+$$;
+create function private."FC_VALIDAR_REGRA_CLASSIFICACAO"(p_regra jsonb) returns void
+language plpgsql stable as $$
+begin
+  if jsonb_typeof(p_regra -> 'empate_final') is distinct from 'object' then
+    raise exception 'Regra inválida.' using errcode = '22023';
+  end if;
+end;
+$$;
+
+create table public."TB_MONITORAMENTO_INDIGENA" (id uuid primary key, "CO_AREA" text);
+create table public."TB_REGRA_CLASSIFICACAO" (
+  "CO_REGRA_CLASSIFICACAO" uuid default gen_random_uuid() not null primary key,
+  "CO_MONITORAMENTO" uuid not null,
+  "NU_VERSAO_VIGENTE" integer not null,
+  "CO_USUARIO_ATUALIZACAO" uuid,
+  "DT_CRIACAO" timestamp with time zone default now() not null,
+  "DT_ATUALIZACAO" timestamp with time zone default now() not null
+);
+create table public."TH_REGRA_CLASSIFICACAO" (
+  "CO_REGRA_CLASSIFICACAO" uuid not null,
+  "NU_VERSAO" integer not null,
+  "DS_CONFIGURACAO" jsonb not null,
+  "TP_EMPATE_FINAL" character varying(20) not null,
+  "DS_MOTIVO" character varying(500),
+  "CO_USUARIO" uuid,
+  "DT_CRIACAO" timestamp with time zone default now() not null,
+  "NO_VERSAO" character varying(80),
+  primary key ("CO_REGRA_CLASSIFICACAO", "NU_VERSAO"),
+  constraint "CK_HISTREGRACLASSIF_MOTIVO" check ("DS_MOTIVO" is null or length("DS_MOTIVO") between 3 and 500)
+);
+create table public."RL_REGRA_CRITERIO_DESEMPATE" (
+  "CO_REGRA_CLASSIFICACAO" uuid not null,
+  "NU_VERSAO" integer not null,
+  "NU_ORDEM" smallint not null,
+  "CO_CRITERIO" character varying(40) not null,
+  "TP_DIRECAO" character varying(20) not null
+);
+
+insert into public."TB_MONITORAMENTO_INDIGENA" values
+  ('${EDITAL}', 'saude-indigena'), ('${SEM_REGRA}', 'saude-indigena'), ('${DA_SEDE}', 'sede');
+insert into public."TB_REGRA_CLASSIFICACAO" ("CO_REGRA_CLASSIFICACAO", "CO_MONITORAMENTO", "NU_VERSAO_VIGENTE")
+  values ('${REGRA}', '${EDITAL}', 1);
+insert into public."TH_REGRA_CLASSIFICACAO" ("CO_REGRA_CLASSIFICACAO", "NU_VERSAO", "DS_CONFIGURACAO", "TP_EMPATE_FINAL", "DS_MOTIVO")
+  values ('${REGRA}', 1, '${JSON.stringify(CONFIGURACAO)}', 'SORTEIO', null);
+insert into public."RL_REGRA_CRITERIO_DESEMPATE" values
+  ('${REGRA}', 1, 1, 'IDADE', 'MAIOR_PRIMEIRO'), ('${REGRA}', 1, 2, 'PCD', 'SIM_PRIMEIRO');
+`;
+  const molde = moldeDeBanco(async () => {
+    const db = await PGlite.create();
+    await db.exec(BANCO);
+    await db.exec(MIGRATION);
+    return db;
+  });
+
+  async function como(
+    db: PGlite,
+    { uid = USUARIO, nivel = 2, areas = "saude-indigena", visiveis = "" } = {},
+  ) {
+    await db.query(
+      `select set_config('teste.uid', $1, false), set_config('teste.nivel', $2, false),
+            set_config('teste.areas', $3, false), set_config('teste.visiveis', $4, false)`,
+      [uid, String(nivel), areas, visiveis],
+    );
+  }
+  type Salvo = {
+    tem_regra: boolean;
+    versao: number;
+    documento: {
+      edital: string;
+      processo: string;
+      unidade: string;
+      autoridade: string;
+      local: string;
+      modelos: Record<string, Record<string, string>>;
+      colunas: Record<string, string[]>;
+    };
+  };
+  const obter = async (db: PGlite, edital = EDITAL) =>
+    (
+      await db.query<{ r: Salvo }>(
+        `select public.obter_documento_aprovados($1::uuid) as r`,
+        [edital],
+      )
+    ).rows[0]?.r;
+  type Pedido = {
+    edital?: string;
+    tipo?: string;
+    campos?: unknown;
+    textos?: unknown;
+    colunas?: unknown;
+    versao?: number;
+  };
+  const salvar = (db: PGlite, p: Pedido = {}) =>
+    db.query<{ r: Salvo }>(
+      `select public.salvar_documento_aprovados($1::uuid, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6) as r`,
+      [
+        p.edital ?? EDITAL,
+        p.tipo ?? "APROVADOS",
+        JSON.stringify(p.campos ?? {}),
+        p.textos === undefined ? null : JSON.stringify(p.textos),
+        p.colunas === undefined ? null : JSON.stringify(p.colunas),
+        p.versao ?? 1,
+      ],
+    );
+  const vigente = (db: PGlite) =>
+    uma<{
+      versao: number;
+      config: typeof CONFIGURACAO & {
+        documento: Record<string, unknown> & {
+          modelos: Record<string, unknown>;
+          colunas: Record<string, unknown>;
+        };
+      };
+      empate: string;
+      motivo: string;
+      criterios: number;
+    }>(
+      db,
+      `select r."NU_VERSAO_VIGENTE" versao, v."DS_CONFIGURACAO" config, v."TP_EMPATE_FINAL" empate,
+              v."DS_MOTIVO" motivo,
+              (select count(*)::int from public."RL_REGRA_CRITERIO_DESEMPATE" c
+                where c."CO_REGRA_CLASSIFICACAO" = r."CO_REGRA_CLASSIFICACAO" and c."NU_VERSAO" = r."NU_VERSAO_VIGENTE") criterios
+         from public."TB_REGRA_CLASSIFICACAO" r
+         join public."TH_REGRA_CLASSIFICACAO" v
+           on v."CO_REGRA_CLASSIFICACAO" = r."CO_REGRA_CLASSIFICACAO" and v."NU_VERSAO" = r."NU_VERSAO_VIGENTE"`,
+    );
+
+  describe("obter e salvar o documento (PGlite)", () => {
+    let db: PGlite;
+    beforeAll(() => molde(), 60_000);
+    beforeEach(async () => {
+      db = await molde();
+      await como(db);
+    });
+
+    it("lê os campos do edital e só os modelos e colunas de APROVADOS e CONVOCADOS", async () => {
+      expect(await obter(db)).toEqual({
+        tem_regra: true,
+        versao: 1,
+        documento: {
+          edital: "83/2026",
+          processo: "",
+          unidade: "",
+          autoridade: "",
+          local: "Manaus",
+          modelos: {},
+          colunas: {},
+        },
+      });
+      expect(await obter(db, SEM_REGRA)).toMatchObject({
+        tem_regra: false,
+        versao: 0,
+      });
+    });
+
+    it("salva como versão nova da regra, sem mexer no resto da regra", async () => {
+      const r = (
+        await salvar(db, {
+          campos: { processo: " AGSUS.000123/2026-01 ", local: "" },
+          textos: { titulo: "LISTA DE APROVADOS", finais: "" },
+          colunas: ["NOME", "CLASSIFICACAO", "SITUACAO"],
+        })
+      ).rows[0]?.r;
+      expect(r?.versao).toBe(2);
+      expect(r?.documento).toEqual({
+        edital: "83/2026",
+        processo: "AGSUS.000123/2026-01",
+        unidade: "",
+        autoridade: "",
+        local: "",
+        modelos: { APROVADOS: { titulo: "LISTA DE APROVADOS" } },
+        colunas: { APROVADOS: ["NOME", "CLASSIFICACAO", "SITUACAO"] },
+      });
+      const v = await vigente(db);
+      expect(v?.versao).toBe(2);
+      expect(v?.empate).toBe("SORTEIO");
+      expect(v?.criterios).toBe(2);
+      expect(v?.motivo).toBe("Documento da lista de aprovados (SEI)");
+      // A data e as publicações da Classificação ficam como estavam.
+      expect(v?.config.documento.data).toBe("2026-11-30");
+      expect(v?.config.documento.modelos.FINAL_FINAL).toEqual({
+        titulo: "RESULTADO FINAL",
+      });
+      expect(v?.config.documento.colunas.FINAL_FINAL).toEqual([
+        "CLASSIFICACAO",
+        "NOME",
+        "NOTA",
+      ]);
+      expect(v?.config.empate_final).toEqual({ metodo: "SORTEIO" });
+    });
+
+    it("textos e colunas sem ajuste voltam ao padrão; cada documento tem os seus", async () => {
+      await salvar(db, {
+        tipo: "convocados",
+        textos: { titulo: "CONVOCAÇÃO" },
+        colunas: ["NUMERO", "NOME"],
+      });
+      await salvar(db, {
+        versao: 2,
+        textos: { titulo: "APROVADOS" },
+        colunas: ["NOME"],
+      });
+      const r = (await salvar(db, { versao: 3 })).rows[0]?.r;
+      expect(r?.documento.modelos).toEqual({
+        CONVOCADOS: { titulo: "CONVOCAÇÃO" },
+      });
+      expect(r?.documento.colunas).toEqual({ CONVOCADOS: ["NUMERO", "NOME"] });
+      expect((await vigente(db))?.motivo).toBe(
+        "Documento da lista de aprovados (SEI)",
+      );
+    });
+
+    it("recusa versão desatualizada, edital sem regra e pedido inválido, sem gravar", async () => {
+      expect((await erroDe(salvar(db, { versao: 0 })))?.codigo).toBe("PT409");
+      expect((await erroDe(salvar(db, { edital: SEM_REGRA })))?.codigo).toBe(
+        "22023",
+      );
+      for (const pedido of [
+        { tipo: "LISTA" },
+        { colunas: [] },
+        { colunas: ["nome"] },
+        { colunas: ["NOME", "NOME"] },
+        { campos: { processo: 12 } },
+        { campos: { processo: "x".repeat(301) } },
+        { textos: { titulo: "x".repeat(10001) } },
+      ])
+        expect((await erroDe(salvar(db, pedido)))?.codigo).toBe("22023");
+      expect((await vigente(db))?.versao).toBe(1);
+    });
+
+    it("confere sessão, Aprovados (ler: leitor; salvar: editor), área e recorte", async () => {
+      await como(db, { uid: "" });
+      expect((await erroDe(obter(db)))?.codigo).toBe("28000");
+      await como(db, { nivel: 0 });
+      expect((await erroDe(obter(db)))?.codigo).toBe("42501");
+      await como(db, { nivel: 1 });
+      expect((await obter(db))?.versao).toBe(1);
+      expect((await erroDe(salvar(db)))?.codigo).toBe("42501");
+      await como(db, { areas: "sede" });
+      expect((await erroDe(obter(db)))?.codigo).toBe("42501");
+      await como(db, { visiveis: `{${SEM_REGRA}}` });
+      expect((await erroDe(salvar(db)))?.codigo).toBe("42501");
+      await como(db);
+      expect((await erroDe(obter(db, DA_SEDE)))?.codigo).toBe("42501");
+      expect((await vigente(db))?.versao).toBe(1);
+    });
+
+    it("só authenticated executa; as funções internas, ninguém", async () => {
+      const p = await uma<Record<string, boolean>>(
+        db,
+        `select has_function_privilege('anon', 'public.obter_documento_aprovados(uuid)', 'execute') as anon_obter,
+                has_function_privilege('anon', 'public.salvar_documento_aprovados(uuid, text, jsonb, jsonb, jsonb, integer)', 'execute') as anon_salvar,
+                has_function_privilege('authenticated', 'public.obter_documento_aprovados(uuid)', 'execute') as obter,
+                has_function_privilege('authenticated', 'public.salvar_documento_aprovados(uuid, text, jsonb, jsonb, jsonb, integer)', 'execute') as salvar,
+                has_function_privilege('authenticated', 'private."FC_DOCUMENTO_APROVADOS_JSON"(uuid)', 'execute') as interna`,
+      );
+      expect(p).toEqual({
+        anon_obter: false,
+        anon_salvar: false,
+        obter: true,
+        salvar: true,
+        interna: false,
+      });
     });
   });
 });

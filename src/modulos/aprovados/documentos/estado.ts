@@ -3,7 +3,11 @@ import type {
   LogoDoDocumento,
   MarcaDaPrevia,
 } from "../../../lib/classificacao/tipos-dos-documentos.ts";
-import type { TipoDoDocumento } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
+import type {
+  AjustesDoDocumento,
+  DocumentoSalvo,
+  TipoDoDocumento,
+} from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import type { ClienteDosAprovados } from "../tipos-do-estado.ts";
 /*
   Os documentos da Lista de aprovados para o SEI e a publicação (lista de
@@ -15,6 +19,11 @@ import type { ClienteDosAprovados } from "../tipos-do-estado.ts";
   oficial". O documento é o da Classificação (htmlParaSei, textoParaSei,
   paginaDaPrevia, gerarDocxOficial). Criado pelo estado da Lista de aprovados
   (`estado.documentos`). Este arquivo não importa React.
+
+  "Salvar no edital": os ajustes (campos, textos e colunas) ficam na regra de
+  classificação do edital, como versão nova (obter_documento_aprovados ao
+  abrir ou trocar de edital; salvar_documento_aprovados). Quem pode gerar,
+  pode salvar (Editor em Aprovados).
 */
 import { canChangeCandidateStatus } from "../../../lib/acessos/access-roles.ts";
 import {
@@ -31,6 +40,10 @@ import { MIME_DOCX } from "../../../lib/recursos/documento-da-resposta.ts";
 import { nomeDeArquivo } from "../../../lib/aprovados/carta-de-convocacao/carta-de-convocacao-documento.ts";
 import { registroDosAprovados } from "../../../lib/aprovados/dados-do-estado-de-aprovados.ts";
 import { hojeEmBrasilia } from "../../../lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts";
+import {
+  lerDocumentoSalvo,
+  pedidoParaSalvar,
+} from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 
 export type SaidaDoDocumento = "SEI" | "DOCX" | "PDF";
 
@@ -97,6 +110,17 @@ export function registroDoDocumento(valor: unknown): RegistroDoDocumento {
 
 interface SnapshotDosDocumentos {
   acao: { tipo: string; rotulo: string } | null;
+  /** Os ajustes salvos do edital aberto (null enquanto carrega ou sem resposta). */
+  salvo: { editalId: string; dados: DocumentoSalvo } | null;
+}
+
+/** A mensagem de uma recusa ao salvar no edital. */
+export function mensagemDoErroAoSalvar(erro: unknown): string {
+  const e = registroDosAprovados(erro);
+  const codigo = texto(e.code);
+  if (codigo === "PGRST202")
+    return "Salvar no edital ainda não está disponível neste banco.";
+  return texto(e.message ?? erro) || "Não foi possível salvar no edital.";
 }
 
 export function criarEstadoDosDocumentos({
@@ -112,7 +136,8 @@ export function criarEstadoDosDocumentos({
   enderecoDoLogo = LOGO_DOS_DOCUMENTOS,
   hoje = () => hojeEmBrasilia(),
 }: OpcoesDoEstadoDosDocumentos = {}) {
-  let estado: SnapshotDosDocumentos = { acao: null };
+  let estado: SnapshotDosDocumentos = { acao: null, salvo: null };
+  let pedidoDoSalvo = 0;
   const ouvintes = new Set<() => void>();
   const publicar = (mudancas: Partial<SnapshotDosDocumentos>) => {
     estado = { ...estado, ...mudancas };
@@ -221,6 +246,64 @@ export function criarEstadoDosDocumentos({
     }
   }
 
+  /* Lê os ajustes salvos do edital (ao abrir a janela e ao trocar de edital). */
+  async function carregarSalvo(editalId: string) {
+    const meu = ++pedidoDoSalvo;
+    if (estado.salvo?.editalId !== editalId) publicar({ salvo: null });
+    if (!supabase || !editalId) return null;
+    const { data, error } = await supabase.rpc("obter_documento_aprovados", {
+      p_edital: editalId,
+    });
+    if (meu !== pedidoDoSalvo) return null;
+    if (error) {
+      // Sem os salvos, a janela segue com o padrão.
+      publicar({ salvo: null });
+      return null;
+    }
+    const dados = lerDocumentoSalvo(data);
+    publicar({ salvo: { editalId, dados } });
+    return dados;
+  }
+
+  /* Grava os ajustes de um documento no edital (versão nova da regra). */
+  async function salvar(
+    tipo: TipoDoDocumento,
+    editalId: string,
+    ajustes: AjustesDoDocumento,
+  ): Promise<boolean> {
+    if (!podeEmitir()) {
+      toast("Sem permissão para salvar no edital.", "warn");
+      return false;
+    }
+    const salvo = estado.salvo?.editalId === editalId ? estado.salvo : null;
+    if (!supabase || !salvo || estado.acao) return false;
+    publicar({ acao: { tipo: "salvar-documento", rotulo: "Salvando…" } });
+    try {
+      const { data, error } = await supabase.rpc("salvar_documento_aprovados", {
+        p_edital: editalId,
+        ...pedidoParaSalvar(tipo, ajustes),
+        p_versao_atual: salvo.dados.versao,
+      });
+      if (error) {
+        const codigo = texto(registroDosAprovados(error).code);
+        toast(
+          codigo === "PT409"
+            ? "Alguém mudou a regra do edital enquanto você ajustava. Os ajustes salvos foram recarregados; refaça e salve de novo."
+            : `Erro ao salvar no edital: ${mensagemDoErroAoSalvar(error)}`,
+          "error",
+        );
+        if (codigo === "PT409") void carregarSalvo(editalId);
+        return false;
+      }
+      pedidoDoSalvo++;
+      publicar({ salvo: { editalId, dados: lerDocumentoSalvo(data) } });
+      toast("Salvo no edital.", "success");
+      return true;
+    } finally {
+      publicar({ acao: null });
+    }
+  }
+
   return {
     assinar(ouvinte: () => void) {
       ouvintes.add(ouvinte);
@@ -233,6 +316,8 @@ export function criarEstadoDosDocumentos({
     marca,
     hoje,
     emitir,
+    carregarSalvo,
+    salvar,
   };
 }
 

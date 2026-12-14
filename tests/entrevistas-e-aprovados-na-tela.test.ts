@@ -298,11 +298,35 @@ bloco("componentes/convocado-e-carta", () => {
     ],
   };
 
+  /* O documento salvo na regra do edital (obter/salvar_documento_aprovados). */
+  type DocumentoNoBanco = {
+    tem_regra: boolean;
+    versao: number;
+    documento: Record<string, unknown> & {
+      modelos: Record<string, unknown>;
+      colunas: Record<string, unknown>;
+    };
+  };
+  const documentoNoBanco = (
+    documento: Partial<DocumentoNoBanco["documento"]> = {},
+    tem_regra = true,
+  ): DocumentoNoBanco => ({
+    tem_regra,
+    versao: tem_regra ? 4 : 0,
+    documento: { modelos: {}, colunas: {}, ...documento },
+  });
+
   function supabaseFalso({
     modelos = MODELOS,
     candidatos = CANDIDATOS(),
-  }: { modelos?: unknown; candidatos?: CandidatoDoTeste[] } = {}) {
+    documento = documentoNoBanco(),
+  }: {
+    modelos?: unknown;
+    candidatos?: CandidatoDoTeste[];
+    documento?: DocumentoNoBanco;
+  } = {}) {
     let versao = 1;
+    let salvo = documento;
     const responderRpc = (
       nome: string,
       argumentos?: Argumentos,
@@ -346,7 +370,36 @@ bloco("componentes/convocado-e-carta", () => {
           },
           error: null,
         };
-      else if (nome === "registrar_documento_aprovados")
+      else if (nome === "obter_documento_aprovados")
+        resposta = { data: salvo, error: null };
+      else if (nome === "salvar_documento_aprovados") {
+        const a = definido(argumentos);
+        const tipo = String(a.p_tipo);
+        const semTipo = (valor: Record<string, unknown>) =>
+          Object.fromEntries(Object.entries(valor).filter(([k]) => k !== tipo));
+        if (a.p_versao_atual !== salvo.versao)
+          resposta = {
+            data: null,
+            error: { code: "PT409", message: "A regra mudou" },
+          };
+        else {
+          salvo = {
+            tem_regra: true,
+            versao: salvo.versao + 1,
+            documento: {
+              ...salvo.documento,
+              ...(a.p_campos as Record<string, unknown>),
+              modelos: a.p_textos
+                ? { ...salvo.documento.modelos, [tipo]: a.p_textos }
+                : semTipo(salvo.documento.modelos),
+              colunas: a.p_colunas
+                ? { ...salvo.documento.colunas, [tipo]: a.p_colunas }
+                : semTipo(salvo.documento.colunas),
+            },
+          };
+          resposta = { data: salvo, error: null };
+        }
+      } else if (nome === "registrar_documento_aprovados")
         resposta = {
           data: {
             exportacao_id: "00000000-0000-0000-0000-0000000000d1",
@@ -932,6 +985,92 @@ bloco("componentes/convocado-e-carta", () => {
         ),
       );
       expect(documento()).toContain("SITUAÇÃO");
+    });
+
+    it("abre com os ajustes salvos no edital; Salvar no edital grava os desta janela", async () => {
+      const supabase = supabaseFalso({
+        documento: documentoNoBanco({
+          processo: "AGSUS.000999/2026-00",
+          modelos: { APROVADOS: { titulo: "LISTA SALVA DO EDITAL {edital}" } },
+          colunas: { APROVADOS: ["CLASSIFICACAO", "NOME", "NOTA"] },
+        }),
+      });
+      await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      // (o StrictMode roda o efeito duas vezes; o último pedido vale)
+      expect(
+        new Set(
+          chamadas(supabase, "obter_documento_aprovados").map((c) =>
+            JSON.stringify(c),
+          ),
+        ),
+      ).toEqual(new Set([JSON.stringify({ p_edital: "10" })]));
+      expect(documento()).toContain("LISTA SALVA DO EDITAL 3/2025");
+      expect(documento()).not.toContain("SITUAÇÃO");
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-campo-documento="processo"]',
+        )?.value,
+      ).toBe("AGSUS.000999/2026-00");
+      // Sem mudança, nada a salvar.
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+
+      await digitar(
+        document.querySelector('[data-campo-documento="unidade"]'),
+        "Distrito de Teste",
+      );
+      await digitar(
+        document.querySelector('[data-campo-documento="data"]'),
+        "2026-12-20",
+      );
+      await clicar(
+        document.querySelector('#aprovadosDocumento [role="tab"]:nth-child(3)'),
+      );
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-marcar-coluna="SITUACAO"]',
+        ),
+      );
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSalvar"));
+      expect(chamadas(supabase, "salvar_documento_aprovados")).toEqual([
+        {
+          p_edital: "10",
+          p_tipo: "APROVADOS",
+          p_campos: {
+            edital: "",
+            processo: "AGSUS.000999/2026-00",
+            unidade: "Distrito de Teste",
+            autoridade: "",
+            local: "",
+          },
+          p_textos: { titulo: "LISTA SALVA DO EDITAL {edital}" },
+          p_colunas: ["CLASSIFICACAO", "NOME", "NOTA", "SITUACAO"],
+          p_versao_atual: 4,
+        },
+      ]);
+      // Salvo: o botão volta a esperar mudança; a data segue na janela.
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-campo-documento="data"]',
+        )?.value,
+      ).toBe("2026-12-20");
+    });
+
+    it("sem regra de classificação no edital, não há onde salvar", async () => {
+      await montar({
+        supabase: supabaseFalso({ documento: documentoNoBanco({}, false) }),
+      });
+      await clicar($("approvedDocumentoBtn"));
+      await digitar(
+        document.querySelector('[data-campo-documento="processo"]'),
+        "AGSUS.1",
+      );
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      expect(botao("aprovadosDocumentoSalvar")?.title).toContain(
+        "ainda não tem regra de classificação",
+      );
     });
 
     it("quem só consulta não vê os botões dos documentos", async () => {
