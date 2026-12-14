@@ -5157,6 +5157,34 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
     });
   });
 
+  describe("vaga e cargo sem repetir", () => {
+    it("o código que já é o título do cargo (SEDE, Projetos) sai uma vez", () => {
+      const titulo =
+        "CARGO 31: ASSISTENTE DE PROJETO – UINFRA – ENGENHEIRO – SEDE AGSUS";
+      expect(documentos.vagaECargo(titulo, titulo)).toEqual([titulo]);
+      expect(documentos.vagaECargo("Cargo 31", titulo)).toEqual([titulo]);
+      expect(documentos.vagaECargo("40101", "Enfermeiro")).toEqual([
+        "40101",
+        "Enfermeiro",
+      ]);
+      expect(documentos.vagaECargo("", "Enfermeiro")).toEqual(["Enfermeiro"]);
+
+      const daSede = { ...base, codigo_vaga: titulo, cargo: titulo };
+      const convocados = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [{ ...vaga[0]!, ...daSede }],
+        obterConfiguracao: obter,
+        dataLimite: "",
+        hoje: "2026-12-14",
+      });
+      expect(convocados.blocos[0]?.tabelas[0]?.linhas[0]?.[2]).toBe(titulo);
+      const aprovadosDaSede = aprovados(vaga.map((c) => ({ ...c, ...daSede })));
+      expect(aprovadosDaSede.blocos[0]?.cabecalho).toBe(
+        `${titulo} - 2 VAGAS (1 AC, 1 PP)`,
+      );
+    });
+  });
+
   describe("salvar no edital", () => {
     it("lê o salvo, parte dele e manda só o que difere do padrão", () => {
       const salvo = documentos.lerDocumentoSalvo({

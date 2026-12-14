@@ -470,6 +470,32 @@ interface PessoaDaVaga {
   imediata: boolean;
 }
 
+/* "Cargo 31: Assistente – Sede" → "cargo 31 assistente sede" (para comparar). */
+const semPontuacao = (valor: string) =>
+  valor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * O código da vaga e o cargo, sem repetir: em editais da SEDE e de Projetos o
+ * "código" já é o título inteiro do cargo ("CARGO 31: ASSISTENTE DE PROJETO –
+ * … – SEDE AGSUS"), igual ao cargo ou contido nele; aí sai um texto só.
+ */
+export function vagaECargo(codigo: unknown, cargo: unknown): string[] {
+  const c = texto(codigo);
+  const g = texto(cargo);
+  const nc = semPontuacao(c);
+  const ng = semPontuacao(g);
+  if (!nc) return g ? [g] : [];
+  if (!ng) return [c];
+  if (ng.includes(nc)) return [g];
+  if (nc.includes(ng)) return [c];
+  return [c, g];
+}
+
 /** "VAGA 40101 - ENFERMEIRO - POLO X/PA - 2 VAGAS (1 AC, 1 PP)". */
 function cabecalhoDaVaga(
   codigo: string,
@@ -484,7 +510,16 @@ function cabecalhoDaVaga(
   const vagas = total
     ? `${total} ${total === 1 ? "VAGA" : "VAGAS"}${partes.length ? ` (${partes.join(", ")})` : ""}`
     : "CADASTRO RESERVA";
-  return [codigo ? `VAGA ${codigo}` : "VAGA", cargo, vagas]
+  const vagaDoCargo = vagaECargo(codigo, cargo);
+  // "VAGA 40101" só para o código curto; o título longo do cargo vai sozinho.
+  const [primeira = "", ...resto] = vagaDoCargo;
+  const comCodigo =
+    primeira === texto(codigo) && /^\S{1,20}$/.test(primeira)
+      ? [`VAGA ${primeira}`, ...resto]
+      : vagaDoCargo.length
+        ? vagaDoCargo
+        : ["VAGA"];
+  return [...comCodigo, vagas]
     .filter(Boolean)
     .join(" - ")
     .toLocaleUpperCase("pt-BR")
@@ -715,8 +750,7 @@ export function tabelaDosConvocados(
       const valor: Record<string, () => string> = {
         NUMERO: () => String(i + 1),
         NOME: () => nomeNoDocumento(c),
-        VAGA: () =>
-          [texto(c.codigo_vaga), texto(c.cargo)].filter(Boolean).join(" - "),
+        VAGA: () => vagaECargo(c.codigo_vaga, c.cargo).join(" - "),
         MODALIDADE: () => siglaDaModalidade([c.modalidade], modelo),
         CLASSIFICACAO: () => (Number.isFinite(n) ? ordinal(n) : ""),
         DATA_LIMITE: () => limite,
