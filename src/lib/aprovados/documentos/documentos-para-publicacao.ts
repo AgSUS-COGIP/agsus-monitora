@@ -1,5 +1,6 @@
 import type {
   BlocoDoDocumento,
+  ColunaDisponivel,
   DocumentoOficial,
   ItemDoDocumento,
   TabelaDoDocumento,
@@ -38,6 +39,11 @@ import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configu
   LISTA DE CONVOCADOS (um edital): uma tabela, por vaga e classificação:
   Nº | Nome | Vaga | Modalidade | Classificação | Data limite (uma data para
   a leva, digitada na tela).
+
+  COLUNAS: o gestor escolhe e ordena (aba "Colunas", como na Classificação);
+  as regras — o padrão, as obrigatórias, os rótulos — são as de
+  classificacao/colunas-do-documento.ts, com as chaves APROVADOS e
+  CONVOCADOS. A Modalidade só sai na Classificação Geral de vaga com reserva.
 */
 import {
   camposDoEdital,
@@ -51,6 +57,12 @@ import {
   trechos,
   unidadeDoEdital,
 } from "../../classificacao/documento-sei.ts";
+import {
+  colunaObrigatoria,
+  colunasEscolhidas,
+  colunasPadrao,
+  rotuloDaColuna,
+} from "../../classificacao/colunas-do-documento.ts";
 import { formatarNota, ordinal } from "../../classificacao/numeros.ts";
 import { MARCA_SEM_VALOR_OFICIAL } from "../../editais/edital-de-treinamento.ts";
 import {
@@ -154,6 +166,33 @@ export const CAMPOS_VAZIOS: Readonly<CamposDoDocumento> = Object.freeze({
   local: "",
   data: "",
 });
+
+/* ── As colunas ─────────────────────────────────────────────────────── */
+
+const AJUDA_DAS_COLUNAS: Readonly<Record<string, string>> = Object.freeze({
+  MODALIDADE: "Só na Classificação Geral de vaga com reserva.",
+  SITUACAO: "Vagas imediatas ou cadastro reserva.",
+  VAGA: "Código e cargo.",
+  DATA_LIMITE: "A data limite escolhida em Dados.",
+});
+
+/** As colunas que o documento pode mostrar, na ordem natural (aba Colunas). */
+export function colunasDoDocumento(tipo: TipoDoDocumento): ColunaDisponivel[] {
+  return (colunasPadrao(tipo) || []).map((id) => ({
+    id,
+    rotulo: rotuloDaColuna(id, tipo),
+    obrigatoria: colunaObrigatoria(id),
+    ajuda: AJUDA_DAS_COLUNAS[id] || "",
+  }));
+}
+
+/** As colunas que vão para o documento: as escolhidas (null = o padrão), com as obrigatórias. */
+function colunasDoTipo(
+  tipo: TipoDoDocumento,
+  escolhidas: readonly string[] | null | undefined,
+) {
+  return colunasEscolhidas(colunasDoDocumento(tipo), escolhidas, tipo);
+}
 
 /* ── Leitura das linhas ──────────────────────────────────────────────── */
 
@@ -344,7 +383,9 @@ function cabecalhoDaVaga(
 export function blocosDosAprovados(
   candidatos: readonly CandidatoDoDocumento[],
   obterConfiguracao: ObterConfiguracao,
+  colunas: readonly string[] | null = null,
 ): BlocoDoDocumento[] {
+  const ids = colunasDoTipo("APROVADOS", colunas);
   // O resultado: a ordem calculada com todos, sem o status de hoje.
   const semStatus = candidatos.map((c) => ({
     ...c,
@@ -403,35 +444,48 @@ export function blocosDosAprovados(
       return ordinal(Number.isFinite(n) ? n : indice + 1);
     };
 
-    const rotulosDaGeral = [
-      "CLASSIFICAÇÃO",
-      "NOME",
-      ...(temCota ? ["MODALIDADE"] : []),
-      "NOTA FINAL",
-      "SITUAÇÃO",
-    ];
-    const tabelas: TabelaDoDocumento[] = [
+    // O valor de cada coluna (a Classificação é a de cada tabela).
+    const valor: Record<string, (p: PessoaDaVaga) => string> = {
+      NOME: (p) => nomeNoDocumento(p.geral),
+      MODALIDADE: (p) =>
+        siglaDaModalidade(
+          p.linhas.map((l) => l.modalidade),
+          modelo,
+        ),
+      NOTA: (p) => nota(p.geral),
+      SITUACAO: situacao,
+    };
+    const tabela = (
+      titulo: string,
+      pessoas: PessoaDaVaga[],
+      daTabela: string[],
+      classificar: (p: PessoaDaVaga, i: number) => string,
+    ): TabelaDoDocumento =>
       comNotaDoSubJudice(
         {
-          titulo: "Classificação Geral",
-          colunas: colunasComLargura(rotulosDaGeral, "centro"),
-          linhas: geral.map((p, i) => [
-            classificacao(p.geral, i),
-            nomeNoDocumento(p.geral),
-            ...(temCota
-              ? [
-                  siglaDaModalidade(
-                    p.linhas.map((l) => l.modalidade),
-                    modelo,
-                  ),
-                ]
-              : []),
-            nota(p.geral),
-            situacao(p),
-          ]),
+          titulo,
+          colunas: colunasComLargura(
+            daTabela.map((id) => rotuloDaColuna(id, "APROVADOS")),
+            "centro",
+          ),
+          linhas: pessoas.map((p, i) =>
+            daTabela.map((id) =>
+              id === "CLASSIFICACAO"
+                ? classificar(p, i)
+                : (valor[id]?.(p) ?? ""),
+            ),
+          ),
           vazia: VAZIA_APROVADOS,
         },
-        geral.map((p) => p.geral),
+        pessoas.map((p) => p.geral),
+      );
+    const semModalidade = ids.filter((id) => id !== "MODALIDADE");
+    const tabelas: TabelaDoDocumento[] = [
+      tabela(
+        "Classificação Geral",
+        geral,
+        temCota ? ids : semModalidade,
+        (p, i) => classificacao(p.geral, i),
       ),
     ];
     for (const categoria of categoriasDeReserva(modelo)) {
@@ -439,22 +493,11 @@ export function blocosDosAprovados(
       if (!daCota.length) continue;
       const sigla = siglaDaCategoria(categoria.sigla || categoria.id);
       tabelas.push(
-        comNotaDoSubJudice(
-          {
-            titulo: categoria.rotulo ? `${categoria.rotulo} (${sigla})` : sigla,
-            colunas: colunasComLargura(
-              ["CLASSIFICAÇÃO", "NOME", "NOTA FINAL", "SITUAÇÃO"],
-              "centro",
-            ),
-            linhas: daCota.map((p, i) => [
-              ordinal(i + 1),
-              nomeNoDocumento(p.geral),
-              nota(p.geral),
-              situacao(p),
-            ]),
-            vazia: VAZIA_APROVADOS,
-          },
-          daCota.map((p) => p.geral),
+        tabela(
+          categoria.rotulo ? `${categoria.rotulo} (${sigla})` : sigla,
+          daCota,
+          semModalidade,
+          (_p, i) => ordinal(i + 1),
         ),
       );
     }
@@ -482,6 +525,7 @@ export function documentoDosAprovados({
   obterConfiguracao,
   campos = CAMPOS_VAZIOS,
   textos = textosPadrao("APROVADOS"),
+  colunas = null,
   hoje,
 }: {
   edital: EditalDoDocumento;
@@ -489,12 +533,14 @@ export function documentoDosAprovados({
   obterConfiguracao: ObterConfiguracao;
   campos?: CamposDoDocumento;
   textos?: TextosDoDocumento;
+  /** As colunas escolhidas, na ordem (null = o padrão). */
+  colunas?: readonly string[] | null;
   /** "AAAA-MM-DD" (a data do Word quando o campo Data fica vazio). */
   hoje: string;
 }): DocumentoOficial {
   return {
     ...cabecaDoDocumento({ tipo: "APROVADOS", edital, campos, textos, hoje }),
-    blocos: blocosDosAprovados(candidatos, obterConfiguracao),
+    blocos: blocosDosAprovados(candidatos, obterConfiguracao, colunas),
   };
 }
 
@@ -527,11 +573,16 @@ export function tabelaDosConvocados(
   candidatos: readonly CandidatoDoDocumento[],
   obterConfiguracao: ObterConfiguracao,
   dataLimite: string,
+  escolhidas: readonly string[] | null = null,
 ): BlocoDoDocumento {
   const ordenados = ordenarConvocados(candidatos);
   const limite = dataCurta(dataLimite);
+  const ids = colunasDoTipo("CONVOCADOS", escolhidas);
+  // "Vaga" é o rótulo que divide a largura com o Nome (colunasComLargura).
   const colunas = colunasComLargura(
-    ["Nº", "NOME", "Vaga", "MODALIDADE", "CLASSIFICAÇÃO", "DATA LIMITE"],
+    ids.map((id) =>
+      id === "VAGA" ? "Vaga" : rotuloDaColuna(id, "CONVOCADOS"),
+    ),
     "nome-esquerda",
   ).map((c) => (c.rotulo === "Vaga" ? { ...c, rotulo: "VAGA" } : c));
   const tabela: TabelaDoDocumento = {
@@ -546,14 +597,16 @@ export function tabelaDosConvocados(
         ? configuracao.modelo
         : normalizarModelo(configuracao?.modelo);
       const n = numero(c.classificacao);
-      return [
-        String(i + 1),
-        nomeNoDocumento(c),
-        [texto(c.codigo_vaga), texto(c.cargo)].filter(Boolean).join(" - "),
-        siglaDaModalidade([c.modalidade], modelo),
-        Number.isFinite(n) ? ordinal(n) : "",
-        limite,
-      ];
+      const valor: Record<string, () => string> = {
+        NUMERO: () => String(i + 1),
+        NOME: () => nomeNoDocumento(c),
+        VAGA: () =>
+          [texto(c.codigo_vaga), texto(c.cargo)].filter(Boolean).join(" - "),
+        MODALIDADE: () => siglaDaModalidade([c.modalidade], modelo),
+        CLASSIFICACAO: () => (Number.isFinite(n) ? ordinal(n) : ""),
+        DATA_LIMITE: () => limite,
+      };
+      return ids.map((id) => valor[id]?.() ?? "");
     }),
     vazia: VAZIA_CONVOCADOS,
   };
@@ -568,6 +621,7 @@ export function documentoDosConvocados({
   dataLimite,
   campos = CAMPOS_VAZIOS,
   textos = textosPadrao("CONVOCADOS"),
+  colunas = null,
   hoje,
 }: {
   edital: EditalDoDocumento;
@@ -577,11 +631,15 @@ export function documentoDosConvocados({
   dataLimite: string;
   campos?: CamposDoDocumento;
   textos?: TextosDoDocumento;
+  /** As colunas escolhidas, na ordem (null = o padrão). */
+  colunas?: readonly string[] | null;
   hoje: string;
 }): DocumentoOficial {
   return {
     ...cabecaDoDocumento({ tipo: "CONVOCADOS", edital, campos, textos, hoje }),
-    blocos: [tabelaDosConvocados(candidatos, obterConfiguracao, dataLimite)],
+    blocos: [
+      tabelaDosConvocados(candidatos, obterConfiguracao, dataLimite, colunas),
+    ],
   };
 }
 

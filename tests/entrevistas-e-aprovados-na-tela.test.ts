@@ -888,6 +888,52 @@ bloco("componentes/convocado-e-carta", () => {
       expect(botao("aprovadosDocumentoPdf")?.disabled).toBe(true);
     });
 
+    it("aba Colunas: tirar e reordenar muda a prévia e a cópia; restaurar volta ao padrão", async () => {
+      const { copiar } = await montar();
+      await clicar($("approvedDocumentoBtn"));
+      expect(documento()).toContain("SITUAÇÃO");
+      await clicar(
+        document.querySelector('#aprovadosDocumento [role="tab"]:nth-child(3)'),
+      );
+      const marcar = (id: string) =>
+        document.querySelector<HTMLInputElement>(
+          `#aprovadosDocumento [data-marcar-coluna="${id}"]`,
+        );
+      // Classificação e Nome são obrigatórias (cadeado).
+      expect(marcar("CLASSIFICACAO")?.disabled).toBe(true);
+      expect(marcar("NOME")?.disabled).toBe(true);
+      await clicar(marcar("SITUACAO"));
+      expect(documento()).not.toContain("SITUAÇÃO");
+      expect(documento()).not.toContain("Cadastro reserva");
+      // A Nota Final sobe para antes do Nome.
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-coluna="NOTA"] [data-acao="subir-coluna"]',
+        ),
+      );
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-coluna="NOTA"] [data-acao="subir-coluna"]',
+        ),
+      );
+      expect(
+        [
+          ...document.querySelectorAll("#aprovadosDocumento ol [data-coluna]"),
+        ].map((li) => li.getAttribute("data-coluna")),
+      ).toEqual(["CLASSIFICACAO", "NOTA", "NOME", "MODALIDADE"]);
+      await clicar($("aprovadosDocumentoSei"));
+      const copiado = definido(copiar.mock.calls.at(-1))[0];
+      expect(copiado.texto).not.toContain("Cadastro reserva");
+      expect(copiado.texto).toMatch(/CLASSIFICAÇÃO\tNOTA FINAL\tNOME/);
+
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-acao="restaurar-textos"]',
+        ),
+      );
+      expect(documento()).toContain("SITUAÇÃO");
+    });
+
     it("quem só consulta não vê os botões dos documentos", async () => {
       await montar({ perfil: { perfil: "usuario" } });
       expect($("approvedDocumentoBtn")).toBeNull();

@@ -17,6 +17,7 @@ import type { EstadoDosDocumentos, SaidaDoDocumento } from "./estado.ts";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
   CAMPOS_VAZIOS,
+  colunasDoDocumento,
   convocadosNoPeriodo,
   documentoDosAprovados,
   documentoDosConvocados,
@@ -30,6 +31,7 @@ import {
   modelosParaEmitir,
 } from "../../../lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts";
 import { paginaDaPrevia } from "../../../lib/classificacao/documento-sei.ts";
+import { colunasEscolhidas } from "../../../lib/classificacao/colunas-do-documento.ts";
 import {
   Abas,
   Aviso,
@@ -38,15 +40,17 @@ import {
   Segmentado,
 } from "../../../ui/index.ts";
 import { JanelaDoDocumento } from "../../classificacao/janela-do-documento.tsx";
+import { ColunasDoDocumento } from "../../classificacao/colunas-do-documento.tsx";
 
 /*
   A lista de aprovados e a lista de convocados para o SEI e a publicação, na
   janela "Como fica no SEI" da Classificação (prévia A4 e painel). O painel
   tem "Dados" (o edital; nos convocados, quem entra — os escolhidos na
   Convocação ou os convocados num período — e a data limite; e os campos do
-  edital nos textos) e "Textos" (título e disposições). As saídas (PDF, DOCX,
-  Copiar para o SEI) registram antes no banco (documentos/estado.ts). Os
-  textos valem para esta emissão: fechar volta ao padrão.
+  edital nos textos), "Textos" (título e disposições) e "Colunas" (quais e em
+  que ordem, o painel da Classificação). As saídas (PDF, DOCX, Copiar para o
+  SEI) registram antes no banco (documentos/estado.ts). Os ajustes valem para
+  esta emissão: fechar volta ao padrão.
 */
 
 type Modo = "escolhidos" | "periodo";
@@ -63,6 +67,7 @@ const CAMPOS_DO_EDITAL: ReadonlyArray<[CampoDoEdital, string]> = [
 const ABAS = [
   { id: "dados", rotulo: "Dados", icone: "fa-id-card" },
   { id: "textos", rotulo: "Textos", icone: "fa-align-left" },
+  { id: "colunas", rotulo: "Colunas", icone: "fa-table-columns" },
 ];
 
 const MODOS: { valor: Modo; rotulo: string }[] = [
@@ -191,10 +196,15 @@ export function ModalDoDocumento({
   const [textos, setTextos] = useState<TextosDoDocumento>(() =>
     textosPadrao(tipo),
   );
+  // As colunas escolhidas (null = as do padrão).
+  const [colunas, setColunas] = useState<string[] | null>(null);
+  const disponiveis = useMemo(() => colunasDoDocumento(tipo), [tipo]);
+  const escolhidas = colunasEscolhidas(disponiveis, colunas, tipo);
   const [aba, setAba] = useState("dados");
   const alterado =
     JSON.stringify(campos) !== JSON.stringify(CAMPOS_VAZIOS) ||
-    JSON.stringify(textos) !== JSON.stringify(textosPadrao(tipo));
+    JSON.stringify(textos) !== JSON.stringify(textosPadrao(tipo)) ||
+    colunas !== null;
 
   const obterConfiguracao = (editalDaVaga: string, codigoVaga: string) =>
     configuracaoDaVaga(configs, modelos, editalDaVaga, codigoVaga);
@@ -205,6 +215,7 @@ export function ModalDoDocumento({
       obterConfiguracao,
       campos,
       textos,
+      colunas: escolhidas,
       hoje,
     };
     return convocados
@@ -244,7 +255,7 @@ export function ModalDoDocumento({
       }
       aoFechar={estado.fecharModal}
       alterado={alterado}
-      rotuloDoPainel="Dados e textos"
+      rotuloDoPainel="Dados, textos e colunas"
       pagina={pagina}
       nome={doc?.nome || ""}
       painel={
@@ -409,6 +420,18 @@ export function ModalDoDocumento({
                 />
               </Campo>
             </div>
+            <div
+              id={`${id}-colunas`}
+              role="tabpanel"
+              aria-labelledby={`${id}-aba-colunas`}
+              hidden={aba !== "colunas"}
+            >
+              <ColunasDoDocumento
+                disponiveis={disponiveis}
+                escolhidas={escolhidas}
+                aoMudar={setColunas}
+              />
+            </div>
           </form>
         </>
       }
@@ -417,8 +440,14 @@ export function ModalDoDocumento({
           type="button"
           className="btn secondary small"
           data-acao="restaurar-textos"
-          title="Volta aos textos padrão deste documento"
-          onClick={() => setTextos(textosPadrao(tipo))}
+          title={
+            aba === "colunas"
+              ? "Volta às colunas padrão deste documento"
+              : "Volta aos textos padrão deste documento"
+          }
+          onClick={() =>
+            aba === "colunas" ? setColunas(null) : setTextos(textosPadrao(tipo))
+          }
         >
           Restaurar o padrão
         </button>
