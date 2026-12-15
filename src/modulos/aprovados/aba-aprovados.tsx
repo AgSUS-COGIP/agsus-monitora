@@ -268,10 +268,19 @@ const LinhaDoAprovado = memo(function LinhaDoAprovado({
         <NomeDoCandidato candidato={row} aoAbrir={estado.abrirCandidato} />
       </td>
       <td data-coluna="vaga">{text(row.codigo_vaga) || "-"}</td>
-      <td data-coluna="cargo" title={text(row.cargo) || undefined}>
+      <td
+        data-coluna="cargo"
+        data-cartao="inteiro"
+        title={text(row.cargo) || undefined}
+      >
         {cargoDaVaga(row.cargo) || "-"}
       </td>
-      <td data-coluna="lotacao">{localidadeDoCargo(row.cargo) || "-"}</td>
+      <td
+        data-coluna="lotacao"
+        data-cartao={localidadeDoCargo(row.cargo) ? undefined : "fora"}
+      >
+        {localidadeDoCargo(row.cargo) || "-"}
+      </td>
       <td data-coluna="edital">
         {text(row.edital) || "-"}
         {text(row.unidade) ? (
@@ -647,7 +656,7 @@ export function AbaAprovados({
         idDoTitulo="approvedTabelaTitulo"
         titulo="Candidatos aprovados"
         className="approved-page-card"
-        classeDaTabela="approved-table"
+        classeDaTabela="approved-table cartao-compacto"
         idDoCorpo="approvedRows"
         busca={{
           placeholder: BUSCAR_NESTA_TABELA,

@@ -15,6 +15,7 @@ import {
 import {
   primeiroNome,
   resumirEtapasDosEditais,
+  resumoDeHoje,
   resumoDoDia,
   saudacao,
 } from "../../lib/entrada/boas-vindas.ts";
@@ -127,7 +128,7 @@ export function Cabecalho({
       : !e.carregado
         ? "Carregando dados…"
         : e.carregadoEm
-          ? `Atualizado às ${horaCurta(e.carregadoEm)}`
+          ? `Atualizado às ${horaCurta(e.carregadoEm)}${e.acompanhamentoFalhou ? " · parte dos dados não carregou" : ""}`
           : "";
   const nome = perfil
     ? primeiroNome(perfil.nome || perfil.email?.split("@")[0])
@@ -153,7 +154,9 @@ export function Cabecalho({
         ) : null}
         {agenda ? (
           <p className="visao-geral-saudacao-semana">
-            {resumoDoDia(agenda.naSemana)}
+            {[resumoDeHoje(agenda.hoje), resumoDoDia(agenda.naSemana)]
+              .filter(Boolean)
+              .join(" ")}
             {proxima ? (
               <>
                 <br />

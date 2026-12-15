@@ -945,6 +945,47 @@ bloco("componentes/convocado-e-carta", () => {
       expect(botao("aprovadosDocumentoPdf")?.disabled).toBe(true);
     });
 
+    /*
+      Pedido de 15/12/2026: "Ordem em que foram chamados" parecia não funcionar
+      quando todos têm a mesma data. A janela avisa e deixa organizar à mão.
+    */
+    it("lista de convocados: sem horário que diferencie, avisa e deixa organizar à mão", async () => {
+      await montar();
+      await irParaConvocacao();
+      for (const nome of ["Bruno Lima", "Carla Souza"])
+        await clicar(
+          linhaDe("approvedPanelConvocacao", nome)?.querySelector(
+            '[data-convocacao-action="escolher"]',
+          ),
+        );
+      await clicar($("convocacaoDocumentoBtn"));
+      const naPrevia = () =>
+        ["Bruno Lima", "Carla Souza"].sort(
+          (a, b) => documento().indexOf(a) - documento().indexOf(b),
+        );
+      const antes = naPrevia();
+      const naMao = () =>
+        document.querySelector<HTMLElement>(
+          '#aprovadosDocumento [data-acao="organizar-na-mao"]',
+        );
+      expect(naMao()).toBeNull();
+      await escolher($("aprovadosDocumentoOrdem"), "chamada");
+      expect(naPrevia()).toEqual(antes);
+      await clicar(naMao());
+      expect(
+        document.querySelector<HTMLSelectElement>("#aprovadosDocumentoOrdem")
+          ?.value,
+      ).toBe("mao");
+      // Começa na ordem que estava na tela; descer o primeiro muda a prévia.
+      expect(naPrevia()).toEqual(antes);
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-acao="descer-convocado"]',
+        ),
+      );
+      expect(naPrevia()).toEqual([...antes].reverse());
+    });
+
     it("aba Colunas: tirar e reordenar muda a prévia e a cópia; restaurar volta ao padrão", async () => {
       const { copiar } = await montar();
       await clicar($("approvedDocumentoBtn"));

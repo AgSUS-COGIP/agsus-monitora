@@ -23,6 +23,7 @@ import {
   normalizarBusca,
 } from "../entrevistas/entrevistas-do-painel.ts";
 import { formatNumberBR } from "../base/formatters";
+import { tipoDaObservacao } from "./observacao-da-selecao.ts";
 
 import type {
   CampoDoFiltro,
@@ -79,7 +80,7 @@ function normalizarVaga(valor: unknown): VagaDaSelecao {
     vaga: texto(bruta?.vaga) || null,
     vagaPlanilha: texto(bruta?.vaga_planilha),
     cargo: texto(bruta?.cargo) || texto(bruta?.vaga_planilha),
-    observacao: texto(bruta?.observacao) || null,
+    observacao: tipoDaObservacao(bruta?.observacao),
     origemConvocados:
       texto(bruta?.origem_convocados) === "entrevistas"
         ? "entrevistas"
@@ -359,7 +360,8 @@ export function topUnidades(vagas: readonly VagaDaSelecao[], limite = 10) {
 /* ── Observações ────────────────────────────────────────────────────── */
 
 /*
-  "Alertas identificados no recorte": cada observação da coluna T uma vez,
+  "Alertas identificados no recorte": cada tipo de alerta da coluna Observação
+  (observacao-da-selecao.ts: sem o texto da planilha, que traz nomes) uma vez,
   com onde ela aparece (quantas vagas, em quais DSEIs e editais).
 */
 export function observacoesDoRecorte(

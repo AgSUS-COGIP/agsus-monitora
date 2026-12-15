@@ -29,6 +29,12 @@
   gap: var(--space-2);
   white-space: nowrap;
 }
+@media (max-width: 900px) {
+  table.mobile-card-table .nucleo-row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
 /*
   "Lista de aprovados" com aviso: amarelo (concluído sem aprovados) ou
   vermelho (edital cancelado ou suspenso).

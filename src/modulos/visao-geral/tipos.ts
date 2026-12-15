@@ -287,6 +287,8 @@ export type SnapshotDaVisaoGeral = Readonly<
     linhasDaArea: readonly LinhaDaVisaoGeral[];
     etapasPorEdital: Map<string, EtapaDoAcompanhamento[]> | null;
     comListas: boolean;
+    /** O acompanhamento desta carga deu erro: a tela pode estar com a cópia guardada. */
+    acompanhamentoFalhou: boolean;
     opcoes: FiltrosDaVisaoGeral;
     filtradas: readonly LinhaDaVisaoGeral[];
     temRecorte: boolean;

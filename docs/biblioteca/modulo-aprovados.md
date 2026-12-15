@@ -243,7 +243,9 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
   convocação** da aba (`ordemDeConvocacao`, com a lista vigente do edital; vagas juntadas numa
   fila saem juntas), e não na da classificação geral (corrigido em 15/12/2026); ou, na escolha
   "Ordem da lista", **na ordem em que foram chamados** (`ordenarPelaChamada`: dia da convocação,
-  hora da carta e, no empate, a fila; 15/12/2026). A data limite parte do prazo do modelo da carta.
+  hora da carta e, no empate, a fila; 15/12/2026), ou **organizada à mão** (`ordem-na-mao.tsx`:
+  posição, setas ou arrastar; vale só para a janela). Quando todos têm a mesma data e nenhum
+  horário os diferencia, a janela avisa (`chamadasTemOrdem`). A data limite parte do prazo do modelo da carta.
 - Sub judice com "*" e a nota abaixo da tabela.
 - Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
   `colunas-do-documento.tsx`, e as regras ficam em `src/lib/classificacao/colunas-do-documento.ts`,

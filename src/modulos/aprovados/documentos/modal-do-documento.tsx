@@ -23,6 +23,7 @@ import {
 } from "react";
 import {
   ajustesSalvos,
+  chamadasTemOrdem,
   colunasDoDocumento,
   convocadosNoPeriodo,
   documentoDosAprovados,
@@ -30,6 +31,10 @@ import {
   exemplosDosCampos,
   MODELOS_DOS_DOCUMENTOS,
   mesmosAjustes,
+  ordemDeConvocacao,
+  ordenarConvocados,
+  ordenarNaMao,
+  ordenarPelaChamada,
   textosPadrao,
 } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import { configuracaoDaVaga } from "../../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
@@ -48,13 +53,15 @@ import {
 } from "../../../ui/index.ts";
 import { JanelaDoDocumento } from "../../classificacao/janela-do-documento.tsx";
 import { ColunasDoDocumento } from "../../classificacao/colunas-do-documento.tsx";
+import { OrdemNaMao } from "./ordem-na-mao.tsx";
+import "./documentos.css";
 
 /*
   A lista de aprovados e a lista de convocados para o SEI e a publicação, na
   janela "Como fica no SEI" da Classificação (prévia A4 e painel). O painel
   tem "Dados" (o edital; nos convocados, quem entra — os escolhidos na
-  Convocação ou os convocados num período — e a data limite; e os campos do
-  edital nos textos), "Textos" (título e disposições) e "Colunas" (quais e em
+  Convocação ou os convocados num período —, em que ordem e a data limite; e,
+  recolhidos, os campos do edital nos textos), "Textos" (título e disposições) e "Colunas" (quais e em
   que ordem, o painel da Classificação). As saídas (PDF, DOCX, Copiar para o
   SEI) registram antes no banco (documentos/estado.ts). A janela abre com os
   ajustes salvos no edital (ou o padrão); "Salvar no edital" grava os desta
@@ -83,10 +90,11 @@ const MODOS: { valor: Modo; rotulo: string }[] = [
   { valor: "periodo", rotulo: "Por data da convocação" },
 ];
 
-type OrdemDaLista = "fila" | "chamada";
+type OrdemDaLista = "fila" | "chamada" | "mao";
 const ORDENS: { valor: OrdemDaLista; rotulo: string }[] = [
   { valor: "fila", rotulo: "Ordem de convocação" },
   { valor: "chamada", rotulo: "Ordem em que foram chamados" },
+  { valor: "mao", rotulo: "Organizar à mão" },
 ];
 
 const texto = (valor: unknown) => String(valor ?? "").trim();
@@ -184,6 +192,8 @@ export function ModalDoDocumento({
     deEscolha.length ? "escolhidos" : "periodo",
   );
   const [ordemDaLista, setOrdemDaLista] = useState<OrdemDaLista>("fila");
+  // A ordem organizada à mão, desta janela (começa na que estava na tela).
+  const [naMao, setNaMao] = useState<readonly string[]>([]);
   const [periodo, setPeriodo] = useState<{ de: string; ate: string } | null>(
     null,
   );
@@ -240,6 +250,25 @@ export function ModalDoDocumento({
 
   const obterConfiguracao = (editalDaVaga: string, codigoVaga: string) =>
     configuracaoDaVaga(configs, modelos, editalDaVaga, codigoVaga);
+  // Os convocados como saem na tabela, para organizar à mão.
+  const naOrdem = (qual: OrdemDaLista) => {
+    if (!convocados) return [];
+    const fila = ordemDeConvocacao(doEdital, obterConfiguracao);
+    return qual === "chamada"
+      ? ordenarPelaChamada(candidatos, convocacoes, fila)
+      : qual === "mao"
+        ? ordenarNaMao(ordenarConvocados(candidatos, fila), naMao)
+        : ordenarConvocados(candidatos, fila);
+  };
+  const escolherOrdem = (nova: OrdemDaLista) => {
+    if (nova === "mao" && ordemDaLista !== "mao")
+      setNaMao(naOrdem(ordemDaLista).map((c) => String(c.candidato_id)));
+    setOrdemDaLista(nova);
+  };
+  const semOrdemDeChamada =
+    ordemDaLista === "chamada" &&
+    candidatos.length > 1 &&
+    !chamadasTemOrdem(candidatos, convocacoes);
   const montar = (treinamento: boolean) => {
     const base = {
       edital: { ...(edital || { nome: "", unidade: "" }), treinamento },
@@ -256,6 +285,7 @@ export function ModalDoDocumento({
           dataLimite,
           fila: doEdital,
           chamadas: ordemDaLista === "chamada" ? convocacoes : null,
+          naMao: ordemDaLista === "mao" ? naMao : null,
         })
       : documentoDosAprovados(base);
   };
@@ -340,23 +370,22 @@ export function ModalDoDocumento({
               </Campo>
               {convocados ? (
                 <>
-                  <Segmentado
-                    rotulo="Quem entra"
-                    opcoes={MODOS}
-                    valor={modo}
-                    aoMudar={(valor) => {
-                      setModo(valor);
-                      setDataLimite(null);
-                    }}
-                  />
-                  <Segmentado
-                    rotulo="Ordem da lista"
-                    opcoes={ORDENS}
-                    valor={ordemDaLista}
-                    aoMudar={setOrdemDaLista}
-                  />
+                  <div className="ui-campo">
+                    <span className="aprovados-documento-rotulo">
+                      Quem entra
+                    </span>
+                    <Segmentado
+                      rotulo="Quem entra"
+                      opcoes={MODOS}
+                      valor={modo}
+                      aoMudar={(valor) => {
+                        setModo(valor);
+                        setDataLimite(null);
+                      }}
+                    />
+                  </div>
                   {modo === "periodo" ? (
-                    <>
+                    <div className="aprovados-documento-periodo">
                       <Campo rotulo="Convocados de">
                         <input
                           type="date"
@@ -377,7 +406,49 @@ export function ModalDoDocumento({
                           }
                         />
                       </Campo>
-                    </>
+                    </div>
+                  ) : null}
+                  <Campo rotulo="Ordem da lista">
+                    <select
+                      id="aprovadosDocumentoOrdem"
+                      value={ordemDaLista}
+                      onChange={(ev) => {
+                        const nova = ORDENS.find(
+                          (o) => o.valor === ev.target.value,
+                        );
+                        if (nova) escolherOrdem(nova.valor);
+                      }}
+                    >
+                      {ORDENS.map((o) => (
+                        <option key={o.valor} value={o.valor}>
+                          {o.rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  </Campo>
+                  {semOrdemDeChamada ? (
+                    <Aviso tom="info" papel="status">
+                      Todos têm a mesma data de convocação, sem horário que os
+                      diferencie. A lista fica na ordem de convocação.{" "}
+                      <button
+                        type="button"
+                        className="aprovados-documento-link"
+                        data-acao="organizar-na-mao"
+                        onClick={() => escolherOrdem("mao")}
+                      >
+                        Organizar à mão
+                      </button>
+                    </Aviso>
+                  ) : null}
+                  {ordemDaLista === "mao" && !semCandidatos ? (
+                    <OrdemNaMao
+                      candidatos={naOrdem("mao").map((c) => ({
+                        id: String(c.candidato_id),
+                        nome: texto(c.nome),
+                        vaga: texto(c.cargo) || texto(c.codigo_vaga),
+                      }))}
+                      aoMudar={setNaMao}
+                    />
                   ) : null}
                   <Campo rotulo="Data limite">
                     <input
@@ -398,27 +469,38 @@ export function ModalDoDocumento({
                     : "Nenhum aprovado neste edital."}
                 </Aviso>
               ) : null}
-              {CAMPOS_DO_EDITAL.map(([campo, rotuloDoCampo]) => (
-                <Campo key={campo} rotulo={rotuloDoCampo}>
-                  <input
-                    data-campo-documento={campo}
-                    value={campos[campo]}
-                    placeholder={exemplos[campo] || ""}
-                    maxLength={campo === "autoridade" ? 1000 : 300}
-                    onChange={(ev) =>
-                      mudar({ campos: { ...campos, [campo]: ev.target.value } })
-                    }
-                  />
-                </Campo>
-              ))}
-              <Campo rotulo="Data (vazio = na data da assinatura)">
-                <input
-                  type="date"
-                  data-campo-documento="data"
-                  value={campos.data}
-                  onChange={(ev) => setData(ev.target.value)}
-                />
-              </Campo>
+              {/* Nos convocados, recolhidos: quase sempre já vêm do edital. */}
+              <details
+                className="aprovados-documento-cabecalho"
+                open={!convocados}
+              >
+                <summary>Dados do edital no documento</summary>
+                <div className="ui-grade-de-campos">
+                  {CAMPOS_DO_EDITAL.map(([campo, rotuloDoCampo]) => (
+                    <Campo key={campo} rotulo={rotuloDoCampo}>
+                      <input
+                        data-campo-documento={campo}
+                        value={campos[campo]}
+                        placeholder={exemplos[campo] || ""}
+                        maxLength={campo === "autoridade" ? 1000 : 300}
+                        onChange={(ev) =>
+                          mudar({
+                            campos: { ...campos, [campo]: ev.target.value },
+                          })
+                        }
+                      />
+                    </Campo>
+                  ))}
+                  <Campo rotulo="Data (vazio = na data da assinatura)">
+                    <input
+                      type="date"
+                      data-campo-documento="data"
+                      value={campos.data}
+                      onChange={(ev) => setData(ev.target.value)}
+                    />
+                  </Campo>
+                </div>
+              </details>
             </div>
             <div
               id={`${id}-textos`}

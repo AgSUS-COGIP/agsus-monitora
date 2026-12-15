@@ -294,7 +294,7 @@ function LinhaDoEdital({
           {linha.status || "-"}
         </Selo>
       </td>
-      <td>
+      <td data-cartao="inteiro">
         {linha.etapa}
         {alerta ? (
           <div
@@ -784,7 +784,7 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
           />
         }
         colunas={colunas}
-        classeDaTabela="editais-tabela"
+        classeDaTabela="editais-tabela cartao-compacto"
         linha={({ linha, item }) => (
           <LinhaDoEdital
             key={linha.id}

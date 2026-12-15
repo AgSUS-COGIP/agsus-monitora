@@ -5660,12 +5660,12 @@ bloco("modulos/selecao", async () => {
       expect(secao.querySelector("[data-recorte]")).toBeNull();
     });
 
-    it("mostra os alertas da coluna Observação como texto", async () => {
+    it("mostra o tipo dos alertas, não o texto da planilha", async () => {
       await montar(supabaseFalso({ data: PAYLOAD, error: null }));
       const alertas = secao.querySelector(".selecao-observacoes");
       expect(alertas.textContent).toContain("Alertas identificados no recorte");
       const item = alertas.querySelector("[data-observacao]");
-      expect(item.querySelector("b").textContent).toBe("<b>1 Interessado</b>");
+      expect(item.querySelector("b").textContent).toBe("1 interessado");
       expect(item.textContent).toContain(
         "1 vaga · DSEI Xingu · Edital 06/2026",
       );
@@ -6867,6 +6867,9 @@ bloco("modulos/visao-geral", async () => {
       // As vagas saem como cada edital publicou, e a tela diz isso.
       expect(kpi("vagas").getAttribute("aria-busy")).toBeNull();
       expect(kpi("vagas").textContent).toContain("sem desconto das reabertas");
+      expect(secao.querySelector("[data-status-da-carga]").textContent).toMatch(
+        /parte dos dados não carregou/,
+      );
       aviso.mockRestore();
     });
 

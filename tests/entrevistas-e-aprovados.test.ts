@@ -5725,6 +5725,23 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
           )
           .map((c) => c.nome),
       ).toEqual(naFila.map((c) => c.nome));
+      expect(documentos.chamadasTemOrdem(fila, mesmoDia)).toBe(false);
+      expect(documentos.chamadasTemOrdem(fila, chamadas)).toBe(true);
+
+      // À mão: vence as outras; quem não está na escolha fica no fim.
+      const naMao = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [...fila],
+        obterConfiguracao: obter,
+        dataLimite: "",
+        fila,
+        chamadas,
+        naMao: [id(2), id(0)],
+        hoje: "2026-12-15",
+      });
+      expect(
+        (naMao.blocos[0]?.tabelas[0]?.linhas ?? []).map((l) => l[1]),
+      ).toEqual([fila[2]!.nome, fila[0]!.nome, fila[3]!.nome, fila[1]!.nome]);
     });
 
     /*

@@ -10,6 +10,9 @@
   - só repete o que é seguro repetir: leitura (GET/HEAD/OPTIONS) que falhou
     na rede ou voltou com status passageiro (408, 429, 502, 503, 504, 520).
     Gravação (POST/PATCH/DELETE, inclusive RPC) nunca é repetida às cegas;
+  - RPC de leitura (obter_, listar_, get_) que o banco cortou por tempo (500
+    com o código 57014) repete uma vez só: é o banco frio, e a primeira leitura
+    já o aqueceu. O corte desfaz a transação inteira, então repetir é seguro;
   - a espera cresce (base × 2ⁿ) até o teto, com metade sorteada — abas
     diferentes não voltam juntas; `Retry-After` maior que o teto não é
     esperado: a resposta volta para quem chamou;
@@ -50,6 +53,17 @@ export const STATUS_PASSAGEIROS: ReadonlySet<number> = new Set([
 ]);
 
 const METODOS_IDEMPOTENTES = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const RPC_DE_LEITURA = /\/rest\/v1\/rpc\/(obter|listar|get)_/;
+
+/** 500 do PostgREST porque o banco cortou a consulta por tempo. */
+export function ehCortePorTempo(corpo: unknown): boolean {
+  return (
+    typeof corpo === "object" &&
+    corpo !== null &&
+    (corpo as { code?: unknown }).code === "57014"
+  );
+}
 
 /* Os serviços do Supabase cujas chamadas passam por esta regra. */
 const CAMINHOS_DO_BANCO = /\/(rest|storage)\/v1\//;
@@ -198,6 +212,7 @@ export function comNovasTentativas(
     let atuais = opcoes;
     let novas = 0;
     let renovou = false;
+    let repetiuPorCorte = false;
 
     const podeTentarDeNovo = () =>
       idempotente &&
@@ -230,6 +245,23 @@ export function comNovasTentativas(
         const cabecalhos = new Headers(atuais?.headers);
         cabecalhos.set("Authorization", `Bearer ${novo}`);
         atuais = { ...atuais, headers: cabecalhos };
+        continue;
+      }
+
+      if (
+        resposta.status === 500 &&
+        !repetiuPorCorte &&
+        !pedido &&
+        RPC_DE_LEITURA.test(urlDe(entrada)) &&
+        corpoReenviavel(atuais?.body)
+      ) {
+        const corpo = await resposta
+          .clone()
+          .json()
+          .catch(() => null);
+        if (!ehCortePorTempo(corpo) || !orcamento.gastar()) return resposta;
+        repetiuPorCorte = true;
+        await esperar(esperaAntesDaTentativa(2, politica, sorteio), sinal);
         continue;
       }
 

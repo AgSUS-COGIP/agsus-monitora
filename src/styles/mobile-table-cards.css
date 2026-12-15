@@ -149,3 +149,55 @@
     grid-column: auto;
   }
 }
+
+/*
+  Cartão compacto (Editais e Lista de aprovados, revisão de 15/12/2026): com um
+  campo por linha, cada cartão passava de 600px e a caixa da lista rolava
+  dentro da página. Aqui os campos vão dois a dois; o primeiro (o nome), os de
+  data-cartao="inteiro" e as ações ocupam a largura, e quem rola é a página.
+  A caixa só se solta da tabela que já virou cartão: solta antes disso, a tabela
+  larga alargava a página, o celular media 1280px e o cartão nunca era montado.
+*/
+@media (max-width: 900px) {
+  .ui-tabela-rolagem:has(> table.mobile-card-table.cartao-compacto) {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
+  table.mobile-card-table.cartao-compacto tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: dense;
+  }
+  table.mobile-card-table.cartao-compacto tr[hidden] {
+    display: none;
+  }
+  table.mobile-card-table.cartao-compacto td {
+    display: block;
+    padding-block: var(--space-1);
+    border-bottom: 0;
+    text-align: start;
+  }
+  table.mobile-card-table.cartao-compacto td::before {
+    display: block;
+  }
+  table.mobile-card-table.cartao-compacto td:first-child,
+  table.mobile-card-table.cartao-compacto td:last-child,
+  table.mobile-card-table.cartao-compacto td[data-cartao="inteiro"] {
+    grid-column: 1 / -1;
+  }
+  /* O respiro fica na célula, e não na linha: o fundo da linha tocada pinta a célula. */
+  table.mobile-card-table.cartao-compacto td:first-child {
+    padding-block-start: var(--space-3);
+  }
+  table.mobile-card-table.cartao-compacto td:last-child {
+    padding-block-end: var(--space-3);
+  }
+  table.mobile-card-table.cartao-compacto td:first-child::before,
+  table.mobile-card-table.cartao-compacto td:last-child::before {
+    content: none;
+  }
+  table.mobile-card-table.cartao-compacto td[data-cartao="fora"] {
+    display: none;
+  }
+}

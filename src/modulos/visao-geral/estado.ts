@@ -369,6 +369,11 @@ export function criarEstadoDaVisaoGeral({
     promessa: Promise<ReturnType<typeof acompanhamentoDaResposta>>;
   } | null = null;
   /* O pedido desta carga falhou ou passou do tempo: as vagas saem sem o desconto. */
+  /* O último pedido do acompanhamento que deu erro (a tela diz que faltou atualizar). */
+  let acompanhamentoComErro: {
+    linhas: readonly unknown[];
+    area: string;
+  } | null = null;
   let semAcompanhamento: { linhas: readonly unknown[]; area: string } | null =
     null;
 
@@ -475,6 +480,10 @@ export function criarEstadoDaVisaoGeral({
       criticosAtivo: proprio.atalho === "criticos",
       indicadores: indicadoresDaVisaoGeral(filtradas),
       aguardandoVagas: carregado && aguardandoVagas(linhas, areaAtual),
+      acompanhamentoFalhou:
+        carregado &&
+        acompanhamentoComErro?.linhas === linhas &&
+        acompanhamentoComErro.area === areaAtual,
       semDescontoDasReabertas:
         carregado && semDescontoDasReabertas(linhas, areaAtual),
     };
@@ -638,6 +647,7 @@ export function criarEstadoDaVisaoGeral({
       async (acompanhamento) => {
         if (pedido !== este) return;
         pedido = null;
+        acompanhamentoComErro = null;
         const igualAPrevia =
           previa !== undefined &&
           respostaDaRede !== null &&
@@ -650,6 +660,7 @@ export function criarEstadoDaVisaoGeral({
         if (pedido === este) {
           pedido = null;
           semAcompanhamento = este;
+          acompanhamentoComErro = este;
           avisarOuvintes();
         }
         console.warn(

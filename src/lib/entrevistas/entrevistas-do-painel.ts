@@ -266,7 +266,7 @@ export function textoDasFontesDoPainel(
   const sistema = temSistema ? quandoFoi(dados.geradoEm, agora) : "";
   const partes = [
     planilha ? `Planilha conferida ${planilha}` : "",
-    sistema ? `sistema ${sistema}` : "",
+    sistema ? `${planilha ? "sistema" : "Atualizado"} ${sistema}` : "",
   ].filter(Boolean);
   return partes.length ? partes.join(" · ") : null;
 }

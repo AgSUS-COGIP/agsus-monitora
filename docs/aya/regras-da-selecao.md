@@ -47,7 +47,7 @@ ficam aqui, com a Aya. Fontes: `src/modulos/selecao/`, `src/lib/selecao/selecao-
 ## Alertas da coluna Observação
 
 **perguntas:** alertas identificados no recorte | observacao da selecao | alertas da selecao
-**resposta:** Na Seleção, os alertas identificados no recorte são as observações da coluna Observação da planilha Auditoria. Cada observação aparece uma vez, sem diferenciar maiúsculas, com quantas vagas a têm e em quais unidades e editais.
+**resposta:** Na Seleção, os alertas identificados no recorte vêm da coluna Observação da planilha Auditoria. A tela mostra só o tipo do alerta (remanejados, interessados, candidato retirado da aba de aptos, nota mínima que mudou e outros), sem o texto da planilha, porque ele traz nomes de candidatos; o que não se reconhece aparece como "Observação na planilha". Cada tipo aparece uma vez, com quantas vagas o têm e em quais unidades e editais.
 **fonte:** src/lib/selecao/selecao-do-painel.ts
 
 ## Quem vê a Seleção

@@ -2109,6 +2109,21 @@ bloco("modulos/aya-trilhas", async () => {
       expect($(".aya-oferta")).toBeNull();
     });
 
+    /*
+      Bug (revisão de 15/12/2026): indo para uma tela sem tour, o convite ficava
+      com o nome da anterior; e ele voltava a cada tela, por cima do conteúdo.
+    */
+    it("o convite sai ao mudar de tela e não volta na mesma entrada", async () => {
+      localStorage.setItem(CHAVE_OFERTA_DE_PRIMEIROS_PASSOS, "1");
+      localStorage.removeItem("agsus_aya_convites_de_tour_v1");
+      await montar();
+      expect($(".aya-oferta--balao")).not.toBeNull();
+      await act(async () => definirPaginaDaAya("tela-sem-tour", "Outra"));
+      expect($(".aya-oferta")).toBeNull();
+      await act(async () => definirPaginaDaAya("approved", "Aprovados"));
+      expect($(".aya-oferta")).toBeNull();
+    });
+
     it("aceitar começa a trilha", async () => {
       await montar();
       await clicar(botao("Mostrar"));
