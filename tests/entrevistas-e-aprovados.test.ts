@@ -5617,6 +5617,53 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
       expect(doc.nome).toBe("Lista de Convocados - Edital 999-2026");
     });
 
+    /*
+      Bug: a lista de convocados saía na ordem da classificação geral. Com a
+      lista do edital, sai na ordem de convocação da aba Convocação: a cota
+      chamada antes de quem tem classificação melhor vem antes.
+    */
+    it("com a lista do edital, sai na ordem de convocação, e não na da classificação", () => {
+      const fila: Candidato[] = [
+        { ...vaga[0]!, classificacao: 1, modalidade: "AC" },
+        { ...vaga[2]!, classificacao: 2, modalidade: "AC" },
+        { ...vaga[3]!, classificacao: 3, modalidade: "AC", sub_judice: false },
+        { ...vaga[4]!, classificacao: 4, modalidade: "PP" },
+      ];
+      const convocados = [fila[2]!, fila[1]!, fila[3]!, fila[0]!];
+      const nomes = (
+        doc: ReturnType<typeof documentos.documentoDosConvocados>,
+      ) => doc.blocos[0]?.tabelas[0]?.linhas.map((l) => l[1]);
+      const comFila = documentos.documentoDosConvocados({
+        edital,
+        candidatos: convocados,
+        obterConfiguracao: obter,
+        dataLimite: "",
+        fila,
+        hoje: "2026-12-14",
+      });
+      const naAba = montarListaDeConvocacao(fila, obter).flatMap((g) =>
+        g.linhas.map((l) => l.candidato.nome),
+      );
+      expect(nomes(comFila)).toEqual(naAba);
+      // A PP (4ª na classificação) é a 2ª chamada, antes da 2ª e da 3ª da ampla.
+      expect(nomes(comFila)?.[1]).toBe("Elisa Amostra");
+      expect(comFila.blocos[0]?.tabelas[0]?.linhas[1]?.[0]).toBe("2");
+      // Sem a lista do edital, continua por vaga e classificação.
+      const semFila = documentos.documentoDosConvocados({
+        edital,
+        candidatos: convocados,
+        obterConfiguracao: obter,
+        dataLimite: "",
+        hoje: "2026-12-14",
+      });
+      expect(nomes(semFila)).toEqual([
+        "Ana Exemplo",
+        "Carla Modelo",
+        "Diego Teste",
+        "Elisa Amostra",
+      ]);
+    });
+
     it("sem convocados, a tabela diz que não houve; sem data limite, a coluna fica em branco", () => {
       const vazio = documentos.documentoDosConvocados({
         edital,

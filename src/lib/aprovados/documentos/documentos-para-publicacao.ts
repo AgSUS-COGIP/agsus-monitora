@@ -36,9 +36,11 @@ import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configu
   planilha: uma na ampla, outra na cota) aparece uma vez na geral, pela linha
   da ampla, e entra na tabela da cota.
 
-  LISTA DE CONVOCADOS (um edital): uma tabela, por vaga e classificação:
+  LISTA DE CONVOCADOS (um edital): uma tabela na ordem de convocação — a
+  mesma da aba Convocação, montada com a lista inteira do edital (vagas
+  juntadas numa fila saem juntas) — e não na da classificação geral:
   Nº | Nome | Vaga | Modalidade | Classificação | Data limite (uma data para
-  a leva, digitada na tela).
+  a leva, digitada na tela). Sem a lista do edital, por vaga e classificação.
 
   COLUNAS: o gestor escolhe e ordena (aba "Colunas", como na Classificação);
   as regras — o padrão, as obrigatórias, os rótulos — são as de
@@ -704,12 +706,36 @@ export function dataCurta(valor: unknown) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
-/** Os convocados na ordem do documento: por cargo e vaga, depois pela classificação. */
+/**
+ * A posição de cada candidato na ordem de convocação do edital (a da aba
+ * Convocação): as filas na ordem da aba e, em cada uma, a ordem de chamada.
+ * `fila` é a lista inteira do edital, com o status de hoje, como na aba.
+ */
+export function ordemDeConvocacao(
+  fila: readonly CandidatoDoDocumento[],
+  obterConfiguracao: ObterConfiguracao,
+): Map<string, number> {
+  const ordem = new Map<string, number>();
+  for (const grupo of montarListaDeConvocacao(fila, obterConfiguracao))
+    for (const linha of grupo.linhas)
+      ordem.set(String(linha.candidato.candidato_id), ordem.size);
+  return ordem;
+}
+
+/**
+ * Os convocados na ordem do documento: a de convocação, quando vem a
+ * `ordem`; quem não está nela (ou sem ela), depois, por cargo, vaga e
+ * classificação.
+ */
 export function ordenarConvocados<T extends CandidatoDoDocumento>(
   candidatos: readonly T[],
+  ordem: ReadonlyMap<string, number> | null = null,
 ): T[] {
+  const posicao = (c: T) =>
+    ordem?.get(String(c.candidato_id)) ?? Number.POSITIVE_INFINITY;
   return [...candidatos].sort(
     (a, b) =>
+      posicao(a) - posicao(b) ||
       texto(a.cargo).localeCompare(texto(b.cargo), "pt-BR") ||
       texto(a.codigo_vaga).localeCompare(texto(b.codigo_vaga), "pt-BR", {
         numeric: true,
@@ -724,8 +750,12 @@ export function tabelaDosConvocados(
   obterConfiguracao: ObterConfiguracao,
   dataLimite: string,
   escolhidas: readonly string[] | null = null,
+  fila: readonly CandidatoDoDocumento[] | null = null,
 ): BlocoDoDocumento {
-  const ordenados = ordenarConvocados(candidatos);
+  const ordenados = ordenarConvocados(
+    candidatos,
+    fila ? ordemDeConvocacao(fila, obterConfiguracao) : null,
+  );
   const limite = dataCurta(dataLimite);
   const ids = colunasDoTipo("CONVOCADOS", escolhidas);
   // "Vaga" é o rótulo que divide a largura com o Nome (colunasComLargura).
@@ -771,6 +801,7 @@ export function documentoDosConvocados({
   campos = CAMPOS_VAZIOS,
   textos = textosPadrao("CONVOCADOS"),
   colunas = null,
+  fila = null,
   hoje,
 }: {
   edital: EditalDoDocumento;
@@ -778,6 +809,8 @@ export function documentoDosConvocados({
   obterConfiguracao: ObterConfiguracao;
   /** "AAAA-MM-DD", a mesma para todos; vazio = coluna em branco. */
   dataLimite: string;
+  /** A lista inteira do edital, para a ordem de convocação (null = por classificação). */
+  fila?: readonly CandidatoDoDocumento[] | null;
   campos?: CamposDoDocumento;
   textos?: TextosDoDocumento;
   /** As colunas escolhidas, na ordem (null = o padrão). */
@@ -787,7 +820,13 @@ export function documentoDosConvocados({
   return {
     ...cabecaDoDocumento({ tipo: "CONVOCADOS", edital, campos, textos, hoje }),
     blocos: [
-      tabelaDosConvocados(candidatos, obterConfiguracao, dataLimite, colunas),
+      tabelaDosConvocados(
+        candidatos,
+        obterConfiguracao,
+        dataLimite,
+        colunas,
+        fila,
+      ),
     ],
   };
 }
