@@ -11,6 +11,8 @@ do app desde a Etapa 2, sem iframe: `criarSelecao()` devolve o conteúdo e o con
 (`src/app/telas.tsx`) desenha na própria `<section>` e chama `render()` a cada abertura. Área = a
 atual do app; sessão, tema, aviso e tela cheia = os do app. Funil por vaga (inscritos, aptos,
 eliminados), da aba Resultado da Auditoria da planilha; só leitura (`get_selecao_da_area`).
+Desde 15/12/2026 (migration `20261215180000`), edital desativado, cancelado ou de treinamento
+sai do painel; a lista vencida dos editais concluídos continua contando aprovados e contratados.
 
 ## Arquivos
 
