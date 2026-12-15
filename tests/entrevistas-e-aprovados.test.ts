@@ -5665,6 +5665,69 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
     });
 
     /*
+      A escolha "Ordem em que foram chamados" (pedido de 15/12/2026): pelo dia
+      da convocação e, no mesmo dia, pela hora da carta; o empate fica na
+      ordem de convocação, e quem não tem dia vai para o fim.
+    */
+    it("na ordem em que foram chamados: dia da convocação, hora da carta e, no empate, a fila", () => {
+      const fila: Candidato[] = [
+        { ...vaga[0]!, classificacao: 1, modalidade: "AC" },
+        { ...vaga[2]!, classificacao: 2, modalidade: "AC" },
+        { ...vaga[3]!, classificacao: 3, modalidade: "AC", sub_judice: false },
+        { ...vaga[4]!, classificacao: 4, modalidade: "PP" },
+      ];
+      const id = (i: number) => String(fila[i]!.candidato_id);
+      const chamadas = new Map([
+        [
+          id(0),
+          { data: "2026-10-08", ultimaCarta: "2026-10-08T09:00:00+00:00" },
+        ],
+        [
+          id(1),
+          { data: "2026-10-07", ultimaCarta: "2026-10-07T15:00:00+00:00" },
+        ],
+        [
+          id(3),
+          { data: "2026-10-07", ultimaCarta: "2026-10-07T11:00:00+00:00" },
+        ],
+      ]);
+      const doc = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [...fila],
+        obterConfiguracao: obter,
+        dataLimite: "",
+        fila,
+        chamadas,
+        hoje: "2026-12-15",
+      });
+      const linhas = doc.blocos[0]?.tabelas[0]?.linhas ?? [];
+      expect(linhas.map((l) => l[1])).toEqual([
+        fila[3]!.nome, // 07/10, carta às 11h
+        fila[1]!.nome, // 07/10, carta às 15h
+        fila[0]!.nome, // 08/10
+        fila[2]!.nome, // sem data
+      ]);
+      expect(linhas.map((l) => l[0])).toEqual(["1", "2", "3", "4"]);
+      // Mesmo dia e sem carta: fica a ordem de convocação.
+      const mesmoDia = new Map(
+        fila.map((c) => [String(c.candidato_id), { data: "2026-10-07" }]),
+      );
+      const naFila = documentos.ordenarConvocados(
+        fila,
+        documentos.ordemDeConvocacao(fila, obter),
+      );
+      expect(
+        documentos
+          .ordenarPelaChamada(
+            fila,
+            mesmoDia,
+            documentos.ordemDeConvocacao(fila, obter),
+          )
+          .map((c) => c.nome),
+      ).toEqual(naFila.map((c) => c.nome));
+    });
+
+    /*
       Bug: na fila juntada (lista dividida por modalidade), quem estava na
       lista da ampla e na da cota saía "AC" no documento, pela linha da ampla,
       embora a fila o chame com as duas modalidades.

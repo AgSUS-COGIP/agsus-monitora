@@ -606,7 +606,11 @@ bloco("componentes/convocado-e-carta", () => {
       await irParaConvocacao();
       expect($("convocacaoKpiConvocados")?.textContent).toBe("1");
       // Sem quadro de vagas, ninguém é vaga imediata: nada a convocar.
-      expect($("convocacaoKpiAConvocar")?.textContent).toBe("0");
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          "#convocacaoEscolherAConvocar",
+        )?.disabled,
+      ).toBe(true);
       await clicar($("convocacaoCsvBtn"));
       const [arquivo, nome] = definido(baixar.mock.calls[0]);
       expect(nome).toBe("ordem-de-convocacao.csv");
@@ -1705,7 +1709,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedKpiTotal").classList.contains("ui-esqueleto")).toBe(
         true,
       );
-      expect($("convocacaoKpiVagas").classList.contains("ui-esqueleto")).toBe(
+      expect($("convocacaoKpiTotal").classList.contains("ui-esqueleto")).toBe(
         true,
       );
       expect($("approvedCount").textContent).toBe("Carregando…");
@@ -4678,7 +4682,54 @@ bloco("componentes/lista-de-convocacao", () => {
       });
       await abrirAbaDeConvocacao();
       expect(nomesNaTabela()).toEqual(["JOÃO", "PEDRO", "MARIA"]);
-      expect($("convocacaoKpiImediatas")?.textContent).toBe("3");
+    });
+
+    /*
+      Os cards são os da aba Aprovados, no recorte da aba, mais o Cadastro de
+      reserva da chamada (pedido de 15/12/2026); o card com situação filtra a
+      tabela e os números não mudam.
+    */
+    it("os cards são os da aba Aprovados mais o Cadastro de reserva, e filtram a tabela", async () => {
+      await montar({
+        candidatos: [
+          candidato("ANA", "Ampla", { status: "Contratado" }),
+          candidato("BRUNO", "Ampla", { status: "Desistente" }),
+          candidato("CAIO", "Ampla", { status: "Convocado" }),
+          candidato("DORA", "Ampla"),
+          candidato("ELIS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 2 })],
+      });
+      await abrirAbaDeConvocacao();
+      const valor = (id: string) => $(id)?.textContent;
+      expect(
+        [
+          ...document.querySelectorAll(
+            "#approvedPanelConvocacao [id^=convocacaoKpi]",
+          ),
+        ].map((el) => el.id),
+      ).toEqual([
+        "convocacaoKpiTotal",
+        "convocacaoKpiContratado",
+        "convocacaoKpiDesistente",
+        "convocacaoKpiMigracao",
+        "convocacaoKpiDocumentacaoRejeitada",
+        "convocacaoKpiConvocados",
+        "convocacaoKpiContratadoEmOutraLista",
+        "convocacaoKpiReserva",
+      ]);
+      expect(valor("convocacaoKpiTotal")).toBe("5");
+      expect(valor("convocacaoKpiContratado")).toBe("1");
+      expect(valor("convocacaoKpiDesistente")).toBe("1");
+      expect(valor("convocacaoKpiConvocados")).toBe("1");
+      // 2 vagas: ANA (1ª), BRUNO desistiu e CAIO herda (2ª); DORA e ELIS na reserva.
+      expect(valor("convocacaoKpiReserva")).toBe("2");
+
+      await clicar($("convocacaoKpiDesistente")?.closest("button") ?? null);
+      expect(nomesNaTabela()).toEqual(["BRUNO"]);
+      expect(valor("convocacaoKpiTotal")).toBe("5");
+      await clicar($("convocacaoKpiTotal")?.closest("button") ?? null);
+      expect(nomesNaTabela()).toHaveLength(5);
     });
 
     /*
@@ -4743,7 +4794,6 @@ bloco("componentes/lista-de-convocacao", () => {
         carlos?.querySelector("[data-no-lugar-de]")?.textContent,
       ).toContain("No lugar de MARIA (1º)");
       expect(carlos?.hasAttribute("data-a-convocar")).toBe(true);
-      expect($("convocacaoKpiForaDaFila")?.textContent).toBe("1");
     });
 
     /*

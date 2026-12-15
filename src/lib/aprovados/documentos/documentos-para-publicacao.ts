@@ -38,7 +38,8 @@ import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configu
 
   LISTA DE CONVOCADOS (um edital): uma tabela na ordem de convocação — a
   mesma da aba Convocação, montada com a lista inteira do edital (vagas
-  juntadas numa fila saem juntas) — e não na da classificação geral:
+  juntadas numa fila saem juntas) — e não na da classificação geral; ou, à
+  escolha, na ordem em que foram chamados (dia da convocação e hora da carta):
   Nº | Nome | Vaga | Modalidade | Classificação | Data limite (uma data para
   a leva, digitada na tela). Sem a lista do edital, por vaga e classificação.
 
@@ -754,16 +755,51 @@ export function ordenarConvocados<T extends CandidatoDoDocumento>(
   );
 }
 
-/** A tabela única dos convocados. */
+/** Quando a pessoa foi chamada: o dia da convocação e a hora da (última) carta. */
+export interface ChamadaDoCandidato {
+  data?: unknown;
+  ultimaCarta?: unknown;
+}
+
+/**
+ * Os convocados na ordem em que foram chamados: pelo dia da convocação e, no
+ * mesmo dia, pela hora da carta; quem empata (ou não tem carta) fica na ordem
+ * de convocação (ordenarConvocados). Sem dia registrado, no fim.
+ */
+export function ordenarPelaChamada<T extends CandidatoDoDocumento>(
+  candidatos: readonly T[],
+  chamadas: ReadonlyMap<string, ChamadaDoCandidato>,
+  ordem: ReadonlyMap<string, NaFila> | null = null,
+): T[] {
+  const naFila = ordenarConvocados(candidatos, ordem);
+  const lugar = new Map(naFila.map((c, i) => [c, i]));
+  const chamada = (c: T) => chamadas.get(String(c.candidato_id));
+  const dia = (c: T) => texto(chamada(c)?.data).slice(0, 10) || "\uffff";
+  const hora = (c: T) => texto(chamada(c)?.ultimaCarta) || "\uffff";
+  return naFila.sort(
+    (a, b) =>
+      (dia(a) < dia(b) ? -1 : dia(a) > dia(b) ? 1 : 0) ||
+      (hora(a) < hora(b) ? -1 : hora(a) > hora(b) ? 1 : 0) ||
+      (lugar.get(a) ?? 0) - (lugar.get(b) ?? 0),
+  );
+}
+
+/**
+ * A tabela única dos convocados: na ordem de convocação ou, com `chamadas`,
+ * na ordem em que foram chamados.
+ */
 export function tabelaDosConvocados(
   candidatos: readonly CandidatoDoDocumento[],
   obterConfiguracao: ObterConfiguracao,
   dataLimite: string,
   escolhidas: readonly string[] | null = null,
   fila: readonly CandidatoDoDocumento[] | null = null,
+  chamadas: ReadonlyMap<string, ChamadaDoCandidato> | null = null,
 ): BlocoDoDocumento {
   const ordem = fila ? ordemDeConvocacao(fila, obterConfiguracao) : null;
-  const ordenados = ordenarConvocados(candidatos, ordem);
+  const ordenados = chamadas
+    ? ordenarPelaChamada(candidatos, chamadas, ordem)
+    : ordenarConvocados(candidatos, ordem);
   const limite = dataCurta(dataLimite);
   const ids = colunasDoTipo("CONVOCADOS", escolhidas);
   // "Vaga" é o rótulo que divide a largura com o Nome (colunasComLargura).
@@ -814,6 +850,7 @@ export function documentoDosConvocados({
   textos = textosPadrao("CONVOCADOS"),
   colunas = null,
   fila = null,
+  chamadas = null,
   hoje,
 }: {
   edital: EditalDoDocumento;
@@ -823,6 +860,8 @@ export function documentoDosConvocados({
   dataLimite: string;
   /** A lista inteira do edital, para a ordem de convocação (null = por classificação). */
   fila?: readonly CandidatoDoDocumento[] | null;
+  /** O dia e a hora de cada chamada: com eles, a ordem em que foram chamados. */
+  chamadas?: ReadonlyMap<string, ChamadaDoCandidato> | null;
   campos?: CamposDoDocumento;
   textos?: TextosDoDocumento;
   /** As colunas escolhidas, na ordem (null = o padrão). */
@@ -838,6 +877,7 @@ export function documentoDosConvocados({
         dataLimite,
         colunas,
         fila,
+        chamadas,
       ),
     ],
   };

@@ -15,10 +15,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   OPCOES_DO_FILTRO_DE_STATUS,
   SEM_STATUS,
+  STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONVOCADO,
   candidateCargosForEdital,
   manterSoAsOpcoes,
   opcoesDeEdital,
   paginateApprovedCandidates,
+  statusEfetivo,
+  summarizeApprovedCandidates,
 } from "../../lib/aprovados/lista-aprovados-rules.ts";
 import {
   csvDaConvocacao,
@@ -99,7 +103,8 @@ const FILTROS_INICIAIS: FiltrosDaConvocacao = Object.freeze({
 function filtroDeStatus(escolhidos: readonly string[]) {
   if (!escolhidos.length) return () => true;
   return (candidato: CandidatoDaTabelaDaConvocacao) => {
-    const status = text(candidato?.status);
+    // O status da aba Aprovados: "Contratado em outra lista" também pelo sistema.
+    const status = statusEfetivo(candidato);
     return escolhidos.some((escolha) =>
       escolha === SEM_STATUS ? !status : escolha === status,
     );
@@ -518,6 +523,19 @@ export function AbaConvocacao({
   ]);
 
   const resumo = resumirConvocacao(grupos);
+  /*
+    Os mesmos cards da aba Aprovados, no recorte desta aba (vista, edital e
+    cargo; não a Situação), mais o Cadastro de reserva da chamada.
+  */
+  const doRecorte = useMemo(
+    () =>
+      summarizeApprovedCandidates(candidatos, {
+        editalId: editais,
+        cargo: cargos,
+      }),
+    // `editais` e `cargos` são recalculados a cada desenho; a chave é o conteúdo.
+    [candidatos, editais.join("\u0000"), cargos.join("\u0000")],
+  );
   const ativos = useMemo(
     () =>
       new Set(
@@ -619,6 +637,10 @@ export function AbaConvocacao({
   const quantos = [editais, cargos, filtros.status].filter(
     (lista) => lista.length,
   ).length;
+  /*
+    Como na aba Aprovados: o card com situação filtra a tabela por ela (os
+    números ignoram esse filtro); clicar de novo, ou no Total, tira o filtro.
+  */
   const kpi = (
     idDoValor: string,
     chave: string,
@@ -626,17 +648,35 @@ export function AbaConvocacao({
     icone: string,
     rotulo: string,
     valor: number,
-  ) => (
-    <Kpi
-      idDoValor={idDoValor}
-      chave={chave}
-      tom={tom}
-      icone={icone}
-      rotulo={rotulo}
-      valor={formatNumberBR(valor)}
-      carregando={carregando}
-    />
-  );
+    status?: string,
+  ) => {
+    const ativo = filtros.status.length === 1 && filtros.status[0] === status;
+    const filtra = status !== undefined && carregado;
+    return (
+      <Kpi
+        idDoValor={idDoValor}
+        chave={chave}
+        tom={tom}
+        icone={icone}
+        rotulo={rotulo}
+        valor={formatNumberBR(valor)}
+        carregando={carregando}
+        ativo={!filtra || !status ? undefined : ativo}
+        titulo={
+          status === undefined
+            ? undefined
+            : status
+              ? `Filtrar: ${rotulo}`
+              : "Mostrar todas as situações"
+        }
+        aoClicar={
+          filtra
+            ? () => mudarFiltro("status", !status || ativo ? [] : [status])
+            : undefined
+        }
+      />
+    );
+  };
 
   return (
     <div
@@ -664,28 +704,49 @@ export function AbaConvocacao({
         rotulo="Resumo da lista de convocação"
       >
         {kpi(
-          "convocacaoKpiVagas",
-          "vagas",
+          "convocacaoKpiTotal",
+          "total",
           "info",
-          "fa-list-ol",
-          "Vagas na lista",
-          resumo.vagas,
+          "fa-users",
+          "Total de aprovados",
+          doRecorte.total,
+          "",
         )}
         {kpi(
-          "convocacaoKpiImediatas",
-          "imediatas",
-          "destaque",
-          "fa-bullseye",
-          "Vagas imediatas",
-          resumo.imediatas,
-        )}
-        {kpi(
-          "convocacaoKpiAConvocar",
-          "a-convocar",
+          "convocacaoKpiContratado",
+          "contratado",
           "sucesso",
-          "fa-bell",
-          "A convocar",
-          resumo.aConvocar,
+          "fa-user-check",
+          "Contratados (sem migração)",
+          doRecorte.contratado,
+          "Contratado",
+        )}
+        {kpi(
+          "convocacaoKpiDesistente",
+          "desistente",
+          "perigo",
+          "fa-user-xmark",
+          "Desistentes",
+          doRecorte.desistente,
+          "Desistente",
+        )}
+        {kpi(
+          "convocacaoKpiMigracao",
+          "migracao",
+          "destaque",
+          "fa-right-left",
+          "Migração",
+          doRecorte.migracao,
+          "Migração",
+        )}
+        {kpi(
+          "convocacaoKpiDocumentacaoRejeitada",
+          "documentacao-rejeitada",
+          "alerta",
+          "fa-file-circle-xmark",
+          "Documentação rejeitada",
+          doRecorte.documentacaoRejeitada,
+          "Documentação Rejeitada",
         )}
         {kpi(
           "convocacaoKpiConvocados",
@@ -693,7 +754,17 @@ export function AbaConvocacao({
           "alerta",
           "fa-envelope-open-text",
           "Convocados",
-          resumo.convocados,
+          doRecorte.convocado,
+          STATUS_CONVOCADO,
+        )}
+        {kpi(
+          "convocacaoKpiContratadoEmOutraLista",
+          "contratado-em-outra-lista",
+          "neutro",
+          "fa-copy",
+          "Contratados em outra lista",
+          doRecorte.contratadoEmOutraLista,
+          STATUS_CONTRATADO_EM_OUTRA_LISTA,
         )}
         {kpi(
           "convocacaoKpiReserva",
@@ -702,14 +773,6 @@ export function AbaConvocacao({
           "fa-user-clock",
           "Cadastro de reserva",
           resumo.reserva,
-        )}
-        {kpi(
-          "convocacaoKpiForaDaFila",
-          "fora-da-fila",
-          "perigo",
-          "fa-user-xmark",
-          "Fora da fila",
-          resumo.foraDaFila,
         )}
       </GradeDeKpis>
 
