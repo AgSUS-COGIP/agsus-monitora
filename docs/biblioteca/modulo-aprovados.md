@@ -262,6 +262,13 @@ de treinamento (o documento leva a marca).
 - Configuração: `src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `aprovados/carta-de-convocacao/configuracao-de-convocacao.ts`; tipos em
   `aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts` (reusados pela Classificação). Precedência: quadro manual
   da vaga > total da vaga > padrão do edital; resposta malformada avisa e preserva os mapas.
+- Fila única (lista dividida por modalidade, 15/12/2026, migration `20261215120000`):
+  `TB_VAGA_IMEDIATA."CO_VAGA_FILA"` diz a vaga principal em cuja fila a vaga entra (coluna "Fila"
+  da etapa 5; um nível só, conferido em `salvar_configuracao_convocacao`). `configuracaoDaVaga`
+  devolve `fila` e o quadro da principal; `montarListaDeConvocacao` agrupa pela principal e junta
+  quem está nas duas listas (mesmo nome e mesma nota: uma linha, modalidades somadas, a linha com
+  status). A Classificação conta por vaga (`seguirFila: false`). Os filtros de cargo da aba
+  Convocação e do Resumo por cargo recortam depois da fila, não antes.
 - Convocação: `aprovados/tipos-da-lista-de-convocacao.ts`, `tipos-da-aba-de-convocacao.ts`. Sub judice sem
   código só se associa ao cargo com uma única vaga desse cargo no próprio edital.
 - Aprovados: `aprovados/tipos-das-regras-de-aprovados.ts`, `tipos-da-aba-de-aprovados.ts`; campo editável não

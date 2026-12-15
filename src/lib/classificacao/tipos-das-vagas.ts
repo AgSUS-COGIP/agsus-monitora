@@ -2,6 +2,7 @@ export type VagasPorModalidade = Record<string, number>;
 
 import type {
   CategoriaDaConvocacao,
+  ConfiguracaoDaConvocacao,
   ModeloDaConvocacao,
 } from "../aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts";
 export type {
@@ -14,23 +15,7 @@ export interface ConvocacaoDoEdital {
   modeloId: string;
   modeloNome: string;
   modelo: ModeloDaConvocacao | null;
-  configs: Map<
-    string,
-    {
-      modeloId: string;
-      padraoImediata: number;
-      proporcionalidade: boolean;
-      vagas: Map<
-        string,
-        {
-          cargo: string;
-          imediatas: number;
-          manual: boolean;
-          quadro: Record<string, unknown>;
-        }
-      >;
-    }
-  >;
+  configs: Map<string, ConfiguracaoDaConvocacao>;
   modelos: Map<string, ModeloDaConvocacao>;
 }
 

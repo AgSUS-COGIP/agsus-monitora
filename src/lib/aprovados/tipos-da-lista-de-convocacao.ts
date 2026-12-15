@@ -46,6 +46,8 @@ export interface EntradaDaConvocacao<T extends CandidatoDaConvocacao> {
 }
 export interface ConfiguracaoDaVagaParaChamada {
   proporcionalidade?: boolean;
+  /** Código da vaga principal quando esta entra na fila dela (lista dividida por modalidade). */
+  fila?: string;
   quadro?: Record<string, unknown> | null;
   modelo?: ModeloDaConvocacao | null;
 }
