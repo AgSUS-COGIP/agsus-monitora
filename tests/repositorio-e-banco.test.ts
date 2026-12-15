@@ -3403,6 +3403,65 @@ bloco("selecao-sem-funcao-por-candidato", () => {
     await db.exec(`set teste.visiveis = '{${E1}}'`);
     expect(await selecao(db)).toBe(antesComRecorte);
   });
+
+  /*
+    A migration 20261215180000 (Painel da Seleção sem os editais inválidos; auditoria das telas
+    de 15/12/2026), ainda não aplicada, lida de supabase/migrations/. Imitação: FC_EH_TREINAMENTO
+    (o corpo de produção), TD_COLUNA_SEM_MARCA e FC_ATUALIZAR_FONTES_DAS_LEITURAS (a marca da
+    leitura não existe no banco de teste).
+  */
+  it("20261215180000: edital desativado, cancelado ou de treinamento sai; o resto fica igual", async () => {
+    const db = await comDados();
+    await db.exec(migracaoDaSelecao());
+    const E4 = "cccccccc-0000-4000-8000-000000000004";
+    await db.exec(`
+      create function private."FC_EH_TREINAMENTO"(p_marca text) returns boolean
+        language sql immutable set search_path to '' as $$ select coalesce(p_marca, 'N') = 'S' $$;
+      create table private."TD_COLUNA_SEM_MARCA" ("NO_FONTE" text, "NO_COLUNA" text);
+      insert into private."TD_COLUNA_SEM_MARCA" values ('public.TB_MONITORAMENTO_INDIGENA', 'status_override');
+      create function private."FC_ATUALIZAR_FONTES_DAS_LEITURAS"(p_gatilhos boolean default true)
+        returns jsonb language sql as $$ select '{}'::jsonb $$;
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA", "ST_TREINAMENTO") values
+        ('${E4}', '4/2026', 'Unidade D', 'sede', 'S');
+      insert into public."TB_SELECAO_VAGA"
+        ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "CO_VAGA", "NO_CARGO", "QT_INSCRITO")
+      values ('sede', '4/2026', 'Vaga 401', 'e4-401', '${E4}', '401', 'Treino', 9);
+      update public."TB_MONITORAMENTO_INDIGENA" set ativo = false where id = '${E2}';
+      update public."TB_MONITORAMENTO_INDIGENA" set status = 'Em andamento', status_override = 'Cancelado' where id = '${E3}';
+    `);
+    type Vaga = { edital_id: string | null; vaga_planilha: string };
+    const vagas = async () =>
+      (JSON.parse((await selecao(db)) ?? "{}") as { vagas: Vaga[] }).vagas;
+    const doE1 = async () =>
+      JSON.stringify((await vagas()).filter((v) => v.edital_id === E1));
+    const antesDoE1 = await doE1();
+    expect((await vagas()).map((v) => v.vaga_planilha).sort()).toContain(
+      "Vaga 401",
+    );
+
+    await db.exec(
+      readFileSync(
+        "supabase/migrations/20261215180000_selecao_sem_editais_invalidos.sql",
+        "utf8",
+      ),
+    );
+    expect((await vagas()).map((v) => v.vaga_planilha).sort()).toEqual([
+      "Sem edital",
+      "Vaga 101",
+      "Vaga 101 (2ª)",
+      "Vaga 102",
+    ]);
+    // O edital válido não muda: aprovados, contratados e convocados iguais.
+    expect(await doE1()).toBe(antesDoE1);
+    // A coluna lida pela função deixa de ficar fora da marca.
+    expect(
+      (
+        await db.query(
+          `select count(*)::int as n from private."TD_COLUNA_SEM_MARCA"`,
+        )
+      ).rows[0],
+    ).toEqual({ n: 0 });
+  });
 });
 
 bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
