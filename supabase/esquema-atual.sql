@@ -28124,11 +28124,23 @@ begin
   v_editais := (select private."FC_EDITAIS_VISIVEIS"())::uuid[];
 
   return (
+    /*
+      Edital desativado, cancelado ou de treinamento sai do painel (20261215180000): as vagas,
+      os inscritos, os aprovados e os contratados dele. Antes, a Seleção somava esses editais e
+      os números não batiam com a Visão geral, os Relatórios e a Lista de aprovados. A lista
+      vencida (inativa pela validade) continua contando: o painel mostra os editais concluídos.
+      Vaga sem edital ligado fica, como antes.
+    */
     with s as (
       select s.*, private."FC_NUMERO_EDITAL"(s."DS_EDITAL") as numero
         from public."TB_SELECAO_VAGA" s
+        left join public."TB_MONITORAMENTO_INDIGENA" m on m.id = s."CO_MONITORAMENTO"
        where s."CO_AREA" = p_area and s."ST_REGISTRO_ATIVO" = 'S'
          and (v_editais is null or s."CO_MONITORAMENTO" = any (v_editais))
+         and (m.id is null
+              or (m.ativo
+                  and not private."FC_EH_TREINAMENTO"(m."ST_TREINAMENTO")
+                  and coalesce(nullif(btrim(m.status_override), ''), m.status, '') !~* 'cancel'))
     ),
     -- Convocados: a entrevista vigente de cada pessoa (FC_ENTREVISTAS_VIGENTES) por edital e vaga.
     convocados as (
@@ -28261,7 +28273,7 @@ $_$;
 -- Name: FUNCTION get_selecao_da_area(p_area text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_selecao_da_area(p_area text) IS 'Leitura da aba Seleção de uma área (json): o funil de cada vaga (aba Resultado da Auditoria), os convocados (entrevistas vigentes, FC_ENTREVISTAS_VIGENTES, quando o edital tem entrevista; senão o V da planilha) e aprovados/contratados/não contratados da lista vigente (a 2ª vaga de mesmo código ou cargo não repete os aprovados; quem foi contratado pela outra linha do edital conta uma vez nos aprovados, 20261110203000). Exige selecao >= leitor, a área e o recorte da coordenação.';
+COMMENT ON FUNCTION public.get_selecao_da_area(p_area text) IS 'Leitura da aba Seleção de uma área (json): o funil de cada vaga (aba Resultado da Auditoria), os convocados (entrevistas vigentes, FC_ENTREVISTAS_VIGENTES, quando o edital tem entrevista; senão o V da planilha) e aprovados/contratados/não contratados da lista vigente (a 2ª vaga de mesmo código ou cargo não repete os aprovados; quem foi contratado pela outra linha do edital conta uma vez nos aprovados, 20261110203000). Exige selecao >= leitor, a área e o recorte da coordenação. Sem os editais desativados, cancelados e de treinamento (vagas, inscritos, aprovados e contratados); a lista vencida continua contando (20261215180000).';
 
 --
 -- Name: get_selecao_da_area_se_mudou(text, text); Type: FUNCTION; Schema: public; Owner: -
