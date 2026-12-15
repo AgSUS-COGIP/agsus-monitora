@@ -3589,6 +3589,35 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedCount").textContent).toBe("1 candidato");
     });
 
+    /*
+      Bug (auditoria de 15/12/2026): a aba Convocação mostrava as vagas das
+      listas inativas, misturadas nos indicadores, enquanto a aba Aprovados abria
+      só nas ativas. A Convocação segue o mesmo recorte, com o mesmo controle.
+    */
+    it("a Convocação segue o recorte das listas: sem a inativa nas ativas, com ela em Todas", async () => {
+      try {
+        await montar();
+        await clicar($("approvedTabConvocacao"));
+        const naFila = () =>
+          acharTodos("#convocacaoRows tr")
+            .map(
+              (linha) =>
+                linha.querySelector(".approved-name strong")?.textContent,
+            )
+            .filter(Boolean);
+        expect(vistaDosAprovados("ativos").getAttribute("aria-checked")).toBe(
+          "true",
+        );
+        expect(naFila()).not.toContain("Diego Alves");
+        expect(naFila()).toContain("Ana Ribeiro");
+        await clicar(vistaDosAprovados("todas"));
+        expect(naFila()).toContain("Diego Alves");
+      } finally {
+        history.replaceState(null, "", "/");
+        sessionStorage.clear();
+      }
+    });
+
     it("edital concluído com lista ativa fica nos Ativos; o cancelado vai para o Histórico", async () => {
       // Em produção, com a regra de Editais (concluído no Histórico), os
       // Ativos ficaram vazios: quase toda lista é de edital já concluído.
@@ -4852,6 +4881,18 @@ bloco("componentes/lista-de-convocacao", () => {
         candidatos: [candidato("MARIA", "Ampla", { lista_ativa: false })],
         vagas: [vagaManual("VG-001", { ampla: 1 })],
       });
+      await abrirAbaDeConvocacao();
+      // A lista inativa fica fora da fila de trabalho: aparece nas Inativas.
+      expect(nomesNaTabela()).toEqual([]);
+      await clicar(
+        document.querySelector(
+          '[data-tour="aprovados-ativos-e-historico"] [data-valor="historico"]',
+        ),
+      );
+      expect(nomesNaTabela()).toEqual(["MARIA"]);
+      // A vista fica na sessão e no endereço: os próximos testes abrem nas ativas.
+      history.replaceState(null, "", "/");
+      sessionStorage.clear();
       expect(
         document.querySelector(
           '#convocacaoRows [data-convocacao-action="status"]',

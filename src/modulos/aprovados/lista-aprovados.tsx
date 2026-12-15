@@ -684,7 +684,14 @@ export function ListaAprovados({
           }}
         />
       ) : null}
-      {carregado && aba === "aprovados" ? (
+      {/*
+        O recorte das listas vale para Aprovados e Convocação: a fila de
+        convocação não mistura as listas inativas (15/12/2026). "Para
+        entrevistas" tem outra fonte (Conduzir entrevistas): sem o controle.
+      */}
+      {carregado &&
+      (aba === "aprovados" ||
+        (aba === "convocacao" && tipo !== "entrevista")) ? (
         <AtivosEHistorico
           vista={vista}
           aoMudar={mudarVista}
@@ -733,8 +740,8 @@ export function ListaAprovados({
         ativa={aba === "convocacao"}
         estado={estado}
         perfil={perfil}
-        candidatos={candidatos}
-        listas={listas}
+        candidatos={candidatosDaVista}
+        listas={listasDaVista}
         configs={dados.configs}
         modelos={dados.modelos}
         convocacoes={dados.convocacoes}
