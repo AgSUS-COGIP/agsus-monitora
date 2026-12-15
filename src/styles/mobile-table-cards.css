@@ -155,9 +155,11 @@
   campo por linha, cada cartão passava de 600px e a caixa da lista rolava
   dentro da página. Aqui os campos vão dois a dois; o primeiro (o nome), os de
   data-cartao="inteiro" e as ações ocupam a largura, e quem rola é a página.
+  A caixa só se solta da tabela que já virou cartão: solta antes disso, a tabela
+  larga alargava a página, o celular media 1280px e o cartão nunca era montado.
 */
 @media (max-width: 900px) {
-  .ui-tabela-rolagem:has(> table.cartao-compacto) {
+  .ui-tabela-rolagem:has(> table.mobile-card-table.cartao-compacto) {
     max-height: none;
     overflow: visible;
     border: 0;

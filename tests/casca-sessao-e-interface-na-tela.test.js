@@ -3105,7 +3105,7 @@ bloco("layout-no-celular", () => {
           /classeDaTabela="[^"]*\bcartao-compacto\b/,
         );
       expect(css).toMatch(
-        /\.ui-tabela-rolagem:has\(> table\.cartao-compacto\)\s*\{\s*max-height:\s*none;\s*overflow:\s*visible;/,
+        /\.ui-tabela-rolagem:has\(> table\.mobile-card-table\.cartao-compacto\)\s*\{\s*max-height:\s*none;\s*overflow:\s*visible;/,
       );
     });
 
