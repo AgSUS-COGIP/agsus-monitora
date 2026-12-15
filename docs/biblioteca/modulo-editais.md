@@ -229,7 +229,8 @@ conta, avisados pelos marcos de `src/modulos/analises/marcos.ts`. Banco: migrati
 
 ## Código e testes
 
-- Cadastro: `modal-do-edital.tsx` (formulário e payload), `editor-de-cronograma.tsx`,
+- Cadastro: `modal-do-edital.tsx` (formulário e payload; a unidade gravada que só está entre as
+  registradas por área, como SESMT, volta ao campo quando elas chegam, desde 15/12/2026), `editor-de-cronograma.tsx`,
   `importar-anexos.tsx`, `modal-linha-do-tempo.tsx`, `painel-operacional.tsx`, `editais.css`.
 - Regras puras em `src/lib/`: `editais/editais-do-nucleo.ts` (a página sem DOM: ordem da fila, tons de
   status e risco também usados pelo mapa, unidades do formulário USI × CORES, rascunho, payload e
