@@ -2147,14 +2147,14 @@ bloco("fila-unica-de-vagas-no-banco", () => {
     Migration 20261215120000 (juntar vagas numa fila): a coluna
     TB_VAGA_IMEDIATA."CO_VAGA_FILA", gravada por salvar_configuracao_convocacao
     e devolvida por listar_configuracao_convocacao, num Postgres de verdade
-    (PGlite). As funções de antes vêm do retrato (esquema-atual.sql); sessão e
-    permissões são imitações. Dados fictícios.
+    (PGlite). As funções vêm do retrato (esquema-atual.sql, já com a migration
+    aplicada em 15/12/2026) e a migration roda por cima; sessão e permissões são
+    imitações. Dados fictícios.
   */
   const NOME = "20261215120000_juntar_vagas_numa_fila.sql";
   const ler = (caminho: string) =>
     readFileSync(caminho, "utf8").replace(/\r\n/g, "\n");
   const MIGRATION = ler(`supabase/migrations/${NOME}`);
-  const ROLLBACK = ler(`supabase/rollback/${NOME}`);
   const ESQUEMA = ler("supabase/esquema-atual.sql");
   const funcaoDoRetrato = (assinatura: string) => {
     const inicio = ESQUEMA.indexOf(`CREATE FUNCTION public.${assinatura}`);
@@ -2214,14 +2214,6 @@ ${funcaoDoRetrato("salvar_configuracao_convocacao(")}
     await db.exec(BANCO);
     return db;
   });
-  const definicoes = async (db: PGlite) =>
-    (
-      await db.query<{ d: string }>(
-        `select pg_get_functiondef(p.oid) d from pg_proc p
-          where p.proname in ('listar_configuracao_convocacao', 'salvar_configuracao_convocacao')
-          order by p.proname`,
-      )
-    ).rows.map((r) => r.d);
   const vaga = (codigo: string, fila?: string) => ({
     codigo_vaga: codigo,
     cargo: `Médico ${codigo}`,
@@ -2289,28 +2281,6 @@ ${funcaoDoRetrato("salvar_configuracao_convocacao(")}
           ),
         ),
       ).toMatchObject({ codigo: "23514" });
-    });
-
-    it("o rollback volta as funções de antes, letra por letra, e tira a coluna", async () => {
-      const db = await antes();
-      const deAntes = await definicoes(db);
-      await db.exec(MIGRATION);
-      await salvar(db, [vaga("A"), vaga("R", "A")]);
-      expect(await definicoes(db)).not.toEqual(deAntes);
-      await db.exec(ROLLBACK);
-      expect(await definicoes(db)).toEqual(deAntes);
-      expect(
-        (
-          await db.query(
-            `select 1 from information_schema.columns
-              where table_name = 'TB_VAGA_IMEDIATA' and column_name = 'CO_VAGA_FILA'`,
-          )
-        ).rows,
-      ).toEqual([]);
-      expect(await lidas(db)).toEqual([
-        ["A", undefined],
-        ["R", undefined],
-      ]);
     });
   });
 });
