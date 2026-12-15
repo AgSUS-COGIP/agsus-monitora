@@ -59,6 +59,7 @@ import {
   chaveDoDia,
   primeiroNome,
   resumirEtapasDosEditais,
+  resumoDeHoje,
   resumoDoDia,
   saudacao,
 } from "../src/lib/entrada/boas-vindas.ts";
@@ -1025,6 +1026,7 @@ bloco("boas-vindas", () => {
         },
       ];
       expect(resumirEtapasDosEditais(linhas, hoje)).toEqual({
+        hoje: 0,
         naSemana: 0,
         proxima: {
           data: "2026-12-12",
@@ -1032,6 +1034,29 @@ bloco("boas-vindas", () => {
           edital: "42/2026",
         },
       });
+    });
+
+    /*
+      Bug (revisão de 15/12/2026): o banco manda como "próxima" só a etapa que
+      começa depois de hoje; as de hoje sumiam da saudação e da semana.
+    */
+    it("conta as etapas de hoje, e o edital uma vez só na semana", () => {
+      const hoje = new Date("2026-12-15T15:00:00Z");
+      const linhas = [
+        { cronograma_atividade_atual: "Recurso" },
+        {
+          cronograma_atividade_atual: "Inscrições",
+          cronograma_proxima_data: "2026-12-16",
+        },
+        { cronograma_proxima_data: "2026-12-18" },
+        { cronograma_atividade_atual: "Recurso", status: "Cancelado" },
+      ];
+      const resumo = resumirEtapasDosEditais(linhas, hoje);
+      expect(resumo).toMatchObject({ hoje: 2, naSemana: 3 });
+      expect(resumo.proxima.data).toBe("2026-12-16");
+      expect(resumoDeHoje(0)).toBe("");
+      expect(resumoDeHoje(1)).toBe("1 edital tem etapa hoje.");
+      expect(resumoDeHoje(2)).toBe("2 editais têm etapa hoje.");
     });
 
     it("chaveDoDia segue o dia local do Date", () => {

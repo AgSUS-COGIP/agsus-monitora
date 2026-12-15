@@ -19,7 +19,7 @@ leitura paginada) e `20261123180000_aba_paineis_vira_relatorios.sql` (o nome Rel
 ## Resumo dos editais
 
 **perguntas:** resumo dos editais | data da divulgacao do edital | data final do processo seletivo | vagas imediatas do edital
-**resposta:** Em Relatórios, o Resumo dos editais traz uma linha por edital ativo da área: número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital. Editais de treinamento não entram.
+**resposta:** Em Relatórios, o Resumo dos editais traz uma linha por edital da área, em andamento ou já encerrado (só ficam de fora os desativados no cadastro e os de treinamento): número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital.
 **fonte:** supabase/migrations/20261116160000_relatorios_dos_paineis_prontos.sql
 
 ## Editais por cargo

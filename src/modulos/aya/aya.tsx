@@ -934,6 +934,7 @@ export function Aya({
     chave: string;
     titulo: string;
   } | null>(null);
+  const convidouNestaEntrada = useRef(false);
   const temPrimeirosPassos = trilhas.some(
     (t) => t.id === ID_DOS_PRIMEIROS_PASSOS,
   );
@@ -953,6 +954,9 @@ export function Aya({
   const tituloDoTourDaTela = tourDaTela?.titulo || "";
   const temPerfil = Boolean(perfil);
   useEffect(() => {
+    // Mudou de tela: o convite da anterior não vale mais, mesmo que a nova não
+    // tenha tour (antes ficava com o nome da tela anterior).
+    if (convite && convite.chave !== chaveDaTela) setConvite(null);
     if (!local.view || !temTourNaTela || !temPerfil) return;
     const ocupado =
       Boolean(tour) ||
@@ -964,10 +968,11 @@ export function Aya({
         feitos: lerConvitesDeTour(janela),
         ocupado,
       })
-    ) {
-      if (convite && convite.chave !== chaveDaTela) setConvite(null);
+    )
       return;
-    }
+    // Um convite por entrada no sistema: em toda tela, cobria o conteúdo.
+    if (convidouNestaEntrada.current) return;
+    convidouNestaEntrada.current = true;
     marcarConviteDeTour(janela, chaveDaTela);
     setConvite({ chave: chaveDaTela, titulo: tituloDoTourDaTela });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- convida pela tela (chave) e pelo que ocupa a Aya; o resto se lê no momento.

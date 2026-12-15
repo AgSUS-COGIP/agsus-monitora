@@ -3508,7 +3508,7 @@ export const VERBETES_AYA = Object.freeze([
       "alertas da selecao",
     ],
     resposta:
-      "Na Seleção, os alertas identificados no recorte são as observações da coluna Observação da planilha Auditoria. Cada observação aparece uma vez, sem diferenciar maiúsculas, com quantas vagas a têm e em quais unidades e editais.",
+      'Na Seleção, os alertas identificados no recorte vêm da coluna Observação da planilha Auditoria. A tela mostra só o tipo do alerta (remanejados, interessados, candidato retirado da aba de aptos, nota mínima que mudou e outros), sem o texto da planilha, porque ele traz nomes de candidatos; o que não se reconhece aparece como "Observação na planilha". Cada tipo aparece uma vez, com quantas vagas o têm e em quais unidades e editais.',
     fonte: "src/lib/selecao/selecao-do-painel.ts",
   },
   {
@@ -6961,7 +6961,7 @@ export const VERBETES_AYA = Object.freeze([
       "vagas imediatas do edital",
     ],
     resposta:
-      "Em Relatórios, o Resumo dos editais traz uma linha por edital ativo da área: número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital. Editais de treinamento não entram.",
+      "Em Relatórios, o Resumo dos editais traz uma linha por edital da área, em andamento ou já encerrado (só ficam de fora os desativados no cadastro e os de treinamento): número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital.",
     fonte:
       "supabase/migrations/20261116160000_relatorios_dos_paineis_prontos.sql",
   },
