@@ -41,7 +41,8 @@ import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configu
   juntadas numa fila saem juntas) — e não na da classificação geral; ou, à
   escolha, na ordem em que foram chamados (dia da convocação e hora da carta):
   Nº | Nome | Vaga | Modalidade | Classificação | Data limite (uma data para
-  a leva, digitada na tela). Sem a lista do edital, por vaga e classificação.
+  a leva, digitada na tela). Também dá para organizar a ordem à mão. Sem a
+  lista do edital, por vaga e classificação.
 
   COLUNAS: o gestor escolhe e ordena (aba "Colunas", como na Classificação);
   as regras — o padrão, as obrigatórias, os rótulos — são as de
@@ -785,8 +786,38 @@ export function ordenarPelaChamada<T extends CandidatoDoDocumento>(
 }
 
 /**
- * A tabela única dos convocados: na ordem de convocação ou, com `chamadas`,
- * na ordem em que foram chamados.
+ * As chamadas têm o que ordenar? Falso quando todos têm o mesmo dia e a mesma
+ * hora (ou nenhuma): aí a ordem em que foram chamados é a de convocação.
+ */
+export function chamadasTemOrdem(
+  candidatos: readonly CandidatoDoDocumento[],
+  chamadas: ReadonlyMap<string, ChamadaDoCandidato>,
+): boolean {
+  const momentos = new Set(
+    candidatos.map((c) => {
+      const chamada = chamadas.get(String(c.candidato_id));
+      return `${texto(chamada?.data).slice(0, 10)}|${texto(chamada?.ultimaCarta)}`;
+    }),
+  );
+  return momentos.size > 1;
+}
+
+/**
+ * Os convocados na ordem organizada à mão (`ids`). Quem não está nela (entrou
+ * depois, ao mudar o período) fica no fim, na ordem em que veio.
+ */
+export function ordenarNaMao<T extends CandidatoDoDocumento>(
+  candidatos: readonly T[],
+  ids: readonly string[],
+): T[] {
+  const lugar = new Map(ids.map((id, i) => [id, i]));
+  const de = (c: T) => lugar.get(String(c.candidato_id)) ?? ids.length;
+  return [...candidatos].sort((a, b) => de(a) - de(b));
+}
+
+/**
+ * A tabela única dos convocados: na ordem de convocação; com `chamadas`, na
+ * ordem em que foram chamados; com `naMao`, na ordem organizada à mão.
  */
 export function tabelaDosConvocados(
   candidatos: readonly CandidatoDoDocumento[],
@@ -795,11 +826,13 @@ export function tabelaDosConvocados(
   escolhidas: readonly string[] | null = null,
   fila: readonly CandidatoDoDocumento[] | null = null,
   chamadas: ReadonlyMap<string, ChamadaDoCandidato> | null = null,
+  naMao: readonly string[] | null = null,
 ): BlocoDoDocumento {
   const ordem = fila ? ordemDeConvocacao(fila, obterConfiguracao) : null;
-  const ordenados = chamadas
+  const daRegra = chamadas
     ? ordenarPelaChamada(candidatos, chamadas, ordem)
     : ordenarConvocados(candidatos, ordem);
+  const ordenados = naMao ? ordenarNaMao(daRegra, naMao) : daRegra;
   const limite = dataCurta(dataLimite);
   const ids = colunasDoTipo("CONVOCADOS", escolhidas);
   // "Vaga" é o rótulo que divide a largura com o Nome (colunasComLargura).
@@ -851,6 +884,7 @@ export function documentoDosConvocados({
   colunas = null,
   fila = null,
   chamadas = null,
+  naMao = null,
   hoje,
 }: {
   edital: EditalDoDocumento;
@@ -862,6 +896,8 @@ export function documentoDosConvocados({
   fila?: readonly CandidatoDoDocumento[] | null;
   /** O dia e a hora de cada chamada: com eles, a ordem em que foram chamados. */
   chamadas?: ReadonlyMap<string, ChamadaDoCandidato> | null;
+  /** Os candidato_id na ordem organizada à mão (vence as outras). */
+  naMao?: readonly string[] | null;
   campos?: CamposDoDocumento;
   textos?: TextosDoDocumento;
   /** As colunas escolhidas, na ordem (null = o padrão). */
@@ -878,6 +914,7 @@ export function documentoDosConvocados({
         colunas,
         fila,
         chamadas,
+        naMao,
       ),
     ],
   };
