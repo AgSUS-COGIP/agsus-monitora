@@ -83,6 +83,12 @@ const MODOS: { valor: Modo; rotulo: string }[] = [
   { valor: "periodo", rotulo: "Por data da convocação" },
 ];
 
+type OrdemDaLista = "fila" | "chamada";
+const ORDENS: { valor: OrdemDaLista; rotulo: string }[] = [
+  { valor: "fila", rotulo: "Ordem de convocação" },
+  { valor: "chamada", rotulo: "Ordem em que foram chamados" },
+];
+
 const texto = (valor: unknown) => String(valor ?? "").trim();
 
 export interface EstadoPaiDoDocumento {
@@ -177,6 +183,7 @@ export function ModalDoDocumento({
   const [modo, setModo] = useState<Modo>(
     deEscolha.length ? "escolhidos" : "periodo",
   );
+  const [ordemDaLista, setOrdemDaLista] = useState<OrdemDaLista>("fila");
   const [periodo, setPeriodo] = useState<{ de: string; ate: string } | null>(
     null,
   );
@@ -244,7 +251,12 @@ export function ModalDoDocumento({
       hoje,
     };
     return convocados
-      ? documentoDosConvocados({ ...base, dataLimite, fila: doEdital })
+      ? documentoDosConvocados({
+          ...base,
+          dataLimite,
+          fila: doEdital,
+          chamadas: ordemDaLista === "chamada" ? convocacoes : null,
+        })
       : documentoDosAprovados(base);
   };
   const doc = edital ? montar(false) : null;
@@ -336,6 +348,12 @@ export function ModalDoDocumento({
                       setModo(valor);
                       setDataLimite(null);
                     }}
+                  />
+                  <Segmentado
+                    rotulo="Ordem da lista"
+                    opcoes={ORDENS}
+                    valor={ordemDaLista}
+                    aoMudar={setOrdemDaLista}
                   />
                   {modo === "periodo" ? (
                     <>

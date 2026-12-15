@@ -93,8 +93,9 @@ central-de-convocacoes.tsx  bloco Convocações no topo da aba Convocação (#58
                             agenda dos convocados do edital, só leitura (`AgendaDoEdital`, a mesma
                             do passo 4 de Preparar; sem agenda, estado vazio), com "Editar na
                             Classificação › Agenda" só para quem vê a Classificação
-aba-convocacao.tsx          KPIs (A convocar, Convocados…), escolha para a carta, "Escolher os a
-                            convocar", Exportar CSV, uma tabela por vaga
+aba-convocacao.tsx          KPIs (os da aba Aprovados no recorte da aba, que filtram a Situação,
+                            mais Cadastro de reserva; desde 15/12/2026), escolha para a carta,
+                            "Escolher os a convocar", Exportar CSV, uma tabela por vaga
 partes.tsx                  selo de status, nome que abre a gaveta, ações, paginação, CampoEditavel
 modais.tsx                  status (Convocado pede a data), anexos, sub judice
 status-em-lote.tsx          "Mudar status" da seleção da aba Aprovados (status em lote)
@@ -240,8 +241,9 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
 - **Convocados**: os escolhidos na Convocação ou os convocados num período (data da convocação),
   em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite), na **ordem de
   convocação** da aba (`ordemDeConvocacao`, com a lista vigente do edital; vagas juntadas numa
-  fila saem juntas), e não na da classificação geral (corrigido em 15/12/2026). A data limite parte do
-  prazo do modelo da carta.
+  fila saem juntas), e não na da classificação geral (corrigido em 15/12/2026); ou, na escolha
+  "Ordem da lista", **na ordem em que foram chamados** (`ordenarPelaChamada`: dia da convocação,
+  hora da carta e, no empate, a fila; 15/12/2026). A data limite parte do prazo do modelo da carta.
 - Sub judice com "*" e a nota abaixo da tabela.
 - Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
   `colunas-do-documento.tsx`, e as regras ficam em `src/lib/classificacao/colunas-do-documento.ts`,
