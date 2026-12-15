@@ -237,6 +237,14 @@ function executarSyncAnalisesCurricularesIncremental_(options) {
     return pendenciaAnalisesIncremental_(state, 'Estado incremental em fase desconhecida: ' + state.phase, true);
   } catch (err) {
     const state = lerEstadoAnalisesIncremental_();
+    // [celula-com-erro] A correcao vem da planilha da vaga, e a FATO so e relida sem sync guardado.
+    // Antes da preparacao, solta o estado; o banco encerra o sync parado por inatividade.
+    if (state && !state.prepared && /^Erro de célula/.test(String(err && err.message || err))) {
+      Logger.log('Incremental: estado local do sync ' + state.sync_id + ' descartado por erro de celula.');
+      PropertiesService.getScriptProperties().deleteProperty(ANALISES_INCREMENTAL_CFG.PROP_STATE);
+      limparContinuacoesAnalisesIncremental_();
+      throw err;
+    }
     if (state) {
       Logger.log('ERRO incremental: ' + (err && err.stack ? err.stack : err));
       return pendenciaAnalisesIncremental_(state, String(err && err.message || err), !!state.inFlight);
@@ -255,6 +263,8 @@ function montarSnapshotAnalisesIncremental_() {
 
   const editaisTable = readSheetObjectsForAnalises_(sheetEditais, 'DIM_EDITAIS');
   const fatoTable = readSheetObjectsForAnalises_(sheetFato, 'FATO_ANALISES');
+  // [celula-com-erro] Vem do arquivo do FULL; sem ele atualizado, so nao ha aviso.
+  if (typeof registrarCelulasComErroAnalises_ === 'function') registrarCelulasComErroAnalises_(fatoTable.celulasComErro);
 
   const activeKeys = new Set();
   editaisTable.rows.forEach(function(row) {

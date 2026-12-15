@@ -397,3 +397,30 @@ Teste: `tests/repositorio-e-banco.test.js` (bloco `apps-script-orquestrador-sem-
 
 **Para aplicar:** colar o `4-orquestrador-fato-supabase.gs` de cada planilha (apagar tudo e
 colar) e salvar. Não é preciso reinstalar o gatilho.
+
+## Uma célula com erro não para o envio (15/12/2026)
+
+**O que aconteceu:** uma fórmula quebrada (`#REF!`) na experiência de uma inscrição, na planilha de
+uma vaga, fez o script recusar o envio das análises de **todas** as unidades. O ciclo ficou
+esperando o envio e, por isso, não relia as planilhas das vagas: corrigir a planilha da vaga não
+bastava, era preciso corrigir também a cópia na `FATO_ANALISES`.
+
+**O que mudou** (`2-`, `3-` e `4-`, as três planilhas, `[celula-com-erro]`):
+
+- A célula com erro na `FATO_ANALISES` vai **vazia** para o banco e o resto segue.
+- A aba **`CELULAS_COM_ERRO`** (criada sozinha na primeira vez) lista edital, vaga, campo, a célula
+  na planilha da vaga (ex.: `APTOS PARA ANÁLISE!N59`) e o link dela. O log traz o mesmo. Não leva
+  nome de candidato. Corrigido o erro, o ciclo seguinte limpa a lista. Só as 10 primeiras
+  inscrições com erro têm a célula localizada na planilha da vaga.
+- Erro em `grupo`, `unidade`, `edital`, `codigo_vaga`, `id`, `candidato` ou `status_consolidado`
+  **ainda recusa o envio inteiro**: esses campos identificam a análise ou dizem a situação dela, e
+  enviá-los vazios trocaria ou desativaria o registro no banco. Vale também para a `DIM_EDITAIS`.
+- Quando recusa, o ciclo **termina** (a execução aparece como "Falhou") e o próximo, em até 20
+  minutos, relê as planilhas: basta corrigir a planilha da vaga.
+
+Teste: `tests/avaliacao-e-recursos.test.js` (bloco `apps-script-celula-com-erro`).
+
+**Para aplicar:** colar `2-`, `3-` e `4-` de cada planilha (apagar tudo e colar), **com o
+orquestrador parado entre uma execução e outra**, e salvar. Se a chave do banco estiver em
+`SERVICE_ROLE_KEY_FIXA` na planilha, copie-a antes e devolva depois de colar o `2-`. Não é preciso
+reinstalar o gatilho.

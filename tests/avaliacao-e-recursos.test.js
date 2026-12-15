@@ -2208,6 +2208,241 @@ bloco("apps-script-analises-full", () => {
   });
 });
 
+bloco("apps-script-celula-com-erro", () => {
+  /*
+  15/12/2026: um #REF! na planilha de uma vaga parou o envio das análises de todas
+  as unidades, e o ciclo ficou esperando sem reler as planilhas. Agora a célula vai
+  vazia e aparece na aba CELULAS_COM_ERRO; só o erro num campo que identifica a
+  análise recusa o envio, e o ciclo termina para o próximo reler as planilhas.
+*/
+  const ler = (arquivo) => readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+  const PLANILHAS = ["saude-indigena", "projetos", "sede"];
+  const CABECALHO = [
+    "grupo",
+    "unidade",
+    "edital",
+    "codigo_vaga",
+    "nome_vaga",
+    "id",
+    "candidato",
+    "origem_arquivo_id",
+    "status_consolidado",
+    "experiencia_saude_indigena_total",
+  ];
+  const linha = (id, extra = {}) =>
+    CABECALHO.map(
+      (c) =>
+        ({
+          grupo: "G",
+          unidade: "U",
+          edital: "1/2026",
+          codigo_vaga: "900",
+          nome_vaga: "Vaga Fictícia",
+          id,
+          candidato: "Pessoa Fictícia",
+          origem_arquivo_id: "arquivo-1",
+          status_consolidado: "CONCLUIDA",
+          experiencia_saude_indigena_total: "365",
+          ...extra,
+        })[c],
+    );
+  const EDITAIS = [
+    ["grupo", "unidade", "edital", "ativo"],
+    ["G", "U", "1/2026", "SIM"],
+  ];
+
+  function aba(nome, valores) {
+    return {
+      valores,
+      getName: () => nome,
+      getDataRange: () => ({
+        getValues: () => valores,
+        getDisplayValues: () => valores,
+      }),
+      clearContents() {
+        valores.length = 0;
+      },
+      getRange: (l, c) => ({
+        setValues: (v) =>
+          v.forEach((x, i) => {
+            valores[l - 1 + i] = [...x];
+          }),
+        setValue: (v) => {
+          valores[l - 1] = [];
+          valores[l - 1][c - 1] = v;
+        },
+      }),
+    };
+  }
+
+  function montar(planilha, fato, { vaga, semAviso = false } = {}) {
+    const props = new Map();
+    const logs = [];
+    const abas = new Map([
+      ["DIM_EDITAIS", aba("DIM_EDITAIS", EDITAIS)],
+      ["FATO_ANALISES", aba("FATO_ANALISES", fato)],
+    ]);
+    const abertas = [];
+    const ctx = vm.createContext({
+      Logger: { log: (m) => logs.push(String(m)) },
+      PropertiesService: {
+        getScriptProperties: () => ({
+          getProperty: (k) => (props.has(k) ? props.get(k) : null),
+          setProperty: (k, v) => props.set(k, String(v)),
+          deleteProperty: (k) => props.delete(k),
+        }),
+      },
+      LockService: {
+        getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }),
+      },
+      ScriptApp: { getProjectTriggers: () => [], deleteTrigger: () => {} },
+      Utilities: {
+        formatDate: () => "15/12/2026 14:00",
+        getUuid: () => "novo-1",
+        DigestAlgorithm: { SHA_256: "sha256" },
+        Charset: { UTF_8: "utf8" },
+        computeDigest: (_a, texto) => [...Buffer.from(texto)].slice(0, 32),
+        base64EncodeWebSafe: (bytes) =>
+          Buffer.from(bytes).toString("base64url"),
+      },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ({
+          getSheetByName: (n) => abas.get(n) || null,
+          getSheets: () => [...abas.values()],
+          insertSheet: (n) => {
+            if (semAviso) throw new Error("sem permissão para criar aba");
+            abas.set(n, aba(n, []));
+            return abas.get(n);
+          },
+        }),
+        openById: (id) => {
+          abertas.push(id);
+          if (!vaga) throw new Error("sem acesso");
+          return { getSheets: () => [aba("APTOS", vaga)] };
+        },
+      },
+    });
+    for (const n of [
+      "2-sincronizar-com-supabase-full",
+      "3-analises-incremental",
+      "4-orquestrador-fato-supabase",
+    ])
+      vm.runInContext(ler(`apps-script/${planilha}/${n}.gs`), ctx);
+    props.set("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_teste123");
+    return { ctx, props, logs, abas, abertas };
+  }
+
+  const TOTAL = "experiencia_saude_indigena_total";
+
+  describe.each(PLANILHAS)("%s", (p) => {
+    it("célula com erro vai vazia, as outras linhas seguem e o aviso aponta a célula da vaga", () => {
+      const { ctx, abas, logs } = montar(
+        p,
+        [CABECALHO, linha("101", { [TOTAL]: "#REF!" }), linha("102")],
+        {
+          vaga: [
+            ["ID", "Nome", "Total"],
+            ["101", "Pessoa Fictícia", "#REF!"],
+          ],
+        },
+      );
+      const { fatoAtivo } = ctx.montarSnapshotAnalisesIncremental_();
+      expect(fatoAtivo.map((r) => r.payload[TOTAL])).toEqual([null, 365]);
+
+      const [cabecalho, aviso, ...resto] = abas.get("CELULAS_COM_ERRO").valores;
+      expect(resto).toEqual([]);
+      const item = Object.fromEntries(cabecalho.map((c, i) => [c, aviso[i]]));
+      expect(item).toMatchObject({
+        edital: "1/2026",
+        codigo_vaga: "900",
+        campo: TOTAL,
+        situacao: "Enviada com este campo vazio",
+        celula_na_planilha_da_vaga: "APTOS!C2",
+        linha_na_fato: 2,
+      });
+      expect(item.planilha_da_vaga).toContain("arquivo-1");
+      // O nome do candidato não vai para o aviso nem para o log.
+      expect(JSON.stringify([aviso, logs])).not.toContain("Pessoa Fictícia");
+    });
+
+    it("sem erro: não cria a aba nem abre planilha de vaga; corrigido: limpa o aviso", () => {
+      const fato = [CABECALHO, linha("101")];
+      const { ctx, abas, abertas } = montar(p, fato);
+      ctx.montarSnapshotAnalisesIncremental_();
+      expect(abas.has("CELULAS_COM_ERRO")).toBe(false);
+
+      fato[1] = linha("101", { [TOTAL]: "#N/A" });
+      ctx.montarSnapshotAnalisesIncremental_();
+      expect(abertas).toEqual(["arquivo-1"]);
+      expect(abas.get("CELULAS_COM_ERRO").valores[1]).toContain(TOTAL);
+
+      fato[1] = linha("101");
+      ctx.montarSnapshotAnalisesIncremental_();
+      expect(abas.get("CELULAS_COM_ERRO").valores[1]).toEqual([
+        "Nenhuma célula com erro em 15/12/2026 14:00.",
+      ]);
+      expect(abertas).toHaveLength(1);
+    });
+
+    it("se o aviso não puder ser gravado, o envio segue", () => {
+      const { ctx, logs } = montar(
+        p,
+        [CABECALHO, linha("101", { [TOTAL]: "#REF!" })],
+        { semAviso: true },
+      );
+      expect(ctx.montarSnapshotAnalisesIncremental_().fatoAtivo).toHaveLength(
+        1,
+      );
+      expect(logs.join("\n")).toContain("não foi gravado");
+    });
+
+    it.each(["id", "codigo_vaga", "status_consolidado"])(
+      "erro em %s recusa o envio e deixa o aviso",
+      (campo) => {
+        const { ctx, abas } = montar(p, [
+          CABECALHO,
+          linha("101", { [campo]: "#REF!" }),
+        ]);
+        expect(() => ctx.montarSnapshotAnalisesIncremental_()).toThrow(
+          `Erro de célula em FATO_ANALISES, linha 2, campo ${campo}`,
+        );
+        expect(abas.get("CELULAS_COM_ERRO").valores[1]).toContain(
+          "Envio parado até corrigir",
+        );
+      },
+    );
+
+    it("erro que recusa: o ciclo e o sync guardado saem, e a execução aparece como falha", () => {
+      const { ctx, props } = montar(p, [
+        CABECALHO,
+        linha("101", { id: "#REF!" }),
+      ]);
+      const ciclo = { cycle_id: "c1", phase: "WAIT_INCREMENTAL" };
+      const guardado = { sync_id: "s1", phase: "COMPARING", version: 1 };
+      for (const estado of [null, guardado]) {
+        ctx.salvarEstadoFatoSupabase_(ciclo);
+        if (estado) ctx.salvarEstadoAnalisesIncremental_(estado);
+        expect(() =>
+          ctx.iniciarOuRetomarIncrementalFatoSupabase_({ ...ciclo }, false),
+        ).toThrow("Erro de célula");
+        expect(ctx.lerEstadoFatoSupabase_()).toBeNull();
+        expect(props.has("ANALISES_SYNC_INCREMENTAL_CLIENT_V1")).toBe(false);
+      }
+    });
+  });
+
+  it("letra da coluna: A, N, Z, AA e AB", () => {
+    const { ctx } = montar("saude-indigena", [CABECALHO, linha("101")]);
+    expect([0, 13, 25, 26, 27].map(ctx.letraDaColunaAnalises_)).toEqual([
+      "A",
+      "N",
+      "Z",
+      "AA",
+      "AB",
+    ]);
+  });
+});
+
 bloco("apps-script-analises-incremental", () => {
   /*
   Apps Script das análises (apps-script/<planilha>/3-analises-incremental.gs e

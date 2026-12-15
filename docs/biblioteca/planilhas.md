@@ -58,6 +58,8 @@ Para operar não é preciso credencial no computador: basta acesso ao repositór
   inteiro. Passo a passo, ordem segura e diagnósticos:
   [apps-script/LEIA-ME.md](../../apps-script/LEIA-ME.md); desenho em
   [docs/banco-de-dados.md](../banco-de-dados.md), seção 6.
+- Célula com erro (`#REF!`) na FATO vai vazia e aparece na aba `CELULAS_COM_ERRO` da planilha; só o
+  erro num campo que identifica a análise ainda recusa o envio (LEIA-ME, seção de 15/12/2026).
 - Painel externo feito no Apps Script que avisa quando carregou: [[modulo-paineis-externos]].
 
 ## Relacionadas
