@@ -244,7 +244,7 @@ export function ModalDoDocumento({
       hoje,
     };
     return convocados
-      ? documentoDosConvocados({ ...base, dataLimite })
+      ? documentoDosConvocados({ ...base, dataLimite, fila: doEdital })
       : documentoDosAprovados(base);
   };
   const doc = edital ? montar(false) : null;

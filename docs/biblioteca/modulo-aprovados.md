@@ -237,7 +237,9 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
   cota com gente. A situação (vagas imediatas ou cadastro reserva) é a da ordem de convocação com
   status e contratação zerados: o resultado publicado, não o de hoje.
 - **Convocados**: os escolhidos na Convocação ou os convocados num período (data da convocação),
-  em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite). A data limite parte do
+  em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite), na **ordem de
+  convocação** da aba (`ordemDeConvocacao`, com a lista vigente do edital; vagas juntadas numa
+  fila saem juntas), e não na da classificação geral (corrigido em 15/12/2026). A data limite parte do
   prazo do modelo da carta.
 - Sub judice com "*" e a nota abaixo da tabela.
 - Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
