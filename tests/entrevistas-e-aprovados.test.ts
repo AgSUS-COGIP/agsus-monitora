@@ -5664,6 +5664,60 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
       ]);
     });
 
+    /*
+      Bug: na fila juntada (lista dividida por modalidade), quem estava na
+      lista da ampla e na da cota saía "AC" no documento, pela linha da ampla,
+      embora a fila o chame com as duas modalidades.
+    */
+    it("na fila juntada, quem está nas duas listas sai com a modalidade da fila", () => {
+      const principal = { ...base, codigo_vaga: "40101" };
+      const daCota = { ...base, codigo_vaga: "40102", cargo: "Enfermeiro PP" };
+      const fila: Candidato[] = [
+        {
+          ...principal,
+          candidato_id: "a1",
+          nome: "Ana Exemplo",
+          classificacao: 1,
+          nota: 50,
+          modalidade: "AC",
+        },
+        {
+          ...principal,
+          candidato_id: "a2",
+          nome: "Bruno Ficticio",
+          classificacao: 2,
+          nota: 40,
+          modalidade: "AC",
+          status: "Contratado",
+        },
+        {
+          ...daCota,
+          candidato_id: "c1",
+          nome: "Bruno Ficticio",
+          classificacao: 1,
+          nota: 40,
+          modalidade: "PP",
+        },
+      ];
+      const juntada = (_edital: string, codigo: string) => ({
+        ...configuracao,
+        fila: codigo === "40102" ? "40101" : "",
+      });
+      const doc = documentos.documentoDosConvocados({
+        edital,
+        candidatos: [fila[1]!, fila[0]!],
+        obterConfiguracao: juntada,
+        dataLimite: "",
+        colunas: ["NUMERO", "NOME", "MODALIDADE"],
+        fila,
+        hoje: "2026-12-14",
+      });
+      expect(doc.blocos[0]?.tabelas[0]?.linhas).toEqual([
+        ["1º", "1", "Ana Exemplo", "AC"],
+        ["2º", "2", "Bruno Ficticio", "PP"],
+      ]);
+    });
+
     it("sem convocados, a tabela diz que não houve; sem data limite, a coluna fica em branco", () => {
       const vazio = documentos.documentoDosConvocados({
         edital,
