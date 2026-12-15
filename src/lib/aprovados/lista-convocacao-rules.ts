@@ -867,11 +867,25 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
 ): GrupoDaConvocacao<T>[] {
   const porCargo = indexarCodigosPorCargo(candidatos);
   const grupos = new Map<string, BaseDoGrupoDaConvocacao<T>>();
+  const juntados = new Set<string>();
+  const filas = new Map<string, string>();
+  /* A vaga que entra na fila de outra (lista dividida por modalidade) vira a principal. */
+  const filaDa = (editalId: string, codigoVaga: string) => {
+    if (!codigoVaga) return "";
+    const chave = `${editalId}\u0000${codigoVaga}`;
+    if (!filas.has(chave))
+      filas.set(
+        chave,
+        texto(obterConfiguracao(editalId, codigoVaga)?.fila) || codigoVaga,
+      );
+    return filas.get(chave) ?? codigoVaga;
+  };
 
   (candidatos || []).forEach((candidato) => {
     const editalId = String(candidato?.edital_id ?? "");
     const cargo = texto(candidato?.cargo);
-    const codigoVaga = resolverCodigoDaVaga(candidato, porCargo);
+    const propria = resolverCodigoDaVaga(candidato, porCargo);
+    const codigoVaga = filaDa(editalId, propria);
     const chave = `${editalId}\u0000${codigoVaga || `cargo:${cargo}`}`;
     if (!grupos.has(chave)) {
       grupos.set(chave, {
@@ -885,7 +899,15 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
         candidatos: [],
       });
     }
-    exigirItem(grupos.get(chave)).candidatos.push(candidato);
+    const grupo = exigirItem(grupos.get(chave));
+    if (propria !== codigoVaga) juntados.add(chave);
+    // O cargo do grupo é o da vaga principal, não o da primeira linha que chegou.
+    else if (codigoVaga) grupo.cargo = cargo;
+    grupo.candidatos.push(candidato);
+  });
+  juntados.forEach((chave) => {
+    const grupo = exigirItem(grupos.get(chave));
+    grupo.candidatos = juntarRepetidos(grupo.candidatos, grupo.codigoVaga);
   });
 
   return [...grupos.values()]
@@ -1057,6 +1079,66 @@ function amplaDoModelo(modelo: ModeloDaConvocacao): CategoriaDaConvocacao {
       "Modelo sem ampla concorrência. Recarregue a configuração.",
     );
   return ampla;
+}
+
+/*
+  Lista dividida por modalidade: a mesma pessoa pode estar na lista da ampla e
+  na da cota (o FCC tinha 99 assim). Na fila única ela é uma linha só, com as
+  modalidades das duas e a linha que já tem status (a contratação vale para as
+  duas); sem status, a da vaga principal. Mesma pessoa = mesmo nome (sem acento
+  nem caixa) e mesma nota: homônimo com outra nota continua separado.
+*/
+function pesoDoStatus(candidato: CandidatoDaConvocacao) {
+  const status = texto(candidato.status);
+  if (!status) return 0;
+  if (/^(contratad|migra)/i.test(status)) return 3;
+  if (/^convocad/i.test(status)) return 2;
+  return 1;
+}
+
+function juntarRepetidos<T extends CandidatoDaConvocacao>(
+  candidatos: readonly T[],
+  codigoPrincipal: string,
+): T[] {
+  const porPessoa = new Map<string, T[]>();
+  const ordem: string[] = [];
+  candidatos.forEach((candidato, indice) => {
+    const nome = texto(candidato.nome)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    const chave = nome ? `${nome}\u0000${texto(candidato.nota)}` : `#${indice}`;
+    if (!porPessoa.has(chave)) {
+      porPessoa.set(chave, []);
+      ordem.push(chave);
+    }
+    exigirItem(porPessoa.get(chave)).push(candidato);
+  });
+  return ordem.map((chave) => {
+    const linhas = exigirItem(porPessoa.get(chave));
+    if (linhas.length === 1) return exigirItem(linhas[0]);
+    const escolhida = exigirItem(
+      [...linhas].sort(
+        (a, b) =>
+          pesoDoStatus(b) - pesoDoStatus(a) ||
+          Number(texto(b.codigo_vaga) === codigoPrincipal) -
+            Number(texto(a.codigo_vaga) === codigoPrincipal),
+      )[0],
+    );
+    const modalidades = [
+      ...new Set(
+        linhas.flatMap((linha) =>
+          texto(linha.modalidade)
+            .split(";")
+            .map((parte) => parte.trim())
+            .filter(Boolean),
+        ),
+      ),
+    ];
+    return { ...escolhida, modalidade: modalidades.join("; ") };
+  });
 }
 
 function chaveDoCargo(candidato: CandidatoDaConvocacao): string {

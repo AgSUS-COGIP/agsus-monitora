@@ -31910,7 +31910,8 @@ begin
                  'cargo', v."NO_CARGO",
                  'imediatas', v."QT_VAGA_IMEDIATA",
                  'manual', v."ST_QUADRO_MANUAL" = 'S',
-                 'quadro', v."DS_QUADRO_MANUAL"
+                 'quadro', v."DS_QUADRO_MANUAL",
+                 'fila', v."CO_VAGA_FILA"
                )
                order by v."CO_VAGA"
              )
@@ -43001,7 +43002,7 @@ begin
     insert into public."TB_VAGA_IMEDIATA"(
       "CO_EDITAL", "CO_VAGA", "NO_CARGO",
       "QT_VAGA_IMEDIATA", "ST_QUADRO_MANUAL", "DS_QUADRO_MANUAL",
-      "CO_USUARIO_ATUALIZACAO"
+      "CO_VAGA_FILA", "CO_USUARIO_ATUALIZACAO"
     )
     select v_edital,
            btrim(x.codigo_vaga),
@@ -43010,16 +43011,36 @@ begin
            case when coalesce(x.manual, false) then 'S' else 'N' end,
            case when jsonb_typeof(coalesce(x.quadro, '{}'::jsonb)) = 'object'
                 then coalesce(x.quadro, '{}'::jsonb) else '{}'::jsonb end,
+           case when btrim(x.fila) <> btrim(x.codigo_vaga) then nullif(btrim(x.fila), '') end,
            (select auth.uid())
     from jsonb_to_recordset(p_vagas) as x(
       codigo_vaga text,
       cargo text,
       imediatas integer,
       manual boolean,
-      quadro jsonb
+      quadro jsonb,
+      fila text
     )
     where nullif(btrim(x.codigo_vaga), '') is not null;
     get diagnostics v_total = row_count;
+  end if;
+
+  -- A fila de uma vaga é outra vaga deste edital, que tem fila própria (sem corrente).
+  if exists (
+    select 1
+      from public."TB_VAGA_IMEDIATA" f
+     where f."CO_EDITAL" = v_edital
+       and f."CO_VAGA_FILA" is not null
+       and not exists (
+         select 1
+           from public."TB_VAGA_IMEDIATA" p
+          where p."CO_EDITAL" = v_edital
+            and p."CO_VAGA" = f."CO_VAGA_FILA"
+            and p."CO_VAGA_FILA" is null
+       )
+  ) then
+    raise exception 'A fila de uma vaga precisa ser outra vaga deste edital, com fila própria.'
+      using errcode = '22023';
   end if;
 
   return jsonb_build_object(
@@ -48423,7 +48444,9 @@ CREATE TABLE public."TB_VAGA_IMEDIATA" (
     "CO_USUARIO_ATUALIZACAO" uuid NOT NULL,
     "DT_CRIACAO" timestamp with time zone DEFAULT now() NOT NULL,
     "DT_ATUALIZACAO" timestamp with time zone DEFAULT now() NOT NULL,
+    "CO_VAGA_FILA" text,
     CONSTRAINT "CK_VAGA_IMEDIATA_COVAGA" CHECK ((NULLIF(btrim("CO_VAGA"), ''::text) IS NOT NULL)),
+    CONSTRAINT "CK_VAGA_IMEDIATA_FILA" CHECK ((("CO_VAGA_FILA" IS NULL) OR ((NULLIF(btrim("CO_VAGA_FILA"), ''::text) IS NOT NULL) AND ("CO_VAGA_FILA" <> "CO_VAGA")))),
     CONSTRAINT "CK_VAGA_IMEDIATA_QT" CHECK (("QT_VAGA_IMEDIATA" >= 0)),
     CONSTRAINT "CK_VAGA_IMEDIATA_QUADRO" CHECK ((jsonb_typeof("DS_QUADRO_MANUAL") = 'object'::text)),
     CONSTRAINT "CK_VAGA_IMEDIATA_STMANUAL" CHECK ((("ST_QUADRO_MANUAL")::text = ANY (ARRAY[('S'::character varying)::text, ('N'::character varying)::text])))
@@ -48488,6 +48511,12 @@ COMMENT ON COLUMN public."TB_VAGA_IMEDIATA"."DT_CRIACAO" IS 'Quando a linha foi 
 --
 
 COMMENT ON COLUMN public."TB_VAGA_IMEDIATA"."DT_ATUALIZACAO" IS 'Quando a linha foi alterada pela última vez.';
+
+--
+-- Name: COLUMN "TB_VAGA_IMEDIATA"."CO_VAGA_FILA"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_VAGA_IMEDIATA"."CO_VAGA_FILA" IS 'Codigo da vaga (CO_VAGA do mesmo edital) em cuja fila de convocacao esta entra, para lista dividida por modalidade. Nulo = fila propria. A vaga principal tem fila propria e manda nas imediatas e no quadro.';
 
 --
 -- Name: VW_EDITAL_VAGAS_DA_CONVOCACAO; Type: VIEW; Schema: painel; Owner: -

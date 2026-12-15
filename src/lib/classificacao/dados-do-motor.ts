@@ -98,6 +98,7 @@ export function convocacaoDoMotor(valor: unknown): ConvocacaoDoEdital | null {
                   imediatas: quantidade(vaga.imediatas),
                   manual: vaga.manual,
                   quadro: registroDoMotor(vaga.quadro),
+                  fila: vaga.fila == null ? "" : texto(vaga.fila),
                 },
               ];
             }),

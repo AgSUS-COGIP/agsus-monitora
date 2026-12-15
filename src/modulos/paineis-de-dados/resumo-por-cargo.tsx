@@ -250,19 +250,19 @@ function TabelaDoResumo({
   exportarDesativado,
 }: PropsDaTabelaDoResumo) {
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
-  const chaveDaFila = `${filtros.editalId.join("\u0000")}\u0001${filtros.cargo.join("\u0000")}`;
+  const chaveDaFila = filtros.editalId.join("\u0000");
 
   /*
-    A fila: a lista inteira de cada vaga no recorte de edital e cargo, como a
-    aba Convocação. Só recalcula quando a base, a configuração ou esse recorte
-    mudam; modalidade e situação não mexem nela.
+    A fila: a lista inteira de cada vaga no recorte de edital, como a aba
+    Convocação. Só recalcula quando a base, a configuração ou esse recorte
+    mudam; cargo, modalidade e situação não mexem nela.
   */
   const situacoes = useMemo(() => {
+    // Só o edital recorta: vagas de cargos diferentes podem ser uma fila só.
     const noRecorte = candidatos.filter(
       (c) =>
-        (!filtros.editalId.length ||
-          filtros.editalId.includes(texto(c.edital_id))) &&
-        (!filtros.cargo.length || filtros.cargo.includes(texto(c.cargo))),
+        !filtros.editalId.length ||
+        filtros.editalId.includes(texto(c.edital_id)),
     );
     return situacoesNaFila(noRecorte, (editalId, codigoVaga) =>
       configuracaoDaVaga(configs, modelos, editalId, codigoVaga),

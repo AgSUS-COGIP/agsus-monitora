@@ -46,6 +46,8 @@ export interface VagaDaConfiguracao {
   imediatas: number;
   manual: boolean;
   quadro: Record<string, unknown>;
+  /** Código da vaga principal em cuja fila esta entra; vazio = fila própria. */
+  fila: string;
 }
 export interface ConfiguracaoDaConvocacao {
   modeloId: string;

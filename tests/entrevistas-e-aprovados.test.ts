@@ -69,6 +69,9 @@ import {
 import {
   lerModelosDoBanco,
   lerConfiguracoesDoBanco,
+  configuracaoDaVaga,
+  argumentosDaConfiguracao,
+  rascunhoDoFormulario,
 } from "../src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
 import { criarEstadoDaListaDeAprovados } from "../src/modulos/aprovados/estado.ts";
 import { vistaDaLista } from "../src/lib/base/ativos-e-historico.ts";
@@ -1974,6 +1977,310 @@ bloco("lib/contratado-em-outra-lista", () => {
       const contratacao = linha({ contratacao_situacao: "CONTRATACAO" });
       expect(estaForaDaFila(contratacao)).toBe(false);
       expect(jaFoiChamado(contratacao)).toBe(true);
+    });
+  });
+});
+
+bloco("lib/convocacao-fila-unica-de-vagas", () => {
+  /*
+    Lista dividida por modalidade (FCC: ampla, PCD e PPIQ em vagas separadas):
+    a vaga que entra na fila de outra é chamada junto, pela regra do edital, e
+    quem está nas duas listas vira uma linha só. Dados fictícios.
+  */
+  const modelo = normalizarModelo({
+    nome: "Posições do edital",
+    distribuicao: "posicao_fixa",
+    cotaMultipla: "maior_percentual",
+    categorias: [
+      {
+        id: "ampla",
+        rotulo: "Ampla",
+        sigla: "AC",
+        ampla: true,
+        termos: ["ampla*"],
+      },
+      {
+        id: "er",
+        rotulo: "Étnico-racial",
+        sigla: "ER",
+        percentual: 20,
+        termos: ["ppiq"],
+        posicoes: [3, 8],
+        intervalo: 5,
+        cascata: [],
+      },
+    ],
+  });
+  const pessoa = (
+    id: string,
+    codigo: string,
+    nota: number,
+    modalidade: string,
+    extra: Partial<CandidatoDaConvocacao> = {},
+  ): CandidatoDaConvocacao => ({
+    candidato_id: id,
+    edital_id: "e1",
+    edital: "FCC",
+    cargo: codigo === "A" ? "Médico" : "Médico PPIQ",
+    codigo_vaga: codigo,
+    nome: id.replace(/-.*/, ""),
+    nota,
+    modalidade,
+    lista_ativa: true,
+    ...extra,
+  });
+  const lista = [
+    pessoa("r1", "R", 60, "PPIQ"),
+    pessoa("dup-r", "R", 94, "PPIQ", { status: "Contratado" }),
+    pessoa("a1", "A", 100, "Ampla Concorrência"),
+    pessoa("a2", "A", 99, "Ampla Concorrência"),
+    pessoa("a3", "A", 98, "Ampla Concorrência"),
+    pessoa("a4", "A", 97, "Ampla Concorrência"),
+    pessoa("a5", "A", 96, "Ampla Concorrência"),
+    pessoa("dup-a", "A", 94, "Ampla Concorrência"),
+  ];
+  const calcular = (fila: Record<string, string>) =>
+    montarListaDeConvocacao(lista, (_edital, codigo) => ({
+      modelo,
+      // Posições do edital: a série corre a partir das imediatas (sem elas, tudo é ampla).
+      quadro: { ampla: 4, er: 1 },
+      fila: fila[codigo] ?? "",
+    }));
+
+  it("sem junção, cada vaga é uma fila", () => {
+    expect(calcular({}).map((g) => g.codigoVaga)).toEqual(["A", "R"]);
+  });
+
+  it("com junção, as vagas viram uma fila com o cargo da principal e a cota na posição do edital", () => {
+    const grupos = calcular({ R: "A" });
+    expect(grupos).toHaveLength(1);
+    const grupo = definido(grupos[0]);
+    expect(grupo.codigoVaga).toBe("A");
+    expect(grupo.cargo).toBe("Médico");
+    expect(grupo.linhas.map((l) => l.candidato.candidato_id)).toEqual([
+      "a1",
+      "a2",
+      "dup-r",
+      "a3",
+      "a4",
+      "a5",
+      "r1",
+    ]);
+  });
+
+  it("quem está nas duas listas vira uma linha, com as duas modalidades e o status que já tinha", () => {
+    const grupo = definido(calcular({ R: "A" })[0]);
+    const dup = grupo.candidatos.filter((c) => c.nome === "dup");
+    expect(dup).toHaveLength(1);
+    expect(definido(dup[0])).toMatchObject({
+      candidato_id: "dup-r",
+      status: "Contratado",
+      modalidade: "PPIQ; Ampla Concorrência",
+    });
+  });
+
+  it("homônimo com outra nota não é juntado", () => {
+    const grupos = montarListaDeConvocacao(
+      [pessoa("x-a", "A", 90, "Ampla"), pessoa("x-r", "R", 50, "PPIQ")],
+      (_e, codigo) => ({
+        modelo,
+        quadro: quadroVazio(modelo),
+        fila: codigo === "R" ? "A" : "",
+      }),
+    );
+    expect(definido(grupos[0]).candidatos).toHaveLength(2);
+  });
+
+  it("a configuração da vaga juntada é a da principal, e a fila vai e volta do banco", () => {
+    const configs = lerConfiguracoesDoBanco([
+      {
+        edital_id: "e1",
+        modelo_id: "",
+        padrao_imediata: 0,
+        vagas: [
+          {
+            codigo_vaga: "A",
+            cargo: "Médico",
+            imediatas: 3,
+            manual: false,
+            quadro: {},
+          },
+          {
+            codigo_vaga: "R",
+            cargo: "Médico PPIQ",
+            imediatas: 0,
+            manual: false,
+            quadro: {},
+            fila: "A",
+          },
+        ],
+      },
+    ]);
+    const juntada = configuracaoDaVaga(configs, new Map(), "e1", "R");
+    expect(juntada.fila).toBe("A");
+    expect(juntada.quadro).toEqual(
+      configuracaoDaVaga(configs, new Map(), "e1", "A").quadro,
+    );
+    expect(configuracaoDaVaga(configs, new Map(), "e1", "A").fila).toBe("");
+    const formulario = rascunhoDoFormulario(
+      [
+        { edital_id: "e1", codigo_vaga: "A", cargo: "Médico" },
+        { edital_id: "e1", codigo_vaga: "R", cargo: "Médico PPIQ" },
+      ],
+      configs,
+      "e1",
+    );
+    expect(
+      argumentosDaConfiguracao(formulario).p_vagas.map((v) => [
+        v.codigo_vaga,
+        v.fila,
+      ]),
+    ).toEqual([
+      ["A", null],
+      ["R", "A"],
+    ]);
+  });
+});
+
+bloco("fila-unica-de-vagas-no-banco", () => {
+  /*
+    Migration 20261215120000 (juntar vagas numa fila): a coluna
+    TB_VAGA_IMEDIATA."CO_VAGA_FILA", gravada por salvar_configuracao_convocacao
+    e devolvida por listar_configuracao_convocacao, num Postgres de verdade
+    (PGlite). As funções vêm do retrato (esquema-atual.sql, já com a migration
+    aplicada em 15/12/2026) e a migration roda por cima; sessão e permissões são
+    imitações. Dados fictícios.
+  */
+  const NOME = "20261215120000_juntar_vagas_numa_fila.sql";
+  const ler = (caminho: string) =>
+    readFileSync(caminho, "utf8").replace(/\r\n/g, "\n");
+  const MIGRATION = ler(`supabase/migrations/${NOME}`);
+  const ESQUEMA = ler("supabase/esquema-atual.sql");
+  const funcaoDoRetrato = (assinatura: string) => {
+    const inicio = ESQUEMA.indexOf(`CREATE FUNCTION public.${assinatura}`);
+    const fim = ESQUEMA.indexOf("\n$$;\n", inicio);
+    if (inicio < 0 || fim < 0) throw new Error(`sem ${assinatura} no retrato`);
+    return ESQUEMA.slice(inicio, fim + 4);
+  };
+  const EDITAL = "a0000000-0000-0000-0000-0000000000f1";
+  const BANCO = `
+create role anon;
+create role authenticated;
+create schema private;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$
+  select '11111111-1111-1111-1111-111111111111'::uuid
+$$;
+create function private.pode_recurso(p_recurso text, p_minimo integer default 1) returns boolean
+language sql stable as $$ select true $$;
+create function private.monitora_role() returns text language sql stable as $$ select 'admin' $$;
+create function private."FC_EXIGIR_AREA_EDITAL"(p_edital_id text) returns void
+language sql stable as $$ select $$;
+create function private."FC_AREAS_USUARIO"() returns text[] language sql stable as $$
+  select array['projetos']
+$$;
+create function private."FC_EDITAIS_VISIVEIS"() returns uuid[] language sql stable as $$
+  select null::uuid[]
+$$;
+create table public."TB_MONITORAMENTO_INDIGENA" (id uuid primary key, "CO_AREA" text);
+create table public."TB_MODELO_CONVOCACAO" ("CO_MODELO" uuid primary key);
+create table public."TB_CONVOCACAO_EDITAL" (
+  "CO_EDITAL" text primary key,
+  "TP_CONVOCACAO" text not null,
+  "CO_MODELO" uuid,
+  "QT_PADRAO_IMEDIATA" integer default 0 not null,
+  "CO_USUARIO_ATUALIZACAO" uuid not null,
+  "DT_CRIACAO" timestamp with time zone default now() not null,
+  "DT_ATUALIZACAO" timestamp with time zone default now() not null
+);
+create table public."TB_VAGA_IMEDIATA" (
+  "CO_EDITAL" text not null,
+  "CO_VAGA" text not null,
+  "NO_CARGO" text,
+  "QT_VAGA_IMEDIATA" integer default 0 not null,
+  "ST_QUADRO_MANUAL" character varying(1) default 'N' not null,
+  "DS_QUADRO_MANUAL" jsonb default '{}'::jsonb not null,
+  "CO_USUARIO_ATUALIZACAO" uuid not null,
+  "DT_CRIACAO" timestamp with time zone default now() not null,
+  "DT_ATUALIZACAO" timestamp with time zone default now() not null,
+  constraint "PK_VAGA_IMEDIATA" primary key ("CO_EDITAL", "CO_VAGA")
+);
+insert into public."TB_MONITORAMENTO_INDIGENA" values ('${EDITAL}', 'projetos');
+${funcaoDoRetrato("listar_configuracao_convocacao()")}
+${funcaoDoRetrato("salvar_configuracao_convocacao(")}
+`;
+  const antes = moldeDeBanco(async () => {
+    const db = await PGlite.create();
+    await db.exec(BANCO);
+    return db;
+  });
+  const vaga = (codigo: string, fila?: string) => ({
+    codigo_vaga: codigo,
+    cargo: `Médico ${codigo}`,
+    imediatas: codigo === "A" ? 500 : 0,
+    manual: false,
+    quadro: {},
+    ...(fila === undefined ? {} : { fila }),
+  });
+  const salvar = (db: PGlite, vagas: unknown[]) =>
+    db.query(
+      `select public.salvar_configuracao_convocacao($1, true, null, 0, $2::jsonb)`,
+      [EDITAL, JSON.stringify(vagas)],
+    );
+  const lidas = async (db: PGlite) =>
+    (
+      await db.query<{ vagas: { codigo_vaga: string; fila: string | null }[] }>(
+        `select vagas from public.listar_configuracao_convocacao()`,
+      )
+    ).rows[0]?.vagas.map((v) => [v.codigo_vaga, v.fila]);
+
+  describe("salvar e ler a fila da vaga (PGlite)", () => {
+    beforeAll(() => antes(), 60_000);
+
+    it("grava e devolve a vaga principal; a própria e a vazia ficam sem fila", async () => {
+      const db = await antes();
+      await db.exec(MIGRATION);
+      await salvar(db, [
+        vaga("A", ""),
+        vaga("P", "A"),
+        vaga("R", "A"),
+        vaga("S", "S"),
+      ]);
+      expect(await lidas(db)).toEqual([
+        ["A", null],
+        ["P", "A"],
+        ["R", "A"],
+        ["S", null],
+      ]);
+    });
+
+    it.each([
+      ["vaga que não existe", [vaga("A"), vaga("R", "X")]],
+      ["corrente de filas", [vaga("A"), vaga("P", "A"), vaga("R", "P")]],
+    ])("recusa %s (22023) e não grava nada", async (_caso, vagas) => {
+      const db = await antes();
+      await db.exec(MIGRATION);
+      await salvar(db, [vaga("A"), vaga("R", "A")]);
+      expect(await erroDe(salvar(db, vagas))).toMatchObject({
+        codigo: "22023",
+      });
+      expect(await lidas(db)).toEqual([
+        ["A", null],
+        ["R", "A"],
+      ]);
+    });
+
+    it("a CHECK recusa a vaga na própria fila", async () => {
+      const db = await antes();
+      await db.exec(MIGRATION);
+      await salvar(db, [vaga("A")]);
+      expect(
+        await erroDe(
+          db.query(
+            `update public."TB_VAGA_IMEDIATA" set "CO_VAGA_FILA" = "CO_VAGA"`,
+          ),
+        ),
+      ).toMatchObject({ codigo: "23514" });
     });
   });
 });

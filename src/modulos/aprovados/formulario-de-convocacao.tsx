@@ -59,6 +59,12 @@ function QuadroDaVaga({
   editavel: boolean;
   aoMudarCota: (categoria: string, valor: number) => void;
 }) {
+  if (vaga.fila)
+    return (
+      <span className="convocacao-quadro-derivado vazio">
+        Na fila da vaga {vaga.fila}
+      </span>
+    );
   if (vaga.manual)
     return modelo.categorias.map((categoria) => (
       <label key={categoria.id} className="convocacao-quadro-campo">
@@ -188,6 +194,19 @@ export function FormularioDeConvocacao({
       abertura: (anterior?.abertura ?? 0) + 1,
     }));
   }
+
+  /*
+    Lista dividida por modalidade: a vaga entra na fila de outra (a principal),
+    que diz as imediatas e o quadro. Só um nível: quem já recebe outras vagas
+    não entra na fila de ninguém, e só vaga com fila própria pode receber.
+  */
+  const recebeFila = new Set(
+    formulario.vagas.map((vaga) => vaga.fila).filter(Boolean),
+  );
+  const rotuloDaVaga = (vaga: VagaDoFormulario) =>
+    vaga.cargo && vaga.cargo !== vaga.codigo
+      ? `${vaga.codigo} · ${vaga.cargo}`
+      : vaga.codigo;
 
   function aplicarPadrao() {
     setFormulario((atual) => ({
@@ -482,6 +501,7 @@ export function FormularioDeConvocacao({
                   <th className="num">Imediatas</th>
                   <th>Quadro de vagas</th>
                   <th className="num">Manual</th>
+                  <th>Fila</th>
                 </tr>
               </thead>
               <tbody id="convocacaoVagasRows">
@@ -509,7 +529,7 @@ export function FormularioDeConvocacao({
                           ler={lerInteiro}
                           data-convocacao-imediatas=""
                           aria-label={`Vagas imediatas da vaga ${vaga.codigo}`}
-                          disabled={!editavel}
+                          disabled={!editavel || Boolean(vaga.fila)}
                           aoMudar={(imediatas: number) =>
                             mudarVaga(vaga.codigo, () => ({ imediatas }))
                           }
@@ -532,7 +552,9 @@ export function FormularioDeConvocacao({
                           type="checkbox"
                           data-convocacao-manual=""
                           checked={vaga.manual}
-                          disabled={semReservas || !editavel}
+                          disabled={
+                            semReservas || !editavel || Boolean(vaga.fila)
+                          }
                           title={
                             semReservas
                               ? "Escolha um modelo de regras para poder distribuir as vagas por cota."
@@ -544,11 +566,42 @@ export function FormularioDeConvocacao({
                           }
                         />
                       </td>
+                      <td>
+                        <select
+                          className="convocacao-fila-select"
+                          data-convocacao-fila=""
+                          aria-label={`Fila da vaga ${vaga.codigo}`}
+                          value={vaga.fila}
+                          disabled={!editavel || recebeFila.has(vaga.codigo)}
+                          title={
+                            recebeFila.has(vaga.codigo)
+                              ? "Outras vagas entram na fila desta."
+                              : undefined
+                          }
+                          onChange={(evento) =>
+                            mudarVaga(vaga.codigo, () => ({
+                              fila: evento.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Própria</option>
+                          {formulario.vagas
+                            .filter(
+                              (outra) =>
+                                outra.codigo !== vaga.codigo && !outra.fila,
+                            )
+                            .map((outra) => (
+                              <option key={outra.codigo} value={outra.codigo}>
+                                {rotuloDaVaga(outra)}
+                              </option>
+                            ))}
+                        </select>
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={4} className="approved-empty">
+                    <td colSpan={5} className="approved-empty">
                       Importe a lista de aprovados para que as vagas apareçam
                       aqui.
                     </td>

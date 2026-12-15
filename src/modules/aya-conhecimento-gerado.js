@@ -3016,6 +3016,23 @@ export const VERBETES_AYA = Object.freeze([
   },
   {
     arquivo: "regras-da-lista-de-aprovados.md",
+    titulo: "Lista dividida por modalidade",
+    perguntas: [
+      "lista dividida por modalidade",
+      "juntar vagas",
+      "fila unica",
+      "fila da vaga",
+      "vaga so de cotistas",
+      "lista separada por cota",
+      "ampla e cota em vagas separadas",
+    ],
+    resposta:
+      'Quando a lista de aprovados chega com a ampla e as cotas em vagas separadas (por exemplo "Médico", "Médico PCD" e "Médico PPIQ", ou o mesmo cargo com um código para a ampla e outro para a cota), cada vaga vira uma fila e a regra do edital não intercala os candidatos. Em Editais › Regras do edital, etapa 5 Chamada para contratação, a coluna "Fila" de cada vaga diz em que fila ela entra: "Própria" ou outra vaga do edital, a principal. As vagas juntadas são chamadas numa fila só, pela regra do modelo, e a principal diz as vagas imediatas e o quadro (as outras mostram "Na fila da vaga …"). Quem está nas duas listas, com o mesmo nome e a mesma nota, vira uma linha só, com as duas modalidades e o status que já tinha. A lista importada e os status não mudam; voltar a fila para "Própria" desfaz a junção. Só um nível: a vaga que recebe outras não entra na fila de ninguém. Os filtros de cargo da aba Convocação e do Resumo por cargo mostram a fila inteira de que o cargo faz parte. A Classificação continua contando as vagas de cada vaga. No modelo com as posições do edital, a série das cotas corre a partir das vagas imediatas da principal: sem imediatas, todos saem pela ampla.',
+    fonte:
+      "src/lib/aprovados/lista-convocacao-rules.ts; src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts; src/modulos/aprovados/formulario-de-convocacao.tsx; supabase/migrations/20261215120000_juntar_vagas_numa_fila.sql",
+  },
+  {
+    arquivo: "regras-da-lista-de-aprovados.md",
     titulo: "Candidato sub judice",
     perguntas: [
       "como funciona o candidato sub judice",

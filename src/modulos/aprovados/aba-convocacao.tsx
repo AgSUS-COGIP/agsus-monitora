@@ -493,18 +493,21 @@ export function AbaConvocacao({
   const cargos: string[] = manterSoAsOpcoes(filtros.cargo, opcoesCargos);
 
   /*
-    Edital e cargo recortam ANTES do cálculo: cada vaga é uma convocação
-    independente, então tirar as outras do caminho não mexe na ordem de nenhuma.
+    O edital recorta ANTES do cálculo: cada edital é independente, então tirar
+    os outros do caminho não mexe na ordem de nenhuma vaga. O cargo recorta
+    DEPOIS: vagas de cargos diferentes podem ser uma fila só (lista dividida por
+    modalidade), e cortar uma delas antes mudaria a ordem da outra.
   */
   const grupos = useMemo(() => {
-    const noRecorte = candidatos.filter((row) => {
-      if (editais.length && !editais.includes(String(row.edital_id)))
-        return false;
-      if (cargos.length && !cargos.includes(text(row.cargo))) return false;
-      return true;
-    });
+    const noRecorte = candidatos.filter(
+      (row) => !editais.length || editais.includes(String(row.edital_id)),
+    );
     return montarListaDeConvocacao(noRecorte, (editalId, codigoVaga) =>
       configuracaoDaVaga(configs, modelos, editalId, codigoVaga),
+    ).filter(
+      (grupo) =>
+        !cargos.length ||
+        grupo.candidatos.some((row) => cargos.includes(text(row.cargo))),
     );
   }, [
     candidatos,

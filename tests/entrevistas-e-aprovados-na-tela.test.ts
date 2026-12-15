@@ -5049,6 +5049,79 @@ bloco("componentes/lista-de-convocacao", () => {
       );
     });
 
+    it("a vaga na fila de outra manda a fila, tranca as imediatas e a principal não entra em fila", async () => {
+      const { supabase } = await montar({
+        candidatos: [
+          candidato("A", "Ampla", { codigo_vaga: "VG-001" }),
+          candidato("C", "PCD", { codigo_vaga: "VG-002", cargo: "MÉDICO PCD" }),
+        ],
+        padraoImediata: 4,
+      });
+      await abrirFormulario();
+      const fila = (codigo: string) =>
+        document.querySelector<HTMLSelectElement>(
+          `[data-convocacao-vaga="${codigo}"] [data-convocacao-fila]`,
+        );
+      await escolher(fila("VG-002"), "VG-001");
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-convocacao-vaga="VG-002"] [data-convocacao-imediatas]',
+        )?.disabled,
+      ).toBe(true);
+      expect(
+        document.querySelector(
+          '[data-convocacao-vaga="VG-002"] .convocacao-quadro-derivado',
+        )?.textContent,
+      ).toBe("Na fila da vaga VG-001");
+      expect(fila("VG-001")?.disabled).toBe(true);
+
+      supabase.rpc.mockClear();
+      await clicar($("convocacaoSalvar"));
+      const [nome, argumentos] = definido(supabase.rpc.mock.calls[0]);
+      expect(nome).toBe("salvar_configuracao_convocacao");
+      expect(argumentos?.p_vagas).toEqual([
+        expect.objectContaining({ codigo_vaga: "VG-001", fila: null }),
+        expect.objectContaining({ codigo_vaga: "VG-002", fila: "VG-001" }),
+      ]);
+    });
+
+    it("as vagas na mesma fila saem numa tabela só, com o cargo da principal", async () => {
+      await montar({
+        candidatos: [
+          candidato("B", "PCD", {
+            codigo_vaga: "VG-002",
+            cargo: "MÉDICO PCD",
+            nota: 95,
+          }),
+          candidato("A", "Ampla", {
+            codigo_vaga: "VG-001",
+            cargo: "MÉDICO",
+            nota: 99,
+          }),
+        ],
+        vagas: [
+          {
+            codigo_vaga: "VG-001",
+            cargo: "MÉDICO",
+            imediatas: 2,
+            manual: false,
+            quadro: {},
+          },
+          {
+            codigo_vaga: "VG-002",
+            cargo: "MÉDICO PCD",
+            imediatas: 0,
+            manual: false,
+            quadro: {},
+            fila: "VG-001",
+          },
+        ],
+      });
+      await abrirAbaDeConvocacao();
+      expect(document.querySelectorAll(".convocacao-grupo")).toHaveLength(1);
+      expect(nomesNaTabela()).toEqual(["A", "B"]);
+    });
+
     it("aplica o total padrão a todas as vagas", async () => {
       await montar({
         candidatos: [candidato("A", "Ampla", { codigo_vaga: "VG-001" })],
