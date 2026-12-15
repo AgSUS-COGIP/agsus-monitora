@@ -44,6 +44,12 @@ import type { ModeloDaConvocacao } from "../carta-de-convocacao/tipos-da-configu
   as regras — o padrão, as obrigatórias, os rótulos — são as de
   classificacao/colunas-do-documento.ts, com as chaves APROVADOS e
   CONVOCADOS. A Modalidade só sai na Classificação Geral de vaga com reserva.
+
+  SALVAR NO EDITAL: os campos do edital, os textos e as colunas ficam na regra
+  de classificação do edital, onde a Classificação guarda os dela
+  (documento.modelos/colunas[APROVADOS|CONVOCADOS]; os campos são comuns),
+  por obter_documento_aprovados e salvar_documento_aprovados (migration
+  20261214160000). A data não se guarda: cada emissão tem a sua.
 */
 import {
   camposDoEdital,
@@ -61,6 +67,7 @@ import {
   colunaObrigatoria,
   colunasEscolhidas,
   colunasPadrao,
+  ehOPadrao,
   rotuloDaColuna,
 } from "../../classificacao/colunas-do-documento.ts";
 import { formatarNota, ordinal } from "../../classificacao/numeros.ts";
@@ -193,6 +200,114 @@ function colunasDoTipo(
 ) {
   return colunasEscolhidas(colunasDoDocumento(tipo), escolhidas, tipo);
 }
+
+/* ── Os ajustes salvos no edital ───────────────────────────────────── */
+
+const CAMPOS_SALVOS = [
+  "edital",
+  "processo",
+  "unidade",
+  "autoridade",
+  "local",
+] as const;
+const CAMPOS_DOS_TEXTOS = ["titulo", "preliminares", "finais"] as const;
+
+/** O que obter_documento_aprovados devolve, conferido. */
+export interface DocumentoSalvo {
+  temRegra: boolean;
+  versao: number;
+  campos: Omit<CamposDoDocumento, "data">;
+  textos: Partial<Record<TipoDoDocumento, Partial<TextosDoDocumento>>>;
+  colunas: Partial<Record<TipoDoDocumento, string[]>>;
+}
+
+/** Os ajustes de um documento na tela: os campos, os textos e as colunas (null = o padrão). */
+export interface AjustesDoDocumento {
+  campos: CamposDoDocumento;
+  textos: TextosDoDocumento;
+  colunas: string[] | null;
+}
+
+const objeto = (valor: unknown): Record<string, unknown> =>
+  valor && typeof valor === "object" && !Array.isArray(valor)
+    ? (valor as Record<string, unknown>)
+    : {};
+const TIPOS: readonly TipoDoDocumento[] = ["APROVADOS", "CONVOCADOS"];
+
+/** Lê a resposta de obter_documento_aprovados (e de salvar_documento_aprovados). */
+export function lerDocumentoSalvo(valor: unknown): DocumentoSalvo {
+  const r = objeto(valor);
+  const d = objeto(r.documento);
+  const modelos = objeto(d.modelos);
+  const colunasSalvas = objeto(d.colunas);
+  const textos: DocumentoSalvo["textos"] = {};
+  const colunas: DocumentoSalvo["colunas"] = {};
+  for (const tipo of TIPOS) {
+    const m = objeto(modelos[tipo]);
+    const proprios = Object.fromEntries(
+      CAMPOS_DOS_TEXTOS.map((c) => [c, texto(m[c])] as const).filter(
+        ([, v]) => v,
+      ),
+    );
+    if (Object.keys(proprios).length) textos[tipo] = proprios;
+    const lista = colunasSalvas[tipo];
+    if (Array.isArray(lista) && lista.length)
+      colunas[tipo] = lista.map((c) => texto(c)).filter(Boolean);
+  }
+  const versao = Number(r.versao);
+  return {
+    temRegra: r.tem_regra === true,
+    versao: Number.isInteger(versao) && versao > 0 ? versao : 0,
+    campos: Object.fromEntries(
+      CAMPOS_SALVOS.map((c) => [c, texto(d[c])]),
+    ) as Omit<CamposDoDocumento, "data">,
+    textos,
+    colunas,
+  };
+}
+
+/** Os ajustes de partida de um documento: os salvos no edital, ou o padrão. */
+export function ajustesSalvos(
+  salvo: DocumentoSalvo | null | undefined,
+  tipo: TipoDoDocumento,
+): AjustesDoDocumento {
+  return {
+    campos: { ...CAMPOS_VAZIOS, ...(salvo?.campos || {}) },
+    textos: { ...textosPadrao(tipo), ...(salvo?.textos[tipo] || {}) },
+    colunas: salvo?.colunas[tipo] ? [...salvo.colunas[tipo]] : null,
+  };
+}
+
+/** Os argumentos de salvar_documento_aprovados: só o que difere do padrão. */
+export function pedidoParaSalvar(
+  tipo: TipoDoDocumento,
+  { campos, textos, colunas }: AjustesDoDocumento,
+) {
+  const padrao = textosPadrao(tipo);
+  const proprios = Object.fromEntries(
+    CAMPOS_DOS_TEXTOS.map((c) => [c, texto(textos[c])] as const).filter(
+      ([c, v]) => v && v !== texto(padrao[c]),
+    ),
+  );
+  const escolhidas = colunas ? colunasDoTipo(tipo, colunas) : null;
+  return {
+    p_tipo: tipo,
+    p_campos: Object.fromEntries(
+      CAMPOS_SALVOS.map((c) => [c, texto(campos[c])]),
+    ),
+    p_textos: Object.keys(proprios).length ? proprios : null,
+    p_colunas: escolhidas && !ehOPadrao(escolhidas, tipo) ? escolhidas : null,
+  };
+}
+
+/** Os ajustes iguais na forma em que se salvam (a data não conta: não se salva). */
+export const mesmosAjustes = (
+  tipo: TipoDoDocumento,
+  a: AjustesDoDocumento,
+  b: AjustesDoDocumento,
+) =>
+  JSON.stringify(pedidoParaSalvar(tipo, a)) ===
+  JSON.stringify(pedidoParaSalvar(tipo, b));
 
 /* ── Leitura das linhas ──────────────────────────────────────────────── */
 
@@ -355,6 +470,32 @@ interface PessoaDaVaga {
   imediata: boolean;
 }
 
+/* "Cargo 31: Assistente – Sede" → "cargo 31 assistente sede" (para comparar). */
+const semPontuacao = (valor: string) =>
+  valor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * O código da vaga e o cargo, sem repetir: em editais da SEDE e de Projetos o
+ * "código" já é o título inteiro do cargo ("CARGO 31: ASSISTENTE DE PROJETO –
+ * … – SEDE AGSUS"), igual ao cargo ou contido nele; aí sai um texto só.
+ */
+export function vagaECargo(codigo: unknown, cargo: unknown): string[] {
+  const c = texto(codigo);
+  const g = texto(cargo);
+  const nc = semPontuacao(c);
+  const ng = semPontuacao(g);
+  if (!nc) return g ? [g] : [];
+  if (!ng) return [c];
+  if (ng.includes(nc)) return [g];
+  if (nc.includes(ng)) return [c];
+  return [c, g];
+}
+
 /** "VAGA 40101 - ENFERMEIRO - POLO X/PA - 2 VAGAS (1 AC, 1 PP)". */
 function cabecalhoDaVaga(
   codigo: string,
@@ -369,7 +510,16 @@ function cabecalhoDaVaga(
   const vagas = total
     ? `${total} ${total === 1 ? "VAGA" : "VAGAS"}${partes.length ? ` (${partes.join(", ")})` : ""}`
     : "CADASTRO RESERVA";
-  return [codigo ? `VAGA ${codigo}` : "VAGA", cargo, vagas]
+  const vagaDoCargo = vagaECargo(codigo, cargo);
+  // "VAGA 40101" só para o código curto; o título longo do cargo vai sozinho.
+  const [primeira = "", ...resto] = vagaDoCargo;
+  const comCodigo =
+    primeira === texto(codigo) && /^\S{1,20}$/.test(primeira)
+      ? [`VAGA ${primeira}`, ...resto]
+      : vagaDoCargo.length
+        ? vagaDoCargo
+        : ["VAGA"];
+  return [...comCodigo, vagas]
     .filter(Boolean)
     .join(" - ")
     .toLocaleUpperCase("pt-BR")
@@ -600,8 +750,7 @@ export function tabelaDosConvocados(
       const valor: Record<string, () => string> = {
         NUMERO: () => String(i + 1),
         NOME: () => nomeNoDocumento(c),
-        VAGA: () =>
-          [texto(c.codigo_vaga), texto(c.cargo)].filter(Boolean).join(" - "),
+        VAGA: () => vagaECargo(c.codigo_vaga, c.cargo).join(" - "),
         MODALIDADE: () => siglaDaModalidade([c.modalidade], modelo),
         CLASSIFICACAO: () => (Number.isFinite(n) ? ordinal(n) : ""),
         DATA_LIMITE: () => limite,

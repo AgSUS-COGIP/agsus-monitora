@@ -8,21 +8,28 @@ import type {
 } from "../../../lib/aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts";
 import type { ModeloDaCarta } from "../../../lib/aprovados/carta-de-convocacao/tipos-da-carta.ts";
 import type {
+  AjustesDoDocumento,
   CamposDoDocumento,
   EditalDoDocumento,
-  TextosDoDocumento,
   TipoDoDocumento,
 } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import type { EstadoDosDocumentos, SaidaDoDocumento } from "./estado.ts";
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  CAMPOS_VAZIOS,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  ajustesSalvos,
   colunasDoDocumento,
   convocadosNoPeriodo,
   documentoDosAprovados,
   documentoDosConvocados,
   exemplosDosCampos,
   MODELOS_DOS_DOCUMENTOS,
+  mesmosAjustes,
   textosPadrao,
 } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import { configuracaoDaVaga } from "../../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
@@ -49,8 +56,9 @@ import { ColunasDoDocumento } from "../../classificacao/colunas-do-documento.tsx
   Convocação ou os convocados num período — e a data limite; e os campos do
   edital nos textos), "Textos" (título e disposições) e "Colunas" (quais e em
   que ordem, o painel da Classificação). As saídas (PDF, DOCX, Copiar para o
-  SEI) registram antes no banco (documentos/estado.ts). Os ajustes valem para
-  esta emissão: fechar volta ao padrão.
+  SEI) registram antes no banco (documentos/estado.ts). A janela abre com os
+  ajustes salvos no edital (ou o padrão); "Salvar no edital" grava os desta
+  janela, menos a data (documentos/estado.ts).
 */
 
 type Modo = "escolhidos" | "periodo";
@@ -120,6 +128,10 @@ export function ModalDoDocumento({
   modelos: ModelosDaConvocacao;
 }) {
   const { documentos } = estado;
+  const { salvo, acao } = useSyncExternalStore(
+    documentos.assinar,
+    documentos.obter,
+  );
   // Os modelos da carta dão o prazo da data limite.
   const { modelos: modelosDaCarta } = useSyncExternalStore(
     estado.carta.assinar,
@@ -142,6 +154,9 @@ export function ModalDoDocumento({
       "",
   );
   const edital = editais.find((e) => e.id === editalId) || editais[0] || null;
+  useEffect(() => {
+    if (edital?.id) void documentos.carregarSalvo(edital.id);
+  }, [documentos, edital?.id]);
   const doEdital = useMemo(
     () => ativos.filter((c) => texto(c.edital_id) === edital?.id),
     [ativos, edital?.id],
@@ -192,19 +207,29 @@ export function ModalDoDocumento({
   const dataLimite =
     dataLimiteEscolhida ?? emissaoInicial(modeloDaCarta, baseDaData).dataLimite;
 
-  const [campos, setCampos] = useState<CamposDoDocumento>(CAMPOS_VAZIOS);
-  const [textos, setTextos] = useState<TextosDoDocumento>(() =>
-    textosPadrao(tipo),
+  // Os ajustes: os salvos no edital (ou o padrão) até o gestor mudar algo.
+  const salvoDoEdital =
+    edital && salvo?.editalId === edital.id ? salvo.dados : null;
+  const base = useMemo(
+    () => ajustesSalvos(salvoDoEdital, tipo),
+    [salvoDoEdital, tipo],
   );
-  // As colunas escolhidas (null = as do padrão).
-  const [colunas, setColunas] = useState<string[] | null>(null);
+  const [rascunho, setRascunho] = useState<
+    (AjustesDoDocumento & { editalId: string }) | null
+  >(null);
+  const ajustes: AjustesDoDocumento =
+    rascunho && rascunho.editalId === edital?.id ? rascunho : base;
+  // A data é de cada emissão: não vem do edital nem se salva.
+  const [data, setData] = useState("");
+  const { textos, colunas } = ajustes;
+  const campos = { ...ajustes.campos, data };
+  const mudar = (mudancas: Partial<AjustesDoDocumento>) =>
+    setRascunho({ ...ajustes, ...mudancas, editalId: edital?.id || "" });
   const disponiveis = useMemo(() => colunasDoDocumento(tipo), [tipo]);
   const escolhidas = colunasEscolhidas(disponiveis, colunas, tipo);
   const [aba, setAba] = useState("dados");
-  const alterado =
-    JSON.stringify(campos) !== JSON.stringify(CAMPOS_VAZIOS) ||
-    JSON.stringify(textos) !== JSON.stringify(textosPadrao(tipo)) ||
-    colunas !== null;
+  const mudou = !mesmosAjustes(tipo, ajustes, base);
+  const alterado = mudou || data !== "";
 
   const obterConfiguracao = (editalDaVaga: string, codigoVaga: string) =>
     configuracaoDaVaga(configs, modelos, editalDaVaga, codigoVaga);
@@ -363,7 +388,7 @@ export function ModalDoDocumento({
                     placeholder={exemplos[campo] || ""}
                     maxLength={campo === "autoridade" ? 1000 : 300}
                     onChange={(ev) =>
-                      setCampos((c) => ({ ...c, [campo]: ev.target.value }))
+                      mudar({ campos: { ...campos, [campo]: ev.target.value } })
                     }
                   />
                 </Campo>
@@ -373,9 +398,7 @@ export function ModalDoDocumento({
                   type="date"
                   data-campo-documento="data"
                   value={campos.data}
-                  onChange={(ev) =>
-                    setCampos((c) => ({ ...c, data: ev.target.value }))
-                  }
+                  onChange={(ev) => setData(ev.target.value)}
                 />
               </Campo>
             </div>
@@ -393,7 +416,7 @@ export function ModalDoDocumento({
                   maxLength={10000}
                   value={textos.titulo}
                   onChange={(ev) =>
-                    setTextos((t) => ({ ...t, titulo: ev.target.value }))
+                    mudar({ textos: { ...textos, titulo: ev.target.value } })
                   }
                 />
               </Campo>
@@ -404,7 +427,9 @@ export function ModalDoDocumento({
                   maxLength={10000}
                   value={textos.preliminares}
                   onChange={(ev) =>
-                    setTextos((t) => ({ ...t, preliminares: ev.target.value }))
+                    mudar({
+                      textos: { ...textos, preliminares: ev.target.value },
+                    })
                   }
                 />
               </Campo>
@@ -415,7 +440,7 @@ export function ModalDoDocumento({
                   maxLength={10000}
                   value={textos.finais}
                   onChange={(ev) =>
-                    setTextos((t) => ({ ...t, finais: ev.target.value }))
+                    mudar({ textos: { ...textos, finais: ev.target.value } })
                   }
                 />
               </Campo>
@@ -429,28 +454,56 @@ export function ModalDoDocumento({
               <ColunasDoDocumento
                 disponiveis={disponiveis}
                 escolhidas={escolhidas}
-                aoMudar={setColunas}
+                aoMudar={(novas) => mudar({ colunas: novas })}
               />
             </div>
           </form>
         </>
       }
       acoesDoPainel={
-        <button
-          type="button"
-          className="btn secondary small"
-          data-acao="restaurar-textos"
-          title={
-            aba === "colunas"
-              ? "Volta às colunas padrão deste documento"
-              : "Volta aos textos padrão deste documento"
-          }
-          onClick={() =>
-            aba === "colunas" ? setColunas(null) : setTextos(textosPadrao(tipo))
-          }
-        >
-          Restaurar o padrão
-        </button>
+        <>
+          <button
+            type="button"
+            className="btn secondary small"
+            data-acao="restaurar-textos"
+            title={
+              aba === "colunas"
+                ? "Volta às colunas padrão deste documento"
+                : "Volta aos textos padrão deste documento"
+            }
+            onClick={() =>
+              aba === "colunas"
+                ? mudar({ colunas: null })
+                : mudar({ textos: textosPadrao(tipo) })
+            }
+          >
+            Restaurar o padrão
+          </button>
+          {documentos.podeEmitir() ? (
+            <button
+              type="button"
+              className="btn secondary small"
+              id="aprovadosDocumentoSalvar"
+              data-acao="salvar-textos"
+              title={
+                salvoDoEdital && !salvoDoEdital.temRegra
+                  ? "O edital ainda não tem regra de classificação; os ajustes se salvam nela."
+                  : "Grava no edital os dados, os textos e as colunas (menos a data)"
+              }
+              disabled={
+                !mudou || Boolean(acao) || !edital || !salvoDoEdital?.temRegra
+              }
+              onClick={() => {
+                if (edital)
+                  void documentos
+                    .salvar(tipo, edital.id, ajustes)
+                    .then((ok) => (ok ? setRascunho(null) : undefined));
+              }}
+            >
+              Salvar no edital
+            </button>
+          ) : null}
+        </>
       }
       saidas={
         <>

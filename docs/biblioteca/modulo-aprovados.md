@@ -243,8 +243,14 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
 - Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
   `colunas-do-documento.tsx`, e as regras ficam em `src/lib/classificacao/colunas-do-documento.ts`,
   com as chaves APROVADOS e CONVOCADOS: Classificação e Nome são obrigatórias e a Modalidade só
-  sai na Classificação Geral de vaga com cota. Os campos (edital, processo, unidade, autoridade,
-  local, data), os textos e as colunas valem só para a emissão e não se guardam por edital.
+  sai na Classificação Geral de vaga com cota.
+- **Salvar no edital** (Editor em Aprovados): os campos (edital, processo, unidade, autoridade,
+  local), os textos e as colunas ficam na regra de classificação do edital, onde a Classificação
+  guarda os dela, como versão nova com motivo automático. Os textos e as colunas vão nas chaves
+  APROVADOS e CONVOCADOS; os campos são comuns às publicações do edital. A janela abre com o que
+  está salvo (`obter_documento_aprovados`) e grava com `salvar_documento_aprovados` (migration
+  `20261214160000`); PT409 se a regra mudou, e o botão fica desligado se o edital não tem regra. A
+  data não se salva: cada emissão tem a sua.
 
 Registro antes de cada saída: `registrar_documento_aprovados` (migration `20261214120000`) grava em
 `TL_EXPORTACAO_APROVADO` (conteúdo APROVADOS ou CONVOCADOS; formato SEI, DOCX ou PDF), confere que

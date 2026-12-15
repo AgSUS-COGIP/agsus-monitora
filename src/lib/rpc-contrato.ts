@@ -805,6 +805,25 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "Registra o documento da Lista de aprovados para o SEI e a publicação (APROVADOS ou CONVOCADOS; SEI, DOCX ou PDF, montado no navegador): área, edital com lista vigente e os candidatos dela (na lista de aprovados, a lista inteira); devolve exportacao_id, emitida_em, registros e treinamento. Aprovados editor (migration 20261214120000).",
   },
+  obter_documento_aprovados: {
+    argumentos: ["p_edital"],
+    critica: false,
+    resumo:
+      "Os ajustes salvos dos documentos da Lista de aprovados para o SEI, da regra de classificação vigente do edital: {tem_regra, versao, documento: campos do edital e os modelos e colunas de APROVADOS e CONVOCADOS}. Aprovados leitor (migration 20261214160000).",
+  },
+  salvar_documento_aprovados: {
+    argumentos: [
+      "p_edital",
+      "p_tipo",
+      "p_campos",
+      "p_textos",
+      "p_colunas",
+      "p_versao_atual",
+    ],
+    critica: false,
+    resumo:
+      "Salvar no edital: os campos, os textos e as colunas de um documento da Lista de aprovados (APROVADOS ou CONVOCADOS) como versão nova da regra de classificação (PT409 se a versão mudou; 22023 sem regra). Devolve o mesmo que obter_documento_aprovados. Aprovados editor (migration 20261214160000).",
+  },
   exportar_aprovados_da_diretoria: {
     argumentos: ["p_area", "p_formato", "p_editais"],
     critica: false,
