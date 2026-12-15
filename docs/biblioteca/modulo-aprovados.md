@@ -34,9 +34,10 @@ banco recusa lista nova para edital cancelado (importar ou publicar dá "Edital 
 23/11/2026 os 85 editais foram para o Histórico e os Ativos ficaram vazios) (`AtivosEHistorico`, com a
 contagem de editais por situação; a vista volta no F5). O filtro de Edital, os indicadores, a
 contagem e a exportação partem da vista; trocar de vista recomeça os filtros. Um pedido de filtro
-(faixa das etapas, Visão geral) de um edital do Histórico abre o Histórico nele. A Convocação, o
-sub judice e os modais seguem com a área inteira. Regra: `src/lib/aprovados/ativos-e-historico-dos-aprovados.ts`.
-Na aba Aprovados, o controle diz **Listas ativas N · Inativas N · Todas N** (contagem de listas,
+(faixa das etapas, Visão geral) de um edital do Histórico abre o Histórico nele. Desde 15/12/2026 a aba Convocação segue o mesmo recorte
+(antes misturava as listas inativas e deixava marcá-las para convocar); o sub judice e os modais
+seguem com a área inteira. Regra: `src/lib/aprovados/ativos-e-historico-dos-aprovados.ts`.
+Nas abas Aprovados e Convocação, o controle diz **Listas ativas N · Inativas N · Todas N** (contagem de listas,
 como "Ativo / Inativo / Todos" do painel de Análises); Todas junta as duas. O recorte vai para o
 endereço (`?listas=inativas`, `?listas=todas`; sem o parâmetro, as ativas) e o link abre nele.
 A aba e o tipo da Central de convocações também (`?aba=convocacao&tipo=entrevista`; o padrão,
