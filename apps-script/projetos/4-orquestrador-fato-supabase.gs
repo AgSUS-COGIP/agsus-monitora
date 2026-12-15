@@ -439,9 +439,34 @@ function iniciarOuRetomarIncrementalFatoSupabase_(state, resumeOnly) {
     result = resumeOnly
       ? retomarSyncAnalisesCurricularesIncremental()
       : syncAnalisesCurricularesIncremental();
+
+    // Se a retomada informou que nao existe sync pendente e este ciclo ainda nao
+    // possui sync_id, significa que a primeira tentativa nem chegou a iniciar
+    // o incremental. Como a FATO ja foi confirmada, iniciar agora e seguro.
+    if (resumeOnly && result && result.idle === true && !state.supabase_sync_id &&
+        !PropertiesService.getScriptProperties().getProperty(FATO_SUPABASE_ORQ_CFG.PROP_INCREMENTAL_STATE)) {
+      result = syncAnalisesCurricularesIncremental();
+    }
   } catch (err) {
+    const mensagem = String(err && err.message ? err.message : err);
+    // [celula-com-erro] 15/12/2026: esperar aqui nao resolve, porque a correcao feita na planilha
+    // da vaga so chega quando a FATO e lida de novo. O ciclo termina e o proximo rele as planilhas.
+    // O erro segue para a execucao aparecer como "Falhou" em Execucoes.
+    if (/^Erro de célula/.test(mensagem)) {
+      registrarFalhaEstadoOrq_(state, mensagem);
+      limparEstadoFatoSupabase_();
+      logResultadoOrq_({
+        ok: false,
+        blocked: true,
+        phase: 'CELULA_COM_ERRO',
+        cycle_id: state.cycle_id,
+        motivo: 'Nada foi enviado. Corrija a celula na planilha da vaga; o proximo ciclo rele as planilhas.',
+        erro: mensagem
+      });
+      throw err;
+    }
     state.phase = 'WAIT_INCREMENTAL';
-    state.last_error = String(err && err.message ? err.message : err);
+    state.last_error = mensagem;
     state.updated_at = new Date().toISOString();
     salvarEstadoFatoSupabase_(state);
     return logResultadoOrq_({
@@ -452,14 +477,6 @@ function iniciarOuRetomarIncrementalFatoSupabase_(state, resumeOnly) {
       motivo: 'Falha ao chamar o incremental. O ciclo foi preservado para nova verificacao.',
       erro: state.last_error
     });
-  }
-
-  // Se a retomada informou que nao existe sync pendente e este ciclo ainda nao
-  // possui sync_id, significa que a primeira tentativa nem chegou a iniciar
-  // o incremental. Como a FATO ja foi confirmada, iniciar agora e seguro.
-  if (resumeOnly && result && result.idle === true && !state.supabase_sync_id &&
-      !PropertiesService.getScriptProperties().getProperty(FATO_SUPABASE_ORQ_CFG.PROP_INCREMENTAL_STATE)) {
-    result = syncAnalisesCurricularesIncremental();
   }
 
   if (result && result.sync_id) {
