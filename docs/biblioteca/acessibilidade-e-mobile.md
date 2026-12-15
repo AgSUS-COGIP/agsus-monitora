@@ -1,7 +1,7 @@
 ---
 tipo: regra
 area: front
-atualizado: 2026-11-23
+atualizado: 2026-12-15
 ---
 
 # Acessibilidade e mobile
@@ -96,6 +96,9 @@ Como o sistema faz:
 - **Tabelas em cartões (≤ 900px):** `src/app/casca/tabelas-em-cartoes.ts` põe os rótulos do modo
   cartão; por isso toda tabela nova avisa `agsus:content-updated` depois de desenhar
   (`TabelaInfinita` já avisa). `CardDaLista` rola de lado no celular.
+- **Cartão compacto:** com a classe `cartao-compacto` (Editais e Lista de aprovados), os campos vão
+  dois a dois e quem rola é a página. A célula com `data-cartao="inteiro"` ocupa a largura; com
+  `"fora"`, some do cartão.
 - CSS de celular em `src/styles/mobile-*.css` ([[css]]).
 - A barra lateral vira gaveta abaixo de 900px ([[modulo-barra-lateral]]).
 - A legenda do mapa nacional é recolhível e começa fechada abaixo de 768px.

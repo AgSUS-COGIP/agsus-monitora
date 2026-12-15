@@ -3098,6 +3098,17 @@ bloco("layout-no-celular", () => {
         );
     });
 
+    // Revisão de 15/12/2026: cartões de 600px, rolando numa caixa dentro da página.
+    it("Editais e Aprovados usam o cartão compacto, e quem rola é a página", () => {
+      for (const tela of ["aprovados/aba-aprovados", "editais/nucleo"])
+        expect(readFileSync(`src/modulos/${tela}.tsx`, "utf8")).toMatch(
+          /classeDaTabela="[^"]*\bcartao-compacto\b/,
+        );
+      expect(css).toMatch(
+        /\.ui-tabela-rolagem:has\(> table\.cartao-compacto\)\s*\{\s*max-height:\s*none;\s*overflow:\s*visible;/,
+      );
+    });
+
     it("a tabela em cartão ganha a classe e o data-mobile-enhanced juntos", () => {
       document.body.innerHTML =
         "<table><thead><tr><th>Nome</th></tr></thead><tbody><tr><td>Ana</td></tr></tbody></table>";
