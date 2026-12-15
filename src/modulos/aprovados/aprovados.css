@@ -208,11 +208,11 @@ table.mobile-card-table td.approved-actions {
 }
 /* No cartão compacto, a caixa de seleção fica na linha do nome. */
 @media (max-width: 900px) {
-  table.mobile-card-table.approved-table td:first-child {
+  table.mobile-card-table.approved-table.cartao-compacto td:first-child {
     display: flex;
     align-items: center;
   }
-  table.mobile-card-table.approved-table .approved-name {
+  table.mobile-card-table.approved-table.cartao-compacto .approved-name {
     min-width: 0;
   }
 }

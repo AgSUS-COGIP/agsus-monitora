@@ -168,7 +168,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: dense;
-    padding-block: var(--space-2);
   }
   table.mobile-card-table.cartao-compacto tr[hidden] {
     display: none;
@@ -186,6 +185,13 @@
   table.mobile-card-table.cartao-compacto td:last-child,
   table.mobile-card-table.cartao-compacto td[data-cartao="inteiro"] {
     grid-column: 1 / -1;
+  }
+  /* O respiro fica na célula, e não na linha: o fundo da linha tocada pinta a célula. */
+  table.mobile-card-table.cartao-compacto td:first-child {
+    padding-block-start: var(--space-3);
+  }
+  table.mobile-card-table.cartao-compacto td:last-child {
+    padding-block-end: var(--space-3);
   }
   table.mobile-card-table.cartao-compacto td:first-child::before,
   table.mobile-card-table.cartao-compacto td:last-child::before {
