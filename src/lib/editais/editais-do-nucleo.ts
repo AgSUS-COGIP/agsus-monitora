@@ -454,16 +454,27 @@ export function unidadeDoEdital<U extends UnidadeDeEntrada>(
  * Unidade que não está em lista nenhuma deixa o select vazio, mas o id, a
  * sigla, o tipo e a UF gravados continuam no rascunho — trocar de unidade os
  * substitui; não trocar não apaga o que estava gravado.
+ *
+ * `unidadesPorArea` são as unidades registradas por área, que o modal lê
+ * depois de abrir: sem elas, o edital do CORES numa unidade registrada (SESMT,
+ * AgSUS Acolhedora…) abria com a unidade vazia e não salvava.
  */
 export function formularioDoEdital(
   edital: LinhaDeEditalDoNucleo | null | undefined,
   catalogo: readonly UnidadeDeEntrada[] | null | undefined,
   linhas: readonly LinhaDeEditalDoNucleo[] | null | undefined,
+  unidadesPorArea:
+    readonly (UnidadeComArea | null | undefined)[] | null | undefined = [],
 ): FormularioDoEdital {
   const e: LinhaDeEditalDoNucleo = edital || {};
   const responsavel = normalizarResponsavel(e.responsavel);
   const doCores = ehResponsavelCores(responsavel);
-  const opcoes = opcoesDeUnidade(responsavel, catalogo, linhas);
+  const opcoes = opcoesDeUnidade(
+    responsavel,
+    catalogo,
+    linhas,
+    unidadesPorArea,
+  );
   const daLinha = doCores
     ? null
     : unidadeDoEdital(e, unidadesDisponiveis(catalogo, linhas));

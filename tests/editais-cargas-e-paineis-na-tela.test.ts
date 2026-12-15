@@ -5084,6 +5084,60 @@ bloco("componentes/nucleo", () => {
       });
     });
 
+    /*
+      Bug (15/12/2026): o edital do CORES numa unidade que só está entre as
+      registradas por área (SESMT) abria com a Unidade vazia — elas chegam
+      depois de o modal abrir — e o Salvar recusava ("Informe pelo menos
+      edital e unidade"). Trocar só o link era impossível.
+    */
+    it("edital do CORES em unidade registrada abre com a unidade e salva", async () => {
+      const supabase = supabaseFalso();
+      const original = definido(supabase.rpc.getMockImplementation());
+      supabase.rpc.mockImplementation(async (nome, argumentos) =>
+        nome === "listar_unidades_por_area"
+          ? {
+              data: [
+                ...UNIDADES_POR_AREA,
+                { unidade: "SESMT", area: "projetos" },
+              ],
+              error: null,
+            }
+          : original(nome, argumentos),
+      );
+      await montar({
+        supabase,
+        linhas: [
+          ...LINHAS(),
+          {
+            id: "9",
+            unidade: "SESMT",
+            edital: "99/2026",
+            responsavel: "CORES",
+            status: "Em andamento",
+            risco: "Baixo",
+            link_edital: "https://exemplo.gov.br/antigo",
+          },
+        ],
+      });
+      await act(async () => definirAreaAtual("projetos"));
+      await act(async () => definido(controlador).estado.abrirEdital("9"));
+      expect(seletor("mUnidade")?.value).toBe("SESMT");
+      await digitar($("mLink"), "https://exemplo.gov.br/edital-99");
+      // Sem etapas, o cálculo automático não deixa salvar.
+      await clicar($("mCronogramaAutomatico"));
+      await digitar($("mCronogramaMotivo"), "Link do edital");
+      supabase.rpc.mockClear();
+      await clicar($("saveEditalBtn"));
+      const [, argumentos] = chamadaDe(
+        supabase,
+        "salvar_monitoramento_com_cronograma_v2",
+      );
+      expect(argumentos?.p_payload).toMatchObject({
+        unidade: "SESMT",
+        link_edital: "https://exemplo.gov.br/edital-99",
+      });
+    });
+
     it("editar salva na área do próprio edital", async () => {
       const { supabase } = await montar();
       await act(async () => definirAreaAtual("sede"));
