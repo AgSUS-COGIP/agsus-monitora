@@ -714,12 +714,22 @@ export function dataCurta(valor: unknown) {
 export function ordemDeConvocacao(
   fila: readonly CandidatoDoDocumento[],
   obterConfiguracao: ObterConfiguracao,
-): Map<string, number> {
-  const ordem = new Map<string, number>();
+): Map<string, NaFila> {
+  const ordem = new Map<string, NaFila>();
   for (const grupo of montarListaDeConvocacao(fila, obterConfiguracao))
     for (const linha of grupo.linhas)
-      ordem.set(String(linha.candidato.candidato_id), ordem.size);
+      ordem.set(String(linha.candidato.candidato_id), {
+        posicao: ordem.size,
+        // Na fila juntada, quem está nas duas listas tem as modalidades somadas.
+        modalidade: linha.candidato.modalidade,
+      });
   return ordem;
+}
+
+/** O lugar de um candidato na ordem de convocação e a modalidade com que está nela. */
+export interface NaFila {
+  posicao: number;
+  modalidade: unknown;
 }
 
 /**
@@ -729,10 +739,10 @@ export function ordemDeConvocacao(
  */
 export function ordenarConvocados<T extends CandidatoDoDocumento>(
   candidatos: readonly T[],
-  ordem: ReadonlyMap<string, number> | null = null,
+  ordem: ReadonlyMap<string, NaFila> | null = null,
 ): T[] {
   const posicao = (c: T) =>
-    ordem?.get(String(c.candidato_id)) ?? Number.POSITIVE_INFINITY;
+    ordem?.get(String(c.candidato_id))?.posicao ?? Number.POSITIVE_INFINITY;
   return [...candidatos].sort(
     (a, b) =>
       posicao(a) - posicao(b) ||
@@ -752,10 +762,8 @@ export function tabelaDosConvocados(
   escolhidas: readonly string[] | null = null,
   fila: readonly CandidatoDoDocumento[] | null = null,
 ): BlocoDoDocumento {
-  const ordenados = ordenarConvocados(
-    candidatos,
-    fila ? ordemDeConvocacao(fila, obterConfiguracao) : null,
-  );
+  const ordem = fila ? ordemDeConvocacao(fila, obterConfiguracao) : null;
+  const ordenados = ordenarConvocados(candidatos, ordem);
   const limite = dataCurta(dataLimite);
   const ids = colunasDoTipo("CONVOCADOS", escolhidas);
   // "Vaga" é o rótulo que divide a largura com o Nome (colunasComLargura).
@@ -781,7 +789,11 @@ export function tabelaDosConvocados(
         NUMERO: () => String(i + 1),
         NOME: () => nomeNoDocumento(c),
         VAGA: () => vagaECargo(c.codigo_vaga, c.cargo).join(" - "),
-        MODALIDADE: () => siglaDaModalidade([c.modalidade], modelo),
+        MODALIDADE: () =>
+          siglaDaModalidade(
+            [ordem?.get(String(c.candidato_id))?.modalidade ?? c.modalidade],
+            modelo,
+          ),
         CLASSIFICACAO: () => (Number.isFinite(n) ? ordinal(n) : ""),
         DATA_LIMITE: () => limite,
       };
