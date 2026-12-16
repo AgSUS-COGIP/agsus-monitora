@@ -2562,7 +2562,7 @@ ${funcaoDoRetrato("salvar_configuracao_convocacao(")}
 
 bloco("status-contratado-em-outro-edital", () => {
   /*
-    Migration 20261216150000: quem já trabalha na AgSUS por outro edital tem
+    Migration 20261216150000 (aplicada em 16/12/2026): quem já trabalha na AgSUS por outro edital tem
     status próprio e continua na fila. O banco de antes são as funções do
     rollback (copiadas do retrato); a migration roda por cima, num Postgres de
     verdade (PGlite); sessão e permissões são imitações. Dados fictícios.
