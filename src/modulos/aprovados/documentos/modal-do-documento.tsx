@@ -10,7 +10,9 @@ import type { ModeloDaCarta } from "../../../lib/aprovados/carta-de-convocacao/t
 import type {
   AjustesDoDocumento,
   CamposDoDocumento,
+  DisputaDosAjustes,
   EditalDoDocumento,
+  ParteDoAjuste,
   TipoDoDocumento,
 } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import type { EstadoDosDocumentos, SaidaDoDocumento } from "./estado.ts";
@@ -25,16 +27,20 @@ import {
   ajustesSalvos,
   chamadasTemOrdem,
   colunasDoDocumento,
+  comAsPartes,
   convocadosNoPeriodo,
+  disputaAberta,
   documentoDosAprovados,
   documentoDosConvocados,
   exemplosDosCampos,
+  juntarComOSalvo,
   MODELOS_DOS_DOCUMENTOS,
   mesmosAjustes,
   ordemDeConvocacao,
   ordenarConvocados,
   ordenarNaMao,
   ordenarPelaChamada,
+  somarDisputas,
   textosPadrao,
 } from "../../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import { configuracaoDaVaga } from "../../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
@@ -65,7 +71,9 @@ import "./documentos.css";
   que ordem, o painel da Classificação). As saídas (PDF, DOCX, Copiar para o
   SEI) registram antes no banco (documentos/estado.ts). A janela abre com os
   ajustes salvos no edital (ou o padrão); "Salvar no edital" grava os desta
-  janela, menos a data (documentos/estado.ts).
+  janela, menos a data (documentos/estado.ts). Se outra pessoa salvou no meio,
+  o que ela mudou entra na janela e só o que se mudou aqui fica por cima; o que
+  as duas mudaram fica com o dela, e um aviso deixa escolher (juntarComOSalvo).
 */
 
 type Modo = "escolhidos" | "periodo";
@@ -78,6 +86,18 @@ const CAMPOS_DO_EDITAL: ReadonlyArray<[CampoDoEdital, string]> = [
   ["autoridade", "Autoridade (item 1.1)"],
   ["local", "Local"],
 ];
+
+const NOMES_DAS_PARTES: Record<ParteDoAjuste, string> = {
+  edital: "Edital nº",
+  processo: "Processo SEI",
+  unidade: "Unidade",
+  autoridade: "Autoridade",
+  local: "Local",
+  titulo: "Título",
+  preliminares: "Disposições preliminares",
+  finais: "Disposições finais",
+  colunas: "Colunas",
+};
 
 const ABAS = [
   { id: "dados", rotulo: "Dados", icone: "fa-id-card" },
@@ -231,17 +251,48 @@ export function ModalDoDocumento({
     () => ajustesSalvos(salvoDoEdital, tipo),
     [salvoDoEdital, tipo],
   );
-  const [rascunho, setRascunho] = useState<
-    (AjustesDoDocumento & { editalId: string }) | null
-  >(null);
-  const ajustes: AjustesDoDocumento =
-    rascunho && rascunho.editalId === edital?.id ? rascunho : base;
+  const [rascunho, setRascunho] = useState<{
+    editalId: string;
+    /** O salvo de que o rascunho partiu. */
+    antes: AjustesDoDocumento;
+    meus: AjustesDoDocumento;
+    disputa: DisputaDosAjustes | null;
+  } | null>(null);
+  const { ajustes, disputa } = useMemo(() => {
+    if (!rascunho || rascunho.editalId !== edital?.id)
+      return { ajustes: base, disputa: null };
+    const junto = juntarComOSalvo(rascunho.antes, rascunho.meus, base);
+    return {
+      ajustes: junto.ajustes,
+      disputa: somarDisputas(rascunho.disputa, junto.disputa),
+    };
+  }, [rascunho, edital?.id, base]);
   // A data é de cada emissão: não vem do edital nem se salva.
   const [data, setData] = useState("");
   const { textos, colunas } = ajustes;
   const campos = { ...ajustes.campos, data };
-  const mudar = (mudancas: Partial<AjustesDoDocumento>) =>
-    setRascunho({ ...ajustes, ...mudancas, editalId: edital?.id || "" });
+  const mudar = (mudancas: Partial<AjustesDoDocumento>) => {
+    const meus = { ...ajustes, ...mudancas };
+    setRascunho({
+      editalId: edital?.id || "",
+      antes: base,
+      meus,
+      disputa: disputaAberta(disputa, ajustes, meus),
+    });
+  };
+  const resolverDisputa = (comOMeu: boolean) =>
+    setRascunho({
+      editalId: edital?.id || "",
+      antes: base,
+      meus:
+        comOMeu && disputa
+          ? comAsPartes(ajustes, disputa.meus, disputa.partes)
+          : ajustes,
+      disputa: null,
+    });
+  const desatualizado = Boolean(
+    edital && salvo?.editalId === edital.id && salvo.desatualizado,
+  );
   const disponiveis = useMemo(() => colunasDoDocumento(tipo), [tipo]);
   const escolhidas = colunasEscolhidas(disponiveis, colunas, tipo);
   const [aba, setAba] = useState("dados");
@@ -338,6 +389,44 @@ export function ModalDoDocumento({
             ativa={aba}
             aoEscolher={setAba}
           />
+          {desatualizado ? (
+            <Aviso tom="warning" papel="alert">
+              Outra pessoa salvou este edital e a versão nova não carregou.{" "}
+              <button
+                type="button"
+                className="aprovados-documento-link"
+                data-acao="recarregar-salvo"
+                onClick={() =>
+                  edital ? void documentos.carregarSalvo(edital.id) : undefined
+                }
+              >
+                Recarregar
+              </button>
+            </Aviso>
+          ) : null}
+          {disputa ? (
+            <Aviso tom="warning" papel="alert">
+              Outra pessoa também mudou:{" "}
+              {disputa.partes.map((p) => NOMES_DAS_PARTES[p]).join(", ")}. Está
+              valendo o que ela salvou.{" "}
+              <button
+                type="button"
+                className="aprovados-documento-link"
+                data-acao="usar-o-meu"
+                onClick={() => resolverDisputa(true)}
+              >
+                Usar o meu
+              </button>{" "}
+              <button
+                type="button"
+                className="aprovados-documento-link"
+                data-acao="manter-o-salvo"
+                onClick={() => resolverDisputa(false)}
+              >
+                Manter o dela
+              </button>
+            </Aviso>
+          ) : null}
           <form
             className="classificacao-documento-textos"
             aria-label="Dados do documento"
@@ -591,13 +680,23 @@ export function ModalDoDocumento({
                   : "Grava no edital os dados, os textos e as colunas (menos a data)"
               }
               disabled={
-                !mudou || Boolean(acao) || !edital || !salvoDoEdital?.temRegra
+                !mudou ||
+                Boolean(acao) ||
+                !edital ||
+                desatualizado ||
+                !salvoDoEdital?.temRegra
               }
               onClick={() => {
                 if (edital)
                   void documentos
                     .salvar(tipo, edital.id, ajustes)
-                    .then((ok) => (ok ? setRascunho(null) : undefined));
+                    .then((ok) =>
+                      ok
+                        ? setRascunho((r) =>
+                            r?.editalId === edital.id ? null : r,
+                          )
+                        : undefined,
+                    );
               }}
             >
               Salvar no edital
@@ -612,7 +711,7 @@ export function ModalDoDocumento({
             acao="documento-PDF"
             className="btn secondary"
             id="aprovadosDocumentoPdf"
-            disabled={semCandidatos}
+            disabled={semCandidatos || desatualizado}
             onClick={() => emitir("PDF")}
           >
             <i className="fa-solid fa-file-pdf" aria-hidden="true" /> PDF
@@ -622,7 +721,7 @@ export function ModalDoDocumento({
             acao="documento-DOCX"
             className="btn secondary"
             id="aprovadosDocumentoDocx"
-            disabled={semCandidatos}
+            disabled={semCandidatos || desatualizado}
             onClick={() => emitir("DOCX")}
           >
             <i className="fa-solid fa-file-word" aria-hidden="true" /> Baixar
@@ -633,7 +732,7 @@ export function ModalDoDocumento({
             acao="documento-SEI"
             className="btn"
             id="aprovadosDocumentoSei"
-            disabled={semCandidatos}
+            disabled={semCandidatos || desatualizado}
             onClick={() => emitir("SEI")}
           >
             <i className="fa-solid fa-copy" aria-hidden="true" /> Copiar para o
