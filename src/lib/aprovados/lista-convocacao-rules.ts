@@ -74,8 +74,11 @@ import type {
   O cadastro de reserva continua a sequência de convocação depois das vagas
   imediatas. No modelo `serie_mgi`, isso significa continuar a série global do
   MGI (2ª PP, 5ª PCD, 6ª PP etc.), mesmo quando a vaga tem apenas 1 ou nenhuma
-  vaga imediata. Nos demais modelos, preserva-se o ciclo definido pelo quadro
-  imediato.
+  vaga imediata. No `proporcional` (a intercalada), o cadastro segue os
+  percentuais contando o que as vagas imediatas já deram a cada categoria
+  (`reservaProporcional`, 16/12/2026): antes repetia o quadro imediato, e uma
+  vaga imediata de PP fazia o cadastro inteiro sair PP. Nas posições publicadas
+  (`posicao_fixa`), preserva-se o ciclo definido pelo quadro imediato.
 */
 
 import {
@@ -489,6 +492,62 @@ export function sequenciaDeConvocacao(
   return sequenciaProporcional(quadro, modelo, total);
 }
 
+/*
+  O cadastro de reserva da distribuição proporcional: as `quantas` chamadas
+  depois das vagas imediatas. "A contratação […], ainda que exclusivamente em
+  cadastro de reserva […], respeitará os critérios de alternância e
+  proporcionalidade", sobre o total de vagas, "inclusive as que surgirem"
+  (97/2025, 5.2.4.1). Cada chamada é da categoria mais atrasada em relação ao
+  seu percentual: a de menor posição ideal `(já chamadas + 0,5) * 100 ÷
+  percentual`, o mesmo ponto médio de `sequenciaProporcional`. As imediatas
+  contam como já chamadas; a ampla leva o que sobra de 100%.
+
+  Com 30% PP, 5% IND, 5% QUI, 5% TRANS e 10% PCD: depois de 1 vaga da ampla, PP,
+  AC, PP, PCD; depois de 1 vaga de PP, AC, AC, PP, PCD.
+
+  Modelo sem percentual nenhum (quadro só manual) devolve vazio: não há
+  proporção a seguir, e quem chama repete o quadro.
+*/
+function reservaProporcional(
+  quadro: Record<string, number>,
+  modelo: ModeloDaConvocacao,
+  quantas: number,
+): string[] {
+  const ampla = amplaDoModelo(modelo);
+  const reservas = categoriasDeReserva(modelo).filter(
+    (categoria) => categoria.percentual > 0,
+  );
+  if (!reservas.length) return [];
+  const daAmpla =
+    100 - reservas.reduce((soma, categoria) => soma + categoria.percentual, 0);
+  const disputam = [
+    { id: ampla.id, percentual: daAmpla, minimo: 0, ordem: ampla.ordem },
+    ...reservas,
+  ].filter((categoria) => categoria.percentual > 0);
+  const chamadas = new Map(
+    disputam.map((categoria) => [categoria.id, quadro[categoria.id] || 0]),
+  );
+  const ideal = (categoria: { id: string; percentual: number }) =>
+    (((chamadas.get(categoria.id) ?? 0) + 0.5) * 100) / categoria.percentual;
+
+  const imediatas = totalDoQuadro(quadro);
+  return Array.from({ length: quantas }, (_, indice) => {
+    // A reserva "só com 2 vagas ou mais" entra quando a vaga chega a esse total.
+    const total = imediatas + indice + 1;
+    const [escolhida] = disputam
+      .filter((categoria) => categoria.minimo <= total)
+      .sort(
+        (a, b) =>
+          // A vírgula flutuante não pode desfazer o empate.
+          (Math.abs(ideal(a) - ideal(b)) < 1e-9 ? 0 : ideal(a) - ideal(b)) ||
+          a.ordem - b.ordem,
+      );
+    const id = escolhida?.id ?? ampla.id;
+    chamadas.set(id, (chamadas.get(id) ?? 0) + 1);
+    return id;
+  });
+}
+
 /**
  * Decide em quais reservas o candidato de fato concorre.
  *
@@ -637,13 +696,24 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
     Exemplo com 1 vaga imediata: AC, PP, AC, AC, PCD, PP... A 1ª é imediata e
     as demais são cadastro de reserva, mas a série não reinicia nem vira toda AC.
 
-    Os outros modos mantêm o comportamento anterior: repetem o ciclo calculado
-    a partir do quadro imediato. Sem quadro, caem para ampla concorrência.
+    Na proporcional, o cadastro segue os percentuais a partir do que as
+    imediatas já deram a cada categoria (`reservaProporcional`). As posições
+    publicadas repetem o ciclo calculado a partir do quadro imediato; sem
+    quadro, caem para ampla concorrência.
   */
   const sequenciaDaFila =
     ehSerieDoMgi(modelo.distribuicao) && fila.length > 0
       ? sequenciaDeConvocacao(derivarQuadro(fila.length, modelo), modelo)
-      : null;
+      : modelo.distribuicao === "proporcional"
+        ? [
+            ...ciclo,
+            ...reservaProporcional(
+              quadroFinal,
+              modelo,
+              Math.max(0, fila.length - totalImediatas),
+            ),
+          ]
+        : null;
   const cicloEfetivo = ciclo.length ? ciclo : [ampla.id];
 
   /*
