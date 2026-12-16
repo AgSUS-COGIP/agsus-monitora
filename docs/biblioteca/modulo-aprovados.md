@@ -279,6 +279,10 @@ de treinamento (o documento leva a marca).
   quem está nas duas listas (mesmo nome e mesma nota: uma linha, modalidades somadas, a linha com
   status). A Classificação conta por vaga (`seguirFila: false`). Os filtros de cargo da aba
   Convocação e do Resumo por cargo recortam depois da fila, não antes.
+- Cadastro de reserva (16/12/2026): depois das vagas imediatas, a intercalada (`proporcional`; 97/2025
+  e 05/2026) segue os percentuais contando a cota das imediatas (`reservaProporcional`, item 5.2.4.1
+  do 97/2025); MGI e AgSUS seguem a própria série; posições publicadas (FCC) ainda repetem o quadro
+  imediato. O status não muda os números da ordem.
 - Convocação: `aprovados/tipos-da-lista-de-convocacao.ts`, `tipos-da-aba-de-convocacao.ts`. Sub judice sem
   código só se associa ao cargo com uma única vaga desse cargo no próprio edital.
 - Aprovados: `aprovados/tipos-das-regras-de-aprovados.ts`, `tipos-da-aba-de-aprovados.ts`; campo editável não

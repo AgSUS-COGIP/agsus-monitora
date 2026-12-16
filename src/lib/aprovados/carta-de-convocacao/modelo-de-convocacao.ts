@@ -72,7 +72,7 @@ export const DISTRIBUICOES = Object.freeze([
     id: "proporcional",
     rotulo: "Espalhar ao longo da convocação",
     ajuda:
-      "Com 4 vagas de ampla e 2 de pretos e pardos, a ordem sai AC, PP, AC, AC, PP, AC — as cotas entram intercaladas em vez de ficarem no fim. É o que a maioria dos editais quer dizer por “alternância e proporcionalidade”, sem publicar a sequência.",
+      "Com 4 vagas de ampla e 2 de pretos e pardos, a ordem sai AC, PP, AC, AC, PP, AC — as cotas entram intercaladas em vez de ficarem no fim. É o que a maioria dos editais quer dizer por “alternância e proporcionalidade”, sem publicar a sequência. O cadastro de reserva continua pelos percentuais, contando as vagas imediatas: com 30% de pretos e pardos e 1 vaga imediata da ampla, a 2ª chamada é de pretos e pardos; se a vaga imediata foi de pretos e pardos, a 2ª é da ampla.",
   },
   {
     id: "serie_mgi",

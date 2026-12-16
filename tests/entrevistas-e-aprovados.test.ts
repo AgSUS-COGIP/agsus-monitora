@@ -308,6 +308,134 @@ bloco("conducao-para-o-campo", () => {
   });
 });
 
+bloco("cadastro-de-reserva-na-intercalada", () => {
+  /*
+    Edital 97/2025 (16/12/2026): cada UF tem uma vaga imediata, muitas de cota,
+    e o cadastro de reserva repetia o quadro imediato. Com 1 vaga de PP saía o
+    cadastro inteiro de PP; com 1 da ampla (ou nenhuma), nenhuma cota entrava.
+    O item 5.2.4.1 manda o cadastro seguir a alternância e a proporcionalidade.
+    Dados fictícios.
+  */
+  const INTERCALADA = normalizarModelo(
+    modeloDeReferencia("portaria-5801-trans"),
+  );
+  const MODALIDADES = {
+    AC: "Ampla Concorrência",
+    PP: "Ampla Concorrência; Pretos e Pardos",
+    IND: "Ampla Concorrência; Indígenas",
+    PCD: "Ampla Concorrência; PCD",
+  };
+  // A ampla tem as melhores notas: as cotas só aparecem pela vaga delas.
+  const candidatos = (
+    ["AC", "PP", "IND", "PCD"] as (keyof typeof MODALIDADES)[]
+  ).flatMap((sigla) =>
+    Array.from({ length: 12 }, (_, i) => ({
+      candidato_id: `${sigla}${i + 1}`,
+      nome: `${sigla}${i + 1}`,
+      nota: (sigla === "AC" ? 100 : 50) - i,
+      modalidade: MODALIDADES[sigla],
+      status: null as string | null,
+    })),
+  );
+  const montar = (
+    quadro: Record<string, number>,
+    status: Record<string, string> = {},
+    modelo = INTERCALADA,
+  ) =>
+    montarConvocacaoDaVaga({
+      candidatos: candidatos.map((c) => ({
+        ...c,
+        status: status[c.candidato_id] ?? null,
+      })),
+      quadro,
+      modelo,
+    }).linhas;
+  const primeiras = (quadro: Record<string, number>, n = 6) =>
+    montar(quadro)
+      .slice(0, n)
+      .map((l) => l.candidato.nome);
+
+  it("depois da vaga imediata de cota, o cadastro começa pela ampla e alterna", () => {
+    expect(primeiras({ pretos_pardos: 1 })).toEqual([
+      "PP1",
+      "AC1",
+      "AC2",
+      "PP2",
+      "PCD1",
+      "AC3",
+    ]);
+    expect(primeiras({ indigena: 1 })).toEqual([
+      "IND1",
+      "AC1",
+      "PP1",
+      "AC2",
+      "PP2",
+      "PCD1",
+    ]);
+    expect(montar({ pretos_pardos: 1 }).filter((l) => l.imediata)).toHaveLength(
+      1,
+    );
+  });
+
+  it("depois da vaga imediata da ampla, ou sem nenhuma, as cotas entram", () => {
+    const alternada = ["AC1", "PP1", "AC2", "PP2", "PCD1", "AC3"];
+    expect(primeiras({ ampla: 1 })).toEqual(alternada);
+    expect(primeiras({})).toEqual(alternada);
+  });
+
+  it("marcar Contratado não muda a ordem: a próxima chamada é a posição seguinte", () => {
+    const quadro = { pretos_pardos: 1 };
+    const ordem = (linhas: ReturnType<typeof montar>) =>
+      linhas.map((l) => `${l.posicao} ${l.candidato.nome}`);
+    const contratado = montar(quadro, { PP1: "Contratado" });
+    expect(ordem(contratado)).toEqual(ordem(montar(quadro)));
+    // Quem sai da vaga de PP deixa a vaga para o próximo de PP, no número dele.
+    const herdeira = montar(quadro, { PP1: "Desistente" }).find(
+      (l) => l.imediata,
+    );
+    expect(herdeira).toMatchObject({
+      posicao: 4,
+      categoria: "pretos_pardos",
+      candidato: { nome: "PP2" },
+    });
+  });
+
+  it("no longo prazo, a proporção é a dos percentuais, com as imediatas na conta", () => {
+    const categorias = montar({ pretos_pardos: 1 })
+      .slice(0, 20)
+      .map((l) => l.categoria);
+    const quantas = (id: string) => categorias.filter((c) => c === id).length;
+    expect(quantas("pretos_pardos")).toBe(6);
+    expect(quantas("pcd")).toBe(2);
+  });
+
+  it("a reserva com mínimo de vagas só entra quando a vaga chega a ele", () => {
+    const comMinimo = normalizarModelo({
+      ...INTERCALADA,
+      categorias: INTERCALADA.categorias.map((c) =>
+        c.id === "pretos_pardos" ? { ...c, minimo: 4 } : c,
+      ),
+    });
+    expect(
+      montar({ ampla: 1 }, {}, comMinimo)
+        .slice(0, 4)
+        .map((l) => l.categoria === "pretos_pardos"),
+    ).toEqual([false, false, false, true]);
+  });
+
+  it("modelo só com quadro manual, sem percentual, continua repetindo o quadro", () => {
+    const semPercentual = normalizarModelo({
+      ...INTERCALADA,
+      categorias: INTERCALADA.categorias.map((c) => ({ ...c, percentual: 0 })),
+    });
+    expect(
+      montar({ ampla: 1, pretos_pardos: 1 }, {}, semPercentual)
+        .slice(0, 6)
+        .map((l) => l.candidato.nome),
+    ).toEqual(["AC1", "PP1", "AC2", "PP2", "AC3", "PP3"]);
+  });
+});
+
 bloco("convocacao-ampla-antes-da-cota", () => {
   /*
   Regra 2 do cabeçalho de lista-convocacao-rules.ts: ser chamado pela ampla

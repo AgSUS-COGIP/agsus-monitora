@@ -4539,13 +4539,13 @@ bloco("lista-convocacao-rules", () => {
         ],
         { ampla: 1, pretos_pardos: 1 },
       );
-      // A ordem original: ANA (AC) e BIA (PP) nas imediatas; a reserva segue o
-      // ciclo AC, PP (CAIO, EDU, DANI).
-      expect(nomes(linhas)).toEqual(["ANA", "BIA", "CAIO", "EDU", "DANI"]);
+      // A ordem original: ANA (AC) e BIA (PP) nas imediatas; a reserva segue os
+      // percentuais (25% de PP, e uma das duas vagas já foi dela): CAIO, DANI, EDU.
+      expect(nomes(linhas)).toEqual(["ANA", "BIA", "CAIO", "DANI", "EDU"]);
       const imediatas = linhas.filter((linha) => linha.imediata);
       expect(nomes(imediatas)).toEqual(["ANA", "EDU"]);
-      const edu = linhas[3];
-      expect(edu.posicao).toBe(4);
+      const edu = linhas[4];
+      expect(edu.posicao).toBe(5);
       expect(edu.categoria).toBe("pretos_pardos");
       expect(edu.categoriaReservada).toBeNull();
       expect(edu.noLugarDe).toEqual({ nome: "BIA", posicao: 2 });
