@@ -1,14 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { AriaAttributes, KeyboardEvent, ReactNode, UIEvent } from "react";
 import { formatNumberBR } from "../lib/base/formatters";
+import { usarGaveta } from "../componentes/barra-lateral/usar-ambiente.ts";
+import { CARTOES_POR_VEZ, ITENS_POR_VEZ } from "../lib/carga/carga-continua.ts";
 import { classes } from "./classes.ts";
 import { ErroAoCarregar } from "./erro-ao-carregar.tsx";
 import { LinhasEsqueleto } from "./esqueleto.tsx";
 
 /*
   A tabela das telas, com carregamento contínuo: 50 linhas por vez, e mais 50
-  quando a rolagem chega perto do fim (a faixa de status diz quanto falta). A
-  busca do cabeçalho vale só para a tabela.
+  quando a rolagem chega perto do fim (a faixa de status diz quanto falta). No
+  celular, onde as linhas viram cartões na própria página, 10 por vez, só em
+  "Carregar mais". A busca do cabeçalho vale só para a tabela.
 
   `itens` já vem recortado pelos filtros da tela; `filtrarPelaBusca(itens,
   busca)` aplica a busca da tabela (que a tela pode controlar: `busca.valor` e
@@ -30,8 +33,6 @@ import { LinhasEsqueleto } from "./esqueleto.tsx";
   `aoMostrar(visiveis)` avisa quais itens estão desenhados (a "página" da
   seleção em lote: BarraDeSelecao); passe uma função estável.
 */
-
-const POR_VEZ = 50;
 
 /**
  * O campo de busca da tabela. `aoTeclar`: o onKeyDown do campo (ex.: Enter
@@ -313,15 +314,16 @@ export function TabelaInfinita<T>({
     antigo — com milhares de linhas carregadas, ordenar ou filtrar levava
     segundos.
   */
-  const [carga, setCarga] = useState({ recorte: naTabela, limite: POR_VEZ });
-  const limite = carga.recorte === naTabela ? carga.limite : POR_VEZ;
+  // A largura da gaveta é a mesma em que as linhas viram cartões (tabelas-em-cartoes.ts).
+  const porVez = usarGaveta() ? CARTOES_POR_VEZ : ITENS_POR_VEZ;
+  const [carga, setCarga] = useState({ recorte: naTabela, levas: 1 });
+  const limite = (carga.recorte === naTabela ? carga.levas : 1) * porVez;
   const carregarMais = () =>
     servidor
       ? servidor.carregarMais()
       : setCarga((atual) => ({
           recorte: naTabela,
-          limite:
-            (atual.recorte === naTabela ? atual.limite : POR_VEZ) + POR_VEZ,
+          levas: (atual.recorte === naTabela ? atual.levas : 1) + 1,
         }));
   const recolhidos = grupo?.recolhidos;
   // Agrupada: os itens dos grupos recolhidos não contam para o carregamento contínuo.
@@ -465,7 +467,7 @@ export function TabelaInfinita<T>({
           onClick={() => carregarMais()}
         >
           <i className="fa-solid fa-plus" aria-hidden="true" /> Carregar mais{" "}
-          {formatNumberBR(Math.min(POR_VEZ, faltam))}
+          {formatNumberBR(Math.min(servidor ? ITENS_POR_VEZ : porVez, faltam))}
         </button>
       ) : null}
     </section>

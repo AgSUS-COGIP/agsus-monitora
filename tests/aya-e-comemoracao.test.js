@@ -151,6 +151,12 @@ import {
   PASSO_DO_TECLADO_PX,
 } from "../src/lib/aya/borda-da-aya.ts";
 import {
+  A_VISTA_PX,
+  cobreOControle,
+  pontosDaArara,
+  recuoDaAya,
+} from "../src/lib/aya/lugar-da-aya.ts";
+import {
   duracaoSAoDigitar,
   alteracoesDasComemoracoes,
   analisesConcluidasNoDia,
@@ -1861,6 +1867,49 @@ bloco("borda-da-aya", () => {
         posicaoNaJanela({ left: 8, top: 900, borda: "esquerda" }, medidas),
       ).toEqual({ left: 8, top: 748, borda: "esquerda" });
     });
+  });
+});
+
+bloco("lugar-da-aya", () => {
+  /*
+  A Aya cede o lugar (src/lib/aya/lugar-da-aya.ts): em 16/12/2026 ela cobria
+  "Salvar em PDF" da Avaliação documental, numa tela que nem rola.
+*/
+  const noCanto = { left: 1286, top: 688, width: 56, height: 56 };
+
+  it("olha a área inteira dela, sem sair dela", () => {
+    const pontos = pontosDaArara(noCanto);
+    expect(pontos).toHaveLength(16);
+    for (const [x, y] of pontos) {
+      expect(x).toBeGreaterThan(1286);
+      expect(x).toBeLessThan(1342);
+      expect(y).toBeGreaterThan(688);
+      expect(y).toBeLessThan(744);
+    }
+  });
+
+  it("botão coberto conta; linha larga com um canto coberto, não", () => {
+    const botao = { left: 1190, top: 691, width: 132, height: 32 };
+    expect(cobreOControle(noCanto, botao)).toBe(true);
+    const faixa = { left: 60, top: 691, width: 1270, height: 40 };
+    expect(cobreOControle(noCanto, faixa)).toBe(false);
+    const longe = { left: 300, top: 100, width: 132, height: 32 };
+    expect(cobreOControle(noCanto, longe)).toBe(false);
+    const semTamanho = { left: 1300, top: 700, width: 0, height: 0 };
+    expect(cobreOControle(noCanto, semTamanho)).toBe(false);
+  });
+
+  it("recua para a lateral mais perto e deixa só uma parte à vista", () => {
+    const direita = recuoDaAya(noCanto, 1366);
+    expect(direita.lado).toBe("direita");
+    expect(1366 - (noCanto.left + direita.dx)).toBe(A_VISTA_PX);
+    const esquerda = recuoDaAya({ ...noCanto, left: 8 }, 1366);
+    expect(esquerda.lado).toBe("esquerda");
+    expect(8 + noCanto.width + esquerda.dx).toBe(A_VISTA_PX);
+  });
+
+  it("posta pela pessoa no meio da tela, não se mexe", () => {
+    expect(recuoDaAya({ ...noCanto, left: 600 }, 1366)).toBeNull();
   });
 });
 

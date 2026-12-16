@@ -2118,6 +2118,28 @@ bloco("componentes/lista-aprovados", () => {
       expect(alvo("desistente").getAttribute("aria-pressed")).toBe("false");
     });
 
+    it("no celular, a Convocação começa com 10 por página e dá para aumentar", async () => {
+      // Com 50 cartões, a aba tinha 42 telas de altura (16/12/2026).
+      const largura = window.innerWidth;
+      window.innerWidth = 375;
+      try {
+        const muitos = Array.from({ length: 30 }, () =>
+          candidato({ cargo: "Enfermeiro" }),
+        );
+        await montar({ supabase: supabaseFalso({ candidatos: muitos }) });
+        await clicar($("approvedTabConvocacao"));
+        const porPagina = document.querySelector<HTMLSelectElement>(
+          "#convocacaoPageSize",
+        );
+        expect(porPagina?.value).toBe("10");
+        expect($("convocacaoPaginacaoInfo").textContent).toBe(
+          "Mostrando 1–10 de 30 linhas",
+        );
+      } finally {
+        window.innerWidth = largura;
+      }
+    });
+
     it("rolagem contínua da TabelaInfinita: 50 por vez, sem paginação", async () => {
       const muitos = Array.from({ length: 120 }, (_, indice) =>
         candidato({ cargo: indice < 60 ? "Enfermeiro" : "Médico" }),

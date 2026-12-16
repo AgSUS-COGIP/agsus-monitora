@@ -56,7 +56,12 @@ import {
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
 import { tituloDaVaga } from "../../lib/aprovados/vaga-e-cargo.ts";
 import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
+import { emGaveta } from "../../componentes/barra-lateral/usar-ambiente.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
+import {
+  CARTOES_POR_VEZ,
+  ITENS_POR_VEZ,
+} from "../../lib/carga/carga-continua.ts";
 import {
   EnviosDeConvocacao,
   ENVIO_DE_CONVOCACAO_LIGADO,
@@ -482,7 +487,10 @@ export function AbaConvocacao({
   const [envios, setEnvios] = useState<"preparar" | "historico" | null>(null);
   const podeEmitir = canChangeCandidateStatus(perfil);
   const [pagina, setPagina] = useState(1);
-  const [tamanho, setTamanho] = useState(50);
+  // No celular cada linha é um cartão: a página começa menor (a pessoa pode aumentar).
+  const [tamanho, setTamanho] = useState(() =>
+    emGaveta() ? CARTOES_POR_VEZ : ITENS_POR_VEZ,
+  );
   const tabela = useRef<HTMLDivElement>(null);
 
   const opcoesEditais: { value: string; label: string }[] = useMemo(

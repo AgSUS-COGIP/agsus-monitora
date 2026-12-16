@@ -95,7 +95,7 @@ Como o sistema faz:
   da célula têm 44 × 44px; a célula tem 8/12px (tokens) no celular e no desktop.
 - **Tabelas em cartões (≤ 900px):** `src/app/casca/tabelas-em-cartoes.ts` põe os rótulos do modo
   cartão; por isso toda tabela nova avisa `agsus:content-updated` depois de desenhar
-  (`TabelaInfinita` já avisa). `CardDaLista` rola de lado no celular.
+  (`TabelaInfinita` já avisa, e ali desenha 10 cartões por vez, só em "Carregar mais"). `CardDaLista` rola de lado no celular.
 - **Cartão compacto:** com a classe `cartao-compacto` (Editais e Lista de aprovados), os campos vão
   dois a dois e quem rola é a página. A célula com `data-cartao="inteiro"` ocupa a largura; com
   `"fora"`, some do cartão.
