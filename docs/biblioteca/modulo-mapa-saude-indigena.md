@@ -30,6 +30,9 @@ Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-con
 - **Dicas e popups.** `criarMapa` liga `manterDicasDentroDoMapa` (`src/lib/mapas/dica-dentro-do-mapa.ts`):
   perto da borda a dica troca de direção, com largura máxima relativa ao mapa (`.dica-no-mapa`);
   o popup tem `autoPan` com folga, `keepInView` e tamanhos relativos ao mapa.
+- **Bolhas no celular.** Abaixo do zoom 4 (o Brasil no computador) as bolhas e o leque encolhem
+  com o mapa (`escalaDasBolhas`, `src/lib/mapas/mapa-render.ts`); sem isso o leque juntava 24 dos 34
+  DSEIs longe das sedes. Vale também para Projetos.
 - **Cartão da bolha e do losango.** `dicaDaBolha` e `dicaDaCasaiNacional` devolvem, além das
   linhas, `numeros` (editais, vagas, contratadas, ociosas e % preenchidas, `numerosDoCartao`) e
   `preenchimento` (a barra, na cor de `situacaoDoPreenchimento`); `conteudoEmElemento` desenha a

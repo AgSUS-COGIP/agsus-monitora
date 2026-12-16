@@ -131,6 +131,7 @@ import {
 } from "../src/lib/mapas/mapa-saude-indigena/dados-do-mapa.ts";
 import { leafletDoMapa } from "../src/modulos/mapa-saude-indigena/tipos-do-leaflet.ts";
 import { criarLeafletFalso } from "./modulos/leaflet-falso.js";
+import { criarLeque } from "../src/modulos/mapa-saude-indigena/leaflet.ts";
 import {
   BRASIL_BOUNDS,
   boundsDoGeoJson,
@@ -152,6 +153,9 @@ import {
   RAIO_MAXIMO as RAIO_DA_BOLHA,
   RAIO_MAXIMO,
   RAIO_MINIMO,
+  RAIO_MINIMO_NO_CELULAR,
+  escalaDasBolhas,
+  tamanhoNaEscala,
   agruparCoincidentes,
   agruparPorCelula,
   criarRegistroDeDescarte,
@@ -3795,6 +3799,76 @@ bloco("leque-de-marcadores", () => {
       expect(calcularLeque(entrada.map((p) => ({ ...p })))).toEqual(
         calcularLeque(entrada),
       );
+    });
+
+    it("no celular (zoom 3) os grupos são os mesmos do computador (zoom 4)", () => {
+      // Oito sedes do Norte e do Centro-Oeste, em pixels do zoom 4.
+      const computador = [
+        [1285, 2081],
+        [1365, 2083],
+        [1311, 2132],
+        [1320, 2149],
+        [1368, 2181],
+        [1410, 2205],
+        [1454, 2202],
+        [1455, 2230],
+      ].map(([x, y]) => ({ x, y }));
+      const celular = computador.map(({ x, y }) => ({ x: x / 2, y: y / 2 }));
+      const grupos = (pontos, zoom) =>
+        agruparNaTela(pontos, 2 * RAIO_DO_LEQUE * escalaDasBolhas(zoom));
+      expect(grupos(celular, 3)).toEqual(grupos(computador, 4));
+      // Sem a escala, um grupo só arrastava sedes distantes para o mesmo lugar.
+      expect(agruparNaTela(celular).length).toBeLessThan(
+        grupos(celular, 3).length,
+      );
+    });
+
+    it("a bolha encolhe com o mapa pequeno, sem sumir, e volta ao aproximar", () => {
+      const cheio = { radius: RAIO_MAXIMO, weight: 3 };
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(4))).toEqual(cheio);
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(7))).toEqual(cheio);
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(3))).toEqual({
+        radius: RAIO_MAXIMO / 2,
+        weight: 1.5,
+      });
+      expect(
+        tamanhoNaEscala(
+          { radius: RAIO_MINIMO, weight: 1.5 },
+          escalaDasBolhas(2),
+        ),
+      ).toEqual({ radius: RAIO_MINIMO_NO_CELULAR, weight: 1 });
+      expect(escalaDasBolhas(undefined)).toBe(1);
+    });
+
+    it("o mapa aplica a escala a cada zoom, sempre a partir do tamanho cheio", () => {
+      let zoom = 3;
+      let aoZoom;
+      const mapa = {
+        getZoom: () => zoom,
+        latLngToLayerPoint: () => ({ x: 10, y: 10 }),
+        on: (_evento, fn) => {
+          aoZoom = fn;
+        },
+        off: vi.fn(),
+      };
+      const marcador = {
+        options: { radius: 12, weight: 2 },
+        setLatLng: vi.fn(),
+        setStyle: vi.fn((estilo) => Object.assign(marcador.options, estilo)),
+      };
+      const leque = criarLeque({}, mapa, {
+        hasLayer: () => true,
+        removeLayer: vi.fn(),
+      });
+      leque.adicionar(marcador, -3, -60);
+      leque.aplicar();
+      expect(marcador.options).toEqual({ radius: 6, weight: 1 });
+      zoom = 5;
+      aoZoom();
+      expect(marcador.options).toEqual({ radius: 12, weight: 2 });
+      zoom = 3;
+      aoZoom();
+      expect(marcador.options).toEqual({ radius: 6, weight: 1 });
     });
 
     it("ignora pontos sem coordenada de tela", () => {
