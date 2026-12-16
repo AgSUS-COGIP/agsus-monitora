@@ -1235,7 +1235,7 @@ export function criarEstadoDaListaDeAprovados({
           ? await marcarEmOutraLista(campos.emOutraLista)
           : { marcadas: [], falhasDasOutras: [] };
       // Como o banco gravou: matrícula só fica para Contratado, Migração e
-      // Contratado em outra lista.
+      // Contratado em outra lista ou em outro edital.
       aplicarLocal({
         candidatos: comCandidatos([
           {

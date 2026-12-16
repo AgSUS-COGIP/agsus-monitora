@@ -20928,7 +20928,8 @@ begin
   end if;
 
   if v_status is not null and v_status not in (
-    'Convocado', 'Contratado', 'Contratado em outra lista', 'Desistente', 'Migração', 'Documentação Rejeitada'
+    'Convocado', 'Contratado', 'Contratado em outra lista', 'Contratado em outro edital',
+    'Desistente', 'Migração', 'Documentação Rejeitada'
   ) then
     raise exception 'Status invalido' using errcode = '22023';
   end if;
@@ -20950,10 +20951,11 @@ begin
   for update;
   if not found then raise exception 'Candidato nao encontrado'; end if;
 
-  -- Status já definido só o admin muda; do Convocado, quem edita segue o fluxo
-  -- (ou corrige a data), mas voltar a "sem status" continua sendo do admin.
+  -- Status já definido só o admin muda; do Convocado e do Contratado em outro edital
+  -- (que continua na fila), quem edita segue o fluxo (ou corrige a data), mas voltar a
+  -- "sem status" continua sendo do admin.
   if not private.pode_recurso('aprovados', 3) and v_candidato.status is not null
-     and not (v_candidato.status = 'Convocado' and v_status is not null) then
+     and not (v_candidato.status in ('Convocado', 'Contratado em outro edital') and v_status is not null) then
     raise exception 'O status deste candidato ja foi definido. Somente admin pode altera-lo';
   end if;
 
@@ -20985,13 +20987,13 @@ begin
     (select auth.uid()), v_data
   );
 
-  -- Contratado em outra lista guarda a matrícula (a da contratação feita pela
-  -- outra linha), para o histórico mostrar qual é; nele ela é opcional.
+  -- Contratado em outra lista e em outro edital guardam a matrícula (a da contratação
+  -- feita por lá), para o histórico mostrar qual é; neles ela é opcional.
   update public."TB_CANDIDATO_APROVADO"
   set status = v_status,
       processo_sei = nullif(btrim(coalesce(p_processo_sei, '')), ''),
       matricula = case
-        when v_status in ('Contratado', 'Migração', 'Contratado em outra lista') then v_matricula
+        when v_status in ('Contratado', 'Migração', 'Contratado em outra lista', 'Contratado em outro edital') then v_matricula
         else null
       end,
       "DT_CONVOCACAO" = v_data,
@@ -21018,7 +21020,7 @@ $_$;
 -- Name: FUNCTION alterar_status_candidato_aprovado(p_candidato_id uuid, p_status text, p_processo_sei text, p_matricula text, p_data_convocacao date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.alterar_status_candidato_aprovado(p_candidato_id uuid, p_status text, p_processo_sei text, p_matricula text, p_data_convocacao date) IS 'Altera o status de um candidato da lista vigente e ativa (Convocado, Contratado, Contratado em outra lista, Desistente, Migração, Documentação Rejeitada ou nulo), com processo SEI, matrícula (obrigatória em Contratado e Migração; opcional e guardada em Contratado em outra lista) e a data da convocação (Convocado; padrão hoje, nunca futura). Aprovados >= editor na área/edital; status já definido só o admin muda, exceto do Convocado para outro status. Grava TH_CANDIDATO_APROVADO e recalcula os contratados do edital.';
+COMMENT ON FUNCTION public.alterar_status_candidato_aprovado(p_candidato_id uuid, p_status text, p_processo_sei text, p_matricula text, p_data_convocacao date) IS 'Altera o status de um candidato da lista vigente e ativa (Convocado, Contratado, Contratado em outra lista, Contratado em outro edital, Desistente, Migração, Documentação Rejeitada ou nulo), com processo SEI, matrícula (obrigatória em Contratado e Migração; opcional e guardada em Contratado em outra lista e em outro edital) e a data da convocação (Convocado; padrão hoje, nunca futura). Aprovados >= editor na área/edital; status já definido só o admin muda, exceto do Convocado e do Contratado em outro edital para outro status. Grava TH_CANDIDATO_APROVADO e recalcula os contratados do edital.';
 
 --
 -- Name: alterar_status_candidatos_aprovados(uuid[], text, date); Type: FUNCTION; Schema: public; Owner: -
@@ -21043,9 +21045,10 @@ begin
   end if;
   v_admin := private.pode_recurso('aprovados', 3);
   -- Contratado e Migração pedem a matrícula de cada um: só um por vez
-  -- (alterar_status_candidato_aprovado). Contratado em outra lista também.
-  if v_status is not null and v_status not in ('Convocado', 'Desistente', 'Documentação Rejeitada') then
-    raise exception 'Em lote, só Convocado, Desistente, Documentação Rejeitada ou sem status.' using errcode = '22023';
+  -- (alterar_status_candidato_aprovado). Contratado em outra lista também. Contratado em
+  -- outro edital entra no lote: a matrícula é opcional e a que houver fica.
+  if v_status is not null and v_status not in ('Convocado', 'Contratado em outro edital', 'Desistente', 'Documentação Rejeitada') then
+    raise exception 'Em lote, só Convocado, Contratado em outro edital, Desistente, Documentação Rejeitada ou sem status.' using errcode = '22023';
   end if;
   if v_status is null and not v_admin then
     raise exception 'Só o admin de Aprovados deixa candidatos sem status.' using errcode = '42501';
@@ -21085,7 +21088,7 @@ begin
     elsif v_c.status is not distinct from v_status then
       v_ignorados := v_ignorados || jsonb_build_object('candidato_id', v_c.id, 'nome', v_c.nome,
         'motivo', coalesce('Já está como ' || v_c.status, 'Já está sem status'));
-    elsif not v_admin and v_c.status is not null and v_c.status <> 'Convocado' then
+    elsif not v_admin and v_c.status is not null and v_c.status not in ('Convocado', 'Contratado em outro edital') then
       v_ignorados := v_ignorados || jsonb_build_object('candidato_id', v_c.id, 'nome', v_c.nome,
         'motivo', 'Status já definido (' || v_c.status || '): só o admin muda');
     else
@@ -21099,10 +21102,11 @@ begin
       ) values (
         v_c.id, v_c.lista_id, v_c.status, v_status, (select auth.uid()), v_data
       );
-      -- Matrícula só fica em Contratado, Migração e Contratado em outra lista:
-      -- nenhum dos status do lote. O processo SEI fica como estava.
+      -- Dos status do lote, só Contratado em outro edital guarda a matrícula: fica a
+      -- que havia. O processo SEI fica como estava.
       update public."TB_CANDIDATO_APROVADO"
-         set status = v_status, matricula = null, "DT_CONVOCACAO" = v_data,
+         set status = v_status,
+             matricula = case when v_status = 'Contratado em outro edital' then matricula end, "DT_CONVOCACAO" = v_data,
              updated_by = (select auth.uid()), updated_at = now()
        where id = v_c.id;
       v_alterados := v_alterados + 1;
@@ -21134,7 +21138,7 @@ $_$;
 -- Name: FUNCTION alterar_status_candidatos_aprovados(p_candidatos uuid[], p_status text, p_data_convocacao date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.alterar_status_candidatos_aprovados(p_candidatos uuid[], p_status text, p_data_convocacao date) IS 'Status em lote na Lista de aprovados (20261111180000): Convocado (com a data), Desistente, Documentação Rejeitada ou sem status (só admin), até 500 candidatos. As regras de alterar_status_candidato_aprovado candidato a candidato: lista vigente e ativa; status já definido só o admin muda, fora do Convocado; quem não passa volta em ignorados com o motivo. Contratado e Migração ficam de fora (matrícula de cada um). Histórico em TH_CANDIDATO_APROVADO; o processo SEI fica. Aprovados editor.';
+COMMENT ON FUNCTION public.alterar_status_candidatos_aprovados(p_candidatos uuid[], p_status text, p_data_convocacao date) IS 'Status em lote na Lista de aprovados (20261111180000): Convocado (com a data), Contratado em outro edital (20261216150000; a matrícula que houver fica), Desistente, Documentação Rejeitada ou sem status (só admin), até 500 candidatos. As regras de alterar_status_candidato_aprovado candidato a candidato: lista vigente e ativa; status já definido só o admin muda, fora do Convocado e do Contratado em outro edital; quem não passa volta em ignorados com o motivo. Contratado e Migração ficam de fora (matrícula de cada um). Histórico em TH_CANDIDATO_APROVADO; o processo SEI fica. Aprovados editor.';
 
 --
 -- Name: analises_make_chave_natural(text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -34809,7 +34813,7 @@ begin
   loop
     if not v_c.vigente or not v_c.ativo then
       v_ignorados := v_ignorados || jsonb_build_object('candidato_id', v_c.id, 'nome', v_c.nome, 'motivo', 'Lista inativa ou substituída');
-    elsif v_c.status is not null and v_c.status <> 'Convocado' then
+    elsif v_c.status is not null and v_c.status not in ('Convocado', 'Contratado em outro edital') then
       v_ignorados := v_ignorados || jsonb_build_object('candidato_id', v_c.id, 'nome', v_c.nome, 'motivo', 'Já está como ' || v_c.status);
     else
       insert into public."TH_CANDIDATO_APROVADO"(
@@ -34852,7 +34856,7 @@ $_$;
 -- Name: FUNCTION marcar_candidatos_convocados(p_candidatos uuid[], p_data_convocacao date, p_carta uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.marcar_candidatos_convocados(p_candidatos uuid[], p_data_convocacao date, p_carta uuid) IS 'Marca como Convocado (com a data; padrão hoje, nunca futura) os candidatos sem status ou já convocados, de listas vigentes e ativas — os demais voltam em ignorados com o motivo. Com p_carta, liga a alteração à carta emitida (TH_CANDIDATO_APROVADO.CO_CARTA_CONVOCACAO e RL_CARTA_CANDIDATO.DT_CONVOCACAO_MARCADA). Aprovados >= editor na área/edital de todos; até 500 por vez.';
+COMMENT ON FUNCTION public.marcar_candidatos_convocados(p_candidatos uuid[], p_data_convocacao date, p_carta uuid) IS 'Marca como Convocado (com a data; padrão hoje, nunca futura) os candidatos sem status, já convocados ou contratados em outro edital (continuam na fila, 20261216150000), de listas vigentes e ativas — os demais voltam em ignorados com o motivo. Com p_carta, liga a alteração à carta emitida (TH_CANDIDATO_APROVADO.CO_CARTA_CONVOCACAO e RL_CARTA_CANDIDATO.DT_CONVOCACAO_MARCADA). Aprovados >= editor na área/edital de todos; até 500 por vez.';
 
 --
 -- Name: marcar_edital_critico(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
@@ -41152,7 +41156,7 @@ CREATE FUNCTION public.registrar_exportacao_aprovados(p_area text, p_formato tex
 declare
   c_situacoes constant text[] := array[
     '__sem_status__', 'Convocado', 'Contratado', 'Contratado em outra lista',
-    'Desistente', 'Migração', 'Documentação Rejeitada'];
+    'Contratado em outro edital', 'Desistente', 'Migração', 'Documentação Rejeitada'];
   v_area text := lower(btrim(coalesce(p_area, '')));
   v_formato text := upper(btrim(coalesce(p_formato, '')));
   v_conteudo text := upper(btrim(coalesce(p_conteudo, 'LISTA')));
@@ -47941,7 +47945,7 @@ CREATE TABLE public."TB_CANDIDATO_APROVADO" (
     observacao_status text,
     CONSTRAINT "CK_CANDAPROVADO_DTCONVOCACAO" CHECK (((("DT_CONVOCACAO" IS NULL) OR (status IS NOT NULL)) AND ((status IS DISTINCT FROM 'Convocado'::text) OR ("DT_CONVOCACAO" IS NOT NULL)))),
     CONSTRAINT "CK_CANDAPROVADO_TPSITUACAO" CHECK ((("TP_SITUACAO_CLASSIFICACAO" IS NULL) OR (("TP_SITUACAO_CLASSIFICACAO")::text = ANY (ARRAY[('VAGA'::character varying)::text, ('CR'::character varying)::text])))),
-    CONSTRAINT "CK_CANDIDATO_APROVADO_STATUS" CHECK (((status IS NULL) OR (status = ANY (ARRAY['Convocado'::text, 'Contratado'::text, 'Contratado em outra lista'::text, 'Desistente'::text, 'Migração'::text, 'Documentação Rejeitada'::text])))),
+    CONSTRAINT "CK_CANDIDATO_APROVADO_STATUS" CHECK (((status IS NULL) OR (status = ANY (ARRAY['Convocado'::text, 'Contratado'::text, 'Contratado em outra lista'::text, 'Contratado em outro edital'::text, 'Desistente'::text, 'Migração'::text, 'Documentação Rejeitada'::text])))),
     CONSTRAINT lista_aprovados_classificacao_check CHECK (((classificacao IS NULL) OR (classificacao > 0))),
     CONSTRAINT lista_aprovados_importado_campos_check CHECK (((sub_judice IS TRUE) OR ((NULLIF(btrim(codigo_vaga), ''::text) IS NOT NULL) AND (classificacao IS NOT NULL) AND (NULLIF(btrim(modalidade), ''::text) IS NOT NULL)))),
     CONSTRAINT lista_aprovados_matricula_status_check CHECK (((status <> ALL (ARRAY['Contratado'::text, 'Migração'::text])) OR (NULLIF(btrim(matricula), ''::text) IS NOT NULL))),
@@ -47952,7 +47956,7 @@ CREATE TABLE public."TB_CANDIDATO_APROVADO" (
 -- Name: COLUMN "TB_CANDIDATO_APROVADO".status; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public."TB_CANDIDATO_APROVADO".status IS 'Situação do candidato: Convocado (chamado para a contratação, aguardando apresentação e documentos; leva DT_CONVOCACAO), Contratado, Contratado em outra lista (fixado pela equipe: a mesma pessoa foi contratada pela outra linha do edital, ampla ou cota; não conta nos contratados nem ocupa vaga), Desistente, Migração ou Documentação Rejeitada. Nulo = sem status. Contratados (Seleção e KPIs) são Contratado e Migração, menos os Contratado que o instantâneo TB_CONTRATACAO_APROVADO dá como em outra lista.';
+COMMENT ON COLUMN public."TB_CANDIDATO_APROVADO".status IS 'Situação do candidato: Convocado (chamado para a contratação, aguardando apresentação e documentos; leva DT_CONVOCACAO), Contratado, Contratado em outra lista (fixado pela equipe: a mesma pessoa foi contratada pela outra linha do edital, ampla ou cota; não conta nos contratados nem ocupa vaga), Contratado em outro edital (já trabalha na AgSUS por outro edital: não conta nos contratados deste, continua na fila e pode ser convocado), Desistente, Migração ou Documentação Rejeitada. Nulo = sem status. Contratados (Seleção e KPIs) são Contratado e Migração, menos os Contratado que o instantâneo TB_CONTRATACAO_APROVADO dá como em outra lista.';
 
 --
 -- Name: COLUMN "TB_CANDIDATO_APROVADO".alterado_judicialmente; Type: COMMENT; Schema: public; Owner: -
@@ -48024,7 +48028,7 @@ COMMENT ON CONSTRAINT "CK_CANDAPROVADO_TPSITUACAO" ON public."TB_CANDIDATO_APROV
 -- Name: CONSTRAINT "CK_CANDIDATO_APROVADO_STATUS" ON "TB_CANDIDATO_APROVADO"; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON CONSTRAINT "CK_CANDIDATO_APROVADO_STATUS" ON public."TB_CANDIDATO_APROVADO" IS 'Status válidos (Fim de Fila saiu em 20261005180000; Contratado em outra lista entrou em 20261024120000).';
+COMMENT ON CONSTRAINT "CK_CANDIDATO_APROVADO_STATUS" ON public."TB_CANDIDATO_APROVADO" IS 'Status válidos (Fim de Fila saiu em 20261005180000; Contratado em outra lista entrou em 20261024120000; Contratado em outro edital, em 20261216150000).';
 
 --
 -- Name: VW_APROVADO_ANTES_DA_DECISAO; Type: VIEW; Schema: painel; Owner: -

@@ -200,7 +200,8 @@ vaga —, sem mudar o status gravado.
 
 - Regra: `python/monitora/aprovados/contratacao.py` (versão 2). Linha **alcançada** = a posição dela
   está dentro do que a convocação daquela vaga já chamou (a maior posição com status entre os
-  outros candidatos da vaga, sem as linhas em conflito). Uma só alcançada → ela; mais de uma → a de
+  outros candidatos da vaga, sem as linhas em conflito nem as já "em outra lista" ou "Contratado
+  em outro edital", que continua na fila). Uma só alcançada → ela; mais de uma → a de
   ampla concorrência; nenhuma, ou mais de uma de ampla → vale a **única linha com a admissão
   conciliada com o RH** (`admitido` na leitura, de `TB_ADMISSAO_CONCILIADA`; motivo
   `ADMISSAO_NO_RH`, versão 2, migration `20261116170000`); sem ela, ou com mais de uma →

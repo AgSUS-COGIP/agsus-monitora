@@ -744,6 +744,17 @@ class Aprovados(unittest.TestCase):
         regras.conferir_aprovados(dados, CONTEXTO, ac)
         self.assertEqual(_avisos(ac), {})
 
+    def test_admitido_e_contratado_em_outro_edital_nao_e_status_desatualizado(self):
+        # A admissão é a do outro edital (20261216150000): nada a corrigir nesta linha.
+        dados = {
+            "candidatos": [
+                {"id": "c1", "edital": E1, "area": "sede", "status": "Contratado em outro edital", "admitido": True},
+            ],
+        }
+        ac = regras.Acumulador({e["id"]: e for e in CONTEXTO["editais"]})
+        regras.conferir_aprovados(dados, CONTEXTO, ac)
+        self.assertEqual(_avisos(ac), {})
+
     def test_sem_a_chave_vinculo_nao_ha_aviso(self):
         # Leitura de antes de 20261024090000 (sem o hash da matrícula): não dá para afirmar duas
         # contratações, então nenhum dos dois avisos sai (e os abertos se resolvem na rodada).

@@ -28,7 +28,7 @@ export interface LinhaDaConvocacao<
   reservasEfetivas: string[];
   /** Saiu da fila (Desistente, Documentação Rejeitada, repetido no edital): fica no lugar, sem vaga. */
   saiu?: boolean;
-  /** "Contratado em outra lista" por outro edital: continua na fila e pode ser chamado. */
+  /** "Contratado em outra lista" sem outra linha contratada no edital: é de outro edital e continua na fila. */
   contratadoEmOutroEdital?: boolean;
   /** A vaga imediata que a linha herdou de quem saiu. */
   noLugarDe?: { nome: string; posicao: number } | null;
