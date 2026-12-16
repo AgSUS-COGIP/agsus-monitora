@@ -19,6 +19,7 @@ import {
   EVENTO_DO_FUNDO,
   MODO_SIMPLES,
   modoDesejadoDoFundo,
+  readStoredMode,
   type ModoDoFundo,
 } from "../../modules/map-base-layer-switcher.ts";
 import { carregarContornos, podeFlutuar } from "./leaflet.ts";
@@ -49,8 +50,14 @@ const PANE_DO_REALCE = "agsus-mapa-simples-realce";
 const CHAVE_DO_COLORIR = "agsus_mapa_simples_colorir_v2";
 
 /* O modo do fundo do mapa: o pedido ao seletor e, depois, cada troca avisada. */
-export function usarModoDoFundo(mapa: MapaDoPainel | null): ModoDoFundo {
-  const [modo, definirModo] = useState<ModoDoFundo>("map");
+export function usarModoDoFundo(
+  mapa: MapaDoPainel | null,
+  idDoMapa: string,
+): ModoDoFundo {
+  // Antes de o mapa existir, o modo guardado: a legenda certa entra de saída.
+  const [modo, definirModo] = useState<ModoDoFundo>(() =>
+    readStoredMode(idDoMapa === "map"),
+  );
   useEffect(() => {
     if (!mapa) return undefined;
     definirModo(modoDesejadoDoFundo(mapa));

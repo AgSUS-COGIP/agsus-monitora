@@ -20,6 +20,10 @@ Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-con
   sair (botão ou Esc). Nada fica por cima do desenho além do
   zoom, da escala e dos créditos: os botões do fundo e das Terras Indígenas vão na faixa acima
   (`src/lib/mapas/controles-fora-do-mapa.ts`) e a legenda, na faixa embaixo.
+- **O mapa abre parado.** As duas faixas são montadas antes do Leaflet, com a legenda do fundo
+  guardado (`usarModoDoFundo`), para a altura do desenho não mudar depois; e a moldura que cresce
+  sobe o zoom mínimo sem animar (`liberarZoomParaCaber`, `guarda-do-mapa.ts`). Para conferir, meça
+  o maior `path` do mapa quadro a quadro na abertura: ele aparece uma vez e não muda.
 - **Não há editor de coordenadas neste mapa.** Os pontos vêm do SIGEPSI e se corrigem lá. O editor
   comum ([[coordenadas]]) é só do mapa de Projetos. `TopoDoMapa` e `classesDoPainel`
   (`painel-do-mapa.tsx`) aceitam `modo` opcional.

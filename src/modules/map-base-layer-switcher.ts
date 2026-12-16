@@ -695,7 +695,7 @@ function dispatchFallback(map: MapaComSeletor) {
   "Mapa DSEIs" e os outros no "Mapa"; o "Mapa DSEIs" guardado vale só onde o
   mapa o oferece.
 */
-function readStoredMode(aceitaSimples = false): ModoDoFundo {
+export function readStoredMode(aceitaSimples = false): ModoDoFundo {
   const padrao = aceitaSimples ? MODO_SIMPLES : MODE_MAP;
   try {
     const guardado = localStorage.getItem(STORAGE_KEY);

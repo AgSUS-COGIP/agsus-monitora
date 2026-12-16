@@ -676,6 +676,16 @@ bloco("guarda-do-mapa-depois-do-remove", () => {
       expect(mapa.invalidateSize).not.toHaveBeenCalled();
     });
 
+    it("encerra o zoom animado ao sair do mapa no meio dele", async () => {
+      const { protegerMapa } =
+        await import("../src/modulos/mapa-saude-indigena/guarda-do-mapa.ts");
+      protegerMapa(window.L, mapa);
+
+      mapa._animatingZoom = true;
+      mapa.disparar("unload");
+      expect(mapa._animatingZoom).toBe(false);
+    });
+
     it("continua a estabilizar enquanto o mapa existe", async () => {
       const { protegerMapa } =
         await import("../src/modulos/mapa-saude-indigena/guarda-do-mapa.ts");
@@ -741,6 +751,36 @@ bloco("guarda-do-mapa-depois-do-remove", () => {
       expect(limites.getSouth()).toBe(-3.1);
       expect(limites.getNorth()).toBe(-3.1);
       expect(opcoes.maxZoom).toBe(11);
+    });
+
+    it("moldura que cresce aproxima sem animar (o mapa não mexe sozinho)", async () => {
+      const setView = mapa.setView;
+      const setMinZoom = vi.fn();
+      let altura = 420;
+      Object.assign(mapa, {
+        _loaded: true,
+        options: { enquadramentoProprio: true },
+        setMinZoom,
+        getCenter: () => [-14, -54],
+        getZoom: () => 3.5,
+        getSize: () => ({ x: 840, y: altura }),
+      });
+      const { protegerMapa } =
+        await import("../src/modulos/mapa-saude-indigena/guarda-do-mapa.ts");
+      protegerMapa(window.L, mapa);
+      setView.mockClear();
+
+      altura = 620;
+      mapa.disparar("resize");
+      const minimo = setMinZoom.mock.calls.at(-1)[0];
+      expect(minimo).toBeGreaterThan(3.5);
+      expect(setView).toHaveBeenCalledWith([-14, -54], minimo, {
+        animate: false,
+      });
+      // Antes de subir o mínimo: depois, o Leaflet já teria começado a animar.
+      expect(setView.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        setMinZoom.mock.invocationCallOrder.at(-1),
+      );
     });
 
     it("não troca o nome que o mapa já tem", async () => {
@@ -2431,6 +2471,19 @@ bloco("modulos/mapa-de-projetos", () => {
       expect(ponto.dica).toBeInstanceOf(HTMLElement);
       expect(ponto.dica).not.toBe(ponto.popup);
       expect(ponto.ouvintes("popupopen")).toBe(1);
+    });
+
+    it("a legenda já ocupa o lugar dela quando o mapa é criado", async () => {
+      const criar = leaflet.L.map;
+      const legendas = [];
+      leaflet.L.map = (...args) => {
+        legendas.push(host.querySelectorAll(".mapa-si-legenda--faixa").length);
+        return criar(...args);
+      };
+      const { carregador } = await carregadorCom(PROJETOS);
+      await montar({ carregador });
+      expect(legendas.length).toBeGreaterThan(0);
+      expect(legendas.every((quantas) => quantas === 1)).toBe(true);
     });
 
     it("a legenda, embaixo do mapa, mostra a cor e o nome de cada projeto", async () => {
