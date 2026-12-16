@@ -25,6 +25,9 @@ pagina-do-edital.css  só o que é desta tela; o resto vem de src/ui/
 - O pedaço do endereço é o número do edital ("105-2026"; "091-2026" vale como 91/2026). Dois
   editais de mesmo número na área: o endereço de cada um passa a ser o id do monitoramento, e o
   número abre a escolha entre eles (`enderecoDoEdital`, `editalDoEndereco`).
+- As Regras do edital e as telas da seleção (Triagem, Avaliação documental, Entrevistas e
+  Classificação) também aceitam o número no endereço: `idDoEditalPedido`
+  (`src/lib/editais/edital-na-lista.ts`) acha o id na lista da tela; fora dela, avisa.
 - A rota tem `editalObrigatorio` (`src/lib/navegacao/rotas.ts`): sem edital não é rota, e o edital
   fica no endereço depois de aberto (as outras telas com edital o esquecem). A página não vira a
   tela de entrada guardada.

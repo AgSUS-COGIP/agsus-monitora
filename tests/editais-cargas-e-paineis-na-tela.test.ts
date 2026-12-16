@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import RegrasPeloEndereco from "../src/modulos/regras-do-edital/pelo-endereco.tsx";
 import { bloco } from "./apoio/bloco.ts";
 import { act, createElement, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -8390,5 +8391,73 @@ bloco("modulos/pagina-do-edital", () => {
       expect(navigate).toHaveBeenLastCalledWith("edital", { edital: "outro" });
       expect(abrirPaginaDoEdital(LINHAS[0]!, LINHAS, {})).toBe(false);
     });
+  });
+});
+
+bloco("modulos/regras-do-edital/pelo-endereco", () => {
+  /* O endereço das Regras traz o id ou o número do edital; as etapas usam o id. */
+  const EDITAIS = [
+    { id: "e1", edital: "105/2026", unidade: "DSEI Fictício" },
+    { id: "e2", edital: "07/2026", unidade: "" },
+  ];
+  let raiz: Root | null = null;
+
+  afterEach(async () => {
+    await act(async () => raiz?.unmount());
+    raiz = null;
+    document.body.replaceChildren();
+  });
+
+  async function montar(pedido: string, carregado = true) {
+    const caixa = document.createElement("div");
+    document.body.append(caixa);
+    const nova = createRoot(caixa);
+    raiz = nova;
+    const aoMudarEtapa = vi.fn();
+    const aoVoltar = vi.fn();
+    await act(async () =>
+      nova.render(
+        createElement(RegrasPeloEndereco, {
+          pedido,
+          editais: carregado ? EDITAIS : [],
+          carregado,
+          tituloDe: (id: string) =>
+            EDITAIS.find((ed) => ed.id === id)?.edital ?? "",
+          etapa: "triagem",
+          supabase: null,
+          aoMudarEtapa,
+          aoVoltar,
+          aprovados: async () => null,
+        }),
+      ),
+    );
+    return { caixa, aoMudarEtapa, aoVoltar };
+  }
+
+  it("pelo número ou pelo id, abre as Regras do mesmo edital", async () => {
+    const peloNumero = await montar("105-2026");
+    expect(peloNumero.caixa.querySelector("h2")?.textContent).toBe(
+      "Regras do edital 105/2026",
+    );
+    await act(async () => raiz?.unmount());
+    const peloId = await montar("e1");
+    expect(peloId.caixa.querySelector("h2")?.textContent).toBe(
+      "Regras do edital 105/2026",
+    );
+  });
+
+  it("número fora da lista: avisa em português e leva aos editais", async () => {
+    const { caixa, aoVoltar } = await montar("99-2026");
+    expect(caixa.textContent).toContain(
+      "O edital 99/2026 não está disponível aqui.",
+    );
+    const botao = caixa.querySelector("button");
+    await act(async () => botao?.click());
+    expect(aoVoltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("espera a lista carregar antes de dizer que não achou", async () => {
+    const { caixa } = await montar("105-2026", false);
+    expect(caixa.textContent).not.toContain("não está disponível");
   });
 });

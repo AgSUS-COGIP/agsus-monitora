@@ -6970,7 +6970,7 @@ bloco("app/usar-filtros-na-url", () => {
   });
 
   describe("usarLojaNaUrl e usarEditalNaUrl", () => {
-    const EDITAIS = [{ id: "e1" }, { id: "e2" }];
+    const EDITAIS = [{ id: "e1" }, { id: "e2", edital: "105/2026" }];
 
     function criarLoja(inicial: string) {
       let valor = inicial;
@@ -7019,6 +7019,14 @@ bloco("app/usar-filtros-na-url", () => {
       );
       expect(loja.escolher).toHaveBeenCalledWith("e2");
       expect(url()).toBe(`${TRIAGEM}?edital=e2&aba=pessoas`);
+    });
+
+    it("o link com o número do edital abre o edital", async () => {
+      history.replaceState(null, "", `${TRIAGEM}?edital=105-2026`);
+      const loja = criarLoja("e1");
+      await montar(h(Tela, { loja, carregado: true }));
+      expect(loja.escolher).toHaveBeenCalledWith("e2");
+      expect(location.search).toBe("?edital=e2");
     });
 
     it("edital fora da lista não abre; a URL fica com o da loja", async () => {

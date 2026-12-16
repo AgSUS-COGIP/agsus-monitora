@@ -80,7 +80,6 @@ import type {
 import { importarComRecarga } from "../../lib/carga/importar-com-recarga.ts";
 import { BlocosEsqueleto } from "../../ui/index.ts";
 import { etapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
-import type { EtapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
 import type { ClienteDasRegras } from "../regras-do-edital/regras-do-edital.tsx";
 import type { EstadoDosAprovados } from "../aprovados/tipos-do-estado.ts";
 
@@ -106,7 +105,7 @@ const EncerradosDoCronograma = lazy(
   ),
 );
 const RegrasDoEdital = lazy(
-  importarComRecarga(() => import("../regras-do-edital/regras-do-edital.tsx")),
+  importarComRecarga(() => import("../regras-do-edital/pelo-endereco.tsx")),
 );
 /*
   "Lista de aprovados" de um edital: o modal é da tela da Lista de aprovados
@@ -666,25 +665,25 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
   }, [regras, fecharModal]);
 
   if (regras) {
-    const { edital: id } = regras;
-    const etapa = etapaDasRegras(regras.etapa);
-    const linha = linhas.find((l) => String(l.id) === id);
-    const noResumo = doResumo.resumo.find((r) => String(r.id ?? "") === id);
-    const titulo =
-      String(noResumo?.edital ?? "").trim() ||
-      [linha?.edital, linha?.unidade].filter(Boolean).join(" · ");
+    const tituloDe = (id: string) => {
+      const linha = linhas.find((l) => String(l.id) === id);
+      const noResumo = doResumo.resumo.find((r) => String(r.id ?? "") === id);
+      return (
+        String(noResumo?.edital ?? "").trim() ||
+        [linha?.edital, linha?.unidade].filter(Boolean).join(" · ")
+      );
+    };
     return (
       <Suspense fallback={<BlocosEsqueleto quantos={3} />}>
         <RegrasDoEdital
-          key={id}
-          editalId={id}
-          titulo={titulo}
-          etapa={etapa}
+          pedido={regras.edital}
+          editais={linhas}
+          carregado={carregado}
+          tituloDe={tituloDe}
+          etapa={etapaDasRegras(regras.etapa)}
           supabase={estado.clienteDasRegras() as ClienteDasRegras | null}
           toast={estado.toast}
-          aoMudarEtapa={(nova: EtapaDasRegras) =>
-            navegacao.abrirRegrasDoEdital(id, nova)
-          }
+          aoMudarEtapa={navegacao.abrirRegrasDoEdital}
           aoVoltar={navegacao.fecharRegrasDoEdital}
           aprovados={lojaDosAprovados}
         />

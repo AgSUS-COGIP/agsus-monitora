@@ -53,6 +53,7 @@ import {
   EstadoVazio,
   Segmentado,
 } from "../../ui/index.ts";
+import { abrirEditalPedido } from "../../lib/editais/edital-na-lista.ts";
 import type { AcaoDoMenu } from "../../ui/index.ts";
 import { criarEstadoDaConducao } from "./estado-da-conducao.ts";
 import { criarCopiasDaConducao } from "../../app/copias-da-conducao.ts";
@@ -717,7 +718,13 @@ export function criarConducaoDeEntrevistas({
     async abrirEdital(id: string) {
       visoes.definir("fila");
       conducao.abrirFicha(null);
-      if (conducao.obter().editalId !== id) await conducao.abrirEdital(id);
+      await abrirEditalPedido(
+        id,
+        conducao.obter().editais.lista,
+        async (achado) =>
+          conducao.obter().editalId === achado || conducao.abrirEdital(achado),
+        toast,
+      );
     },
   };
 }

@@ -83,6 +83,7 @@ import {
   normalizarModelo,
 } from "../carta-de-convocacao/modelo-de-convocacao.ts";
 import { montarListaDeConvocacao } from "../lista-convocacao-rules.ts";
+import { vagaECargo } from "../vaga-e-cargo.ts";
 
 export type TipoDoDocumento = "APROVADOS" | "CONVOCADOS";
 
@@ -573,32 +574,6 @@ interface PessoaDaVaga {
   linhas: CandidatoDoDocumento[];
   reservas: Set<string>;
   imediata: boolean;
-}
-
-/* "Cargo 31: Assistente – Sede" → "cargo 31 assistente sede" (para comparar). */
-const semPontuacao = (valor: string) =>
-  valor
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-/**
- * O código da vaga e o cargo, sem repetir: em editais da SEDE e de Projetos o
- * "código" já é o título inteiro do cargo ("CARGO 31: ASSISTENTE DE PROJETO –
- * … – SEDE AGSUS"), igual ao cargo ou contido nele; aí sai um texto só.
- */
-export function vagaECargo(codigo: unknown, cargo: unknown): string[] {
-  const c = texto(codigo);
-  const g = texto(cargo);
-  const nc = semPontuacao(c);
-  const ng = semPontuacao(g);
-  if (!nc) return g ? [g] : [];
-  if (!ng) return [c];
-  if (ng.includes(nc)) return [g];
-  if (nc.includes(ng)) return [c];
-  return [c, g];
 }
 
 /** "VAGA 40101 - ENFERMEIRO - POLO X/PA - 2 VAGAS (1 AC, 1 PP)". */

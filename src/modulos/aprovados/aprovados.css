@@ -9,6 +9,11 @@
 .ui-tabela-rolagem table.approved-table {
   min-width: 920px;
 }
+/* Os nomes dos indicadores daqui são longos ("Contratados em outro edital"):
+   com mais largura por cartão, nenhum sai cortado (.ui-kpis em ui.css). */
+.ui-kpis.approved-kpis {
+  --kpis-minimo: 176px;
+}
 .approved-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

@@ -37,6 +37,7 @@ import {
   Segmentado,
 } from "../../ui/index.ts";
 import {
+  abrirEditalPedido,
   rotuloDoEscolhido,
   situacaoDoEscolhido,
 } from "../../lib/editais/edital-na-lista.ts";
@@ -434,7 +435,13 @@ export function criarClassificacao({
       return estado.carregar(String(areaAtual() ?? "").trim());
     },
     /* O edital do endereço ("Ir para…" com edital), depois da carga. */
-    abrirEdital: (edital: string) => estado.escolherEdital(edital),
+    abrirEdital: (edital: string) =>
+      abrirEditalPedido(
+        edital,
+        estado.obter().editais,
+        estado.escolherEdital,
+        toast,
+      ),
     /* ?visao=agenda ("Editar na Classificação › Agenda"): abre nessa aba. */
     abrirVisao: (visao: string) => visaoPedida.pedir(visao),
   };

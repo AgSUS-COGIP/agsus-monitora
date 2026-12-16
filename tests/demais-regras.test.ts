@@ -212,6 +212,8 @@ import {
   EDITAL_FORA_DA_LISTA,
   rotuloDoEscolhido,
   situacaoDoEscolhido,
+  abrirEditalPedido,
+  idDoEditalPedido,
 } from "../src/lib/editais/edital-na-lista.ts";
 import {
   revogacaoNaSaida,
@@ -8608,6 +8610,32 @@ bloco("lib/edital-na-lista", () => {
   it("sem edital aberto, nada", () => {
     expect(situacaoDoEscolhido(EDITAIS, "", true)).toBe("nenhum");
     expect(rotuloDoEscolhido(null, null, true)).toBe("");
+  });
+
+  it("o número no endereço vira o id; o id volta como veio", () => {
+    expect(idDoEditalPedido("03-2025", EDITAIS)).toBe("e1");
+    expect(idDoEditalPedido("7-2026", EDITAIS)).toBe("e2");
+    expect(idDoEditalPedido("e9", EDITAIS)).toBe("e9");
+  });
+
+  it("número fora da lista, ou de dois editais, não vai ao banco", () => {
+    expect(idDoEditalPedido("99-2026", EDITAIS)).toBe("");
+    expect(
+      idDoEditalPedido("03-2025", [...EDITAIS, { id: "e3", edital: "3/2025" }]),
+    ).toBe("");
+  });
+
+  it("abre pelo número; sem achar, avisa em português e não abre", () => {
+    const abrir = vi.fn((id: string) => id);
+    const avisar = vi.fn();
+    expect(abrirEditalPedido("03-2025", EDITAIS, abrir, avisar)).toBe("e1");
+    expect(avisar).not.toHaveBeenCalled();
+    expect(abrirEditalPedido("99-2026", EDITAIS, abrir, avisar)).toBe(false);
+    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(avisar).toHaveBeenCalledWith(
+      "O edital 99/2026 não está disponível aqui. Escolha na lista.",
+      "warning",
+    );
   });
 });
 
