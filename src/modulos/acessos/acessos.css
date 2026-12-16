@@ -615,6 +615,17 @@ td.acessos-vazio {
   top: auto;
   font-size: var(--text-body);
 }
+/* No celular (mobile-table-cards.css) o cartão ocupa a largura da tela. */
+@media (max-width: 900px) {
+  .acessos-tabela table.mobile-card-table {
+    width: 100%;
+  }
+  .acessos-tabela table.mobile-card-table tbody th {
+    display: block;
+    height: auto;
+    max-width: none;
+  }
+}
 .acessos-tabela th,
 .acessos-tabela td {
   height: 56px;

@@ -54,6 +54,7 @@ import {
   resumirQuadro,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
+import { tituloDaVaga } from "../../lib/aprovados/vaga-e-cargo.ts";
 import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
 import {
@@ -289,10 +290,7 @@ function CabecalhoDoGrupo({
   return (
     <div className="convocacao-grupo">
       <div className="convocacao-grupo-copy">
-        <strong>
-          {grupo.codigoVaga || "Sem código de vaga"} ·{" "}
-          {grupo.cargo || "Cargo não informado"}
-        </strong>
+        <strong>{tituloDaVaga(grupo.codigoVaga, grupo.cargo)}</strong>
         <small>
           {grupo.edital || "Edital"}
           {grupo.unidade ? ` · ${grupo.unidade}` : ""} — {imediatas}

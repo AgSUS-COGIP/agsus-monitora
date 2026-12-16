@@ -78,7 +78,11 @@ import type {
   OpcoesDoEstadoDoNucleo,
 } from "./estado.ts";
 import { importarComRecarga } from "../../lib/carga/importar-com-recarga.ts";
-import { BlocosEsqueleto } from "../../ui/index.ts";
+import { BlocosEsqueleto, EstadoVazio } from "../../ui/index.ts";
+import {
+  avisoDoEditalForaDaLista,
+  idDoEditalPedido,
+} from "../../lib/editais/edital-na-lista.ts";
 import { etapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
 import type { EtapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
 import type { ClienteDasRegras } from "../regras-do-edital/regras-do-edital.tsx";
@@ -666,7 +670,23 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
   }, [regras, fecharModal]);
 
   if (regras) {
-    const { edital: id } = regras;
+    // O endereço aceita o número do edital ("105-2026"); as etapas usam o id.
+    const id = idDoEditalPedido(regras.edital, linhas);
+    if (!id)
+      return carregado ? (
+        <EstadoVazio>
+          {avisoDoEditalForaDaLista(regras.edital)}{" "}
+          <button
+            type="button"
+            className="btn outline small"
+            onClick={navegacao.fecharRegrasDoEdital}
+          >
+            Ver os editais
+          </button>
+        </EstadoVazio>
+      ) : (
+        <BlocosEsqueleto quantos={3} />
+      );
     const etapa = etapaDasRegras(regras.etapa);
     const linha = linhas.find((l) => String(l.id) === id);
     const noResumo = doResumo.resumo.find((r) => String(r.id ?? "") === id);

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { tituloDaVaga, vagaECargo } from "../src/lib/aprovados/vaga-e-cargo.ts";
 import { bloco } from "./apoio/bloco.ts";
 import {
   buscaDaCentralDasEntrevistas,
@@ -6050,16 +6051,26 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
   });
 
   describe("vaga e cargo sem repetir", () => {
+    it("o título da vaga na Convocação não repete o cargo e diz o que falta", () => {
+      const titulo = "CARGO 1: ASSISTENTE DE PROJETO – SEDE AGSUS";
+      expect(tituloDaVaga(titulo, titulo)).toBe(titulo);
+      expect(tituloDaVaga("40101", "Enfermeiro")).toBe("40101 · Enfermeiro");
+      expect(tituloDaVaga("", "Enfermeiro")).toBe(
+        "Sem código de vaga · Enfermeiro",
+      );
+      expect(tituloDaVaga("40101", "")).toBe("40101 · Cargo não informado");
+    });
+
     it("o código que já é o título do cargo (SEDE, Projetos) sai uma vez", () => {
       const titulo =
         "CARGO 31: ASSISTENTE DE PROJETO – UINFRA – ENGENHEIRO – SEDE AGSUS";
-      expect(documentos.vagaECargo(titulo, titulo)).toEqual([titulo]);
-      expect(documentos.vagaECargo("Cargo 31", titulo)).toEqual([titulo]);
-      expect(documentos.vagaECargo("40101", "Enfermeiro")).toEqual([
+      expect(vagaECargo(titulo, titulo)).toEqual([titulo]);
+      expect(vagaECargo("Cargo 31", titulo)).toEqual([titulo]);
+      expect(vagaECargo("40101", "Enfermeiro")).toEqual([
         "40101",
         "Enfermeiro",
       ]);
-      expect(documentos.vagaECargo("", "Enfermeiro")).toEqual(["Enfermeiro"]);
+      expect(vagaECargo("", "Enfermeiro")).toEqual(["Enfermeiro"]);
 
       const daSede = { ...base, codigo_vaga: titulo, cargo: titulo };
       const convocados = documentos.documentoDosConvocados({

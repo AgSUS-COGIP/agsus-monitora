@@ -1325,6 +1325,8 @@
   }
   .avd-analise .avd-ficha-barra {
     padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+    /* O `padding` acima apaga o recuo da arara da Aya: repete aqui. */
+    padding-right: calc(var(--space-2) + var(--aya-reserva, 0px));
   }
   .avd-analise .avd-ficha-barra .btn {
     min-height: 32px;
@@ -2035,9 +2037,12 @@
     flex-wrap: nowrap;
     gap: var(--space-2);
     padding-left: var(--space-3);
+    /* O canto da arara da Aya, menor no celular. */
+    padding-right: calc(var(--space-2) + var(--space-12));
   }
+  /* O estado cede o lugar aos botões (o texto sai com reticências). */
   .avd-ficha-andamento {
-    flex: 1 1 auto;
+    flex: 1 1 0;
   }
   .avd-ficha-barra-acoes {
     flex: 0 1 auto;

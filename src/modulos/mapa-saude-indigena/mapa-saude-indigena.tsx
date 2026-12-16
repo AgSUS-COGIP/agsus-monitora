@@ -401,7 +401,7 @@ export function MapaSaudeIndigena({
             </div>
           ) : null}
           <p className="mapa-si-resumo__fonte">
-            Unidades: SIGEPSI. Editais e vagas: Monitora.
+            Unidades: SIGEPSI. Editais e vagas: Yeendé.
           </p>
         </section>
       ) : null}

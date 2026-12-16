@@ -19,6 +19,7 @@ import {
 } from "../../lib/avaliacao-documental/catalogo.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
 import { Aviso, CabecalhoDaTela, Segmentado } from "../../ui/index.ts";
+import { abrirEditalPedido } from "../../lib/editais/edital-na-lista.ts";
 import { CHAVE_DO_CABECALHO } from "../../lib/base/cabecalho-dos-documentos.ts";
 import { estadoDasConfiguracoes } from "../configuracoes/estado.ts";
 import {
@@ -518,7 +519,12 @@ export function criarAvaliacaoDocumental({
     },
     /* O edital vindo de outra tela (a página do edital): a rota o entrega depois do render(). */
     abrirEdital(editalId: string) {
-      return estado.escolherEdital(editalId);
+      return abrirEditalPedido(
+        editalId,
+        estado.obter().editais,
+        estado.escolherEdital,
+        toast,
+      );
     },
   };
 }
