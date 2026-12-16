@@ -15,6 +15,7 @@
   Tudo o que entra no mapa é montado com a API do DOM (`textContent`,
   `createElementNS`): popups, dicas e ícones, sem `innerHTML`.
 */
+import { faixaAcimaDoMapa } from "../../lib/mapas/controles-fora-do-mapa.ts";
 import type {
   CoordenadasDoMapa,
   MapaNacional,
@@ -105,6 +106,8 @@ export function criarMapa(L: LeafletDoMapa, elemento: HTMLElement) {
       attributionControl: true,
       // O enquadramento é do componente; a guarda não reenquadra por cima.
       enquadramentoProprio: true,
+      // Os botões do fundo e das terras vão para a faixa acima do mapa.
+      faixaDosControles: faixaAcimaDoMapa(elemento),
     }),
   );
   protegerMapa(L, mapa);

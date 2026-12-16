@@ -25,7 +25,7 @@ import {
   projetosDosMunicipios,
 } from "../../lib/visao-geral/visao-geral-da-area.ts";
 import { classes } from "../../ui/index.ts";
-import { LegendaFlutuante } from "../mapa-saude-indigena/legenda.tsx";
+import { LegendaDoMapa } from "../mapa-saude-indigena/legenda.tsx";
 import {
   criarLeque,
   enquadrar,
@@ -351,7 +351,7 @@ export function MapaDeProjetos({
             rotulo={TEXTOS.mapa}
           >
             {mapa ? (
-              <LegendaFlutuante>
+              <LegendaDoMapa>
                 {projetos.map((projeto) => (
                   <span key={projeto.nome} className="mapa-si-legenda__item">
                     <CorDoProjeto serie={projeto.serie} />
@@ -368,7 +368,7 @@ export function MapaDeProjetos({
                   />
                   mais de um projeto
                 </span>
-              </LegendaFlutuante>
+              </LegendaDoMapa>
             ) : null}
           </MolduraDoMapa>
           {modo.editando ? (

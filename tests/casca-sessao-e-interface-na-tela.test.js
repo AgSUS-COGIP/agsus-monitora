@@ -8890,7 +8890,6 @@ bloco("modulos/mapa-saude-indigena", () => {
           CORES_DO_MAPA.semEdital.preenchimento,
         ].sort(),
       );
-      await clicar(host.querySelector(".mapa-si-legenda__alternar"));
       const legenda = host.querySelector(".mapa-si-legenda").textContent;
       expect(legenda).toContain("DSEI com processo ativo");
       expect(legenda).not.toContain("ociosas");
@@ -9041,15 +9040,14 @@ bloco("modulos/mapa-saude-indigena", () => {
       expect(apagadas()).toEqual([]);
     });
 
-    it("a legenda começa recolhida, também no computador, e abre no botão", async () => {
-      // Aberta, ela tapava parte do Sul e do Sudeste no enquadramento do Brasil.
+    it("os botões ficam acima do mapa e a legenda embaixo, nada por cima dele", async () => {
       await montar();
-      const alternar = host.querySelector(".mapa-si-legenda__alternar");
-      expect(window.innerWidth).toBeGreaterThanOrEqual(1024);
-      expect(alternar.getAttribute("aria-expanded")).toBe("false");
-      expect(host.querySelector(".mapa-si-legenda__corpo").hidden).toBe(true);
-      await clicar(alternar);
-      expect(alternar.getAttribute("aria-expanded")).toBe("true");
+      const moldura = host.querySelector(".mapa-si-moldura");
+      expect(
+        [...moldura.children].map((e) => e.className.split(" ")[0]),
+      ).toEqual(["mapa-si-faixa", "mapa-si-mapa", "mapa-si-legenda"]);
+      const { faixaDosControles } = mapaVivo("map").opcoes;
+      expect(faixaDosControles).toBe(moldura.firstElementChild);
     });
 
     it("dica da bolha só com ponteiro que flutua, e sem HTML", async () => {

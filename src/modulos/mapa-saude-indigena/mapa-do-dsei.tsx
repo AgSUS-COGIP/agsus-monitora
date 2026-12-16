@@ -56,6 +56,7 @@ import {
   prefereMenosMovimento,
   remedir,
 } from "./leaflet.ts";
+import { FaixaDosControles } from "./painel-do-mapa.tsx";
 import { usarUltimo } from "./usar-ultimo.ts";
 
 const OPCOES_DO_ENQUADRAMENTO = Object.freeze({
@@ -453,6 +454,7 @@ export function MapaDoDsei({
       </header>
       <div className="mapa-si-painel__corpo">
         <div className="mapa-si-moldura">
+          {L ? <FaixaDosControles /> : null}
           {L ? (
             <div
               ref={refDoMapa}

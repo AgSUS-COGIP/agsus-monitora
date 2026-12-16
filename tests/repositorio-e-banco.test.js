@@ -2204,42 +2204,34 @@ bloco("guarda-de-mutation-observer", () => {
   });
 });
 
-bloco("legenda-flutuante-nao-tapa-controles", () => {
+bloco("nada-por-cima-do-mapa", () => {
   /*
-  A legenda flutuante sobe do canto de baixo do mapa. A do Mapa DSEIs nasce
-  aberta e é a mais alta ("Colorir por", seis faixas, "Sedes e CASAIs"): numa
-  moldura baixa (celular, janela baixa) ela subia por cima do "+ −" e do
-  seletor Mapa | Satélite | Mapa DSEIs. A altura passa a ter teto — a
-  moldura menos os controles do canto de cima — e o corpo rola por dentro.
+  A legenda e os botões "Mapa | Satélite | Mapa DSEIs" e "Terras Indígenas"
+  ficavam por cima do desenho e tapavam o Norte e o Sul. Agora a moldura é uma
+  coluna: a faixa dos botões, o mapa e a legenda, cada um no seu espaço.
 */
   const css = readFileSync(
     "src/modulos/mapa-saude-indigena/mapa-saude-indigena.css",
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
 
   const regra = (seletor) => {
-    const inicio = css.indexOf(`${seletor} {`);
+    const inicio = css.indexOf(`\n${seletor} {`);
     expect(inicio, `regra ${seletor}`).toBeGreaterThan(-1);
     return css.slice(inicio, css.indexOf("}", inicio));
   };
 
-  describe("a legenda flutuante não tapa os controles do mapa", () => {
-    it("tem teto de altura abaixo dos controles do canto de cima", () => {
-      const legenda = regra(".mapa-si-legenda--flutuante");
-      expect(legenda).toContain("bottom: var(--space-3)");
-      expect(legenda).toMatch(
-        /max-height:\s*calc\(100% - var\(--mapa-si-cantos-de-cima\)\)/,
-      );
-      expect(legenda).toContain("grid-template-rows: auto minmax(0, 1fr)");
-    });
+  it("a moldura empilha a faixa, o mapa e a legenda", () => {
+    expect(regra(".mapa-si-moldura")).toContain("flex-direction: column");
+    expect(regra(".mapa-si-mapa")).toContain("flex: 1 1 0");
+  });
 
-    it("o corpo rola por dentro; o botão 'Legenda' fica à vista", () => {
-      const corpo = regra(
-        ".mapa-si-legenda--flutuante .mapa-si-legenda__corpo",
-      );
-      expect(corpo).toContain("overflow-y: auto");
-      expect(corpo).toContain("min-height: 0");
-    });
+  it("a faixa e a legenda não flutuam sobre o mapa", () => {
+    for (const seletor of [".mapa-si-faixa", ".mapa-si-legenda--faixa"]) {
+      expect(regra(seletor)).toContain("flex: none");
+      expect(regra(seletor)).not.toContain("position: absolute");
+    }
+    expect(css).not.toContain("mapa-si-legenda--flutuante");
   });
 });
 

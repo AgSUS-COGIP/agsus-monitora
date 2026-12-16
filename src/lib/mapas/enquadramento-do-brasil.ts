@@ -158,11 +158,13 @@ export function enquadramentoDoRecorte({
       Number.isFinite(Number(ponto[0])) &&
       Number.isFinite(Number(ponto[1])),
   );
-  const chave =
-    (filtroAtivo ? "F|" : "A|") +
-    lista.map((p) => p.map((v) => Number(v).toFixed(4)).join(",")).join("|");
+  // No Brasil inteiro os pontos não entram na chave: quando os dados chegavam,
+  // ela mudava e o mapa voava para a mesma vista (mexia sozinho ao abrir).
   if (!filtroAtivo || !lista.length)
-    return { modo: "brasil", pontos: [], chave };
+    return { modo: "brasil", pontos: [], chave: "brasil" };
+  const chave = lista
+    .map((p) => p.map((v) => Number(v).toFixed(4)).join(","))
+    .join("|");
   if (lista.length === 1) return { modo: "ponto", pontos: lista, chave };
   return { modo: "caixa", pontos: lista, chave };
 }

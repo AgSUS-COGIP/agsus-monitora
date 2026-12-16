@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode, SVGProps } from "react";
 import type { MapaDasTerras } from "./tipos-do-painel.ts";
-import { useEffect, useId, useReducer, useState } from "react";
-import { Icone } from "../../componentes/icone.tsx";
+import { useEffect, useReducer } from "react";
 import {
   EVENTO_DAS_TERRAS,
   FASES_DAS_TERRAS,
@@ -116,43 +115,18 @@ export function Amostra({ tipo, cor }: { tipo: string; cor?: string }) {
 }
 
 /*
-  A caixa da legenda sobre o canto do mapa, recolhível. Começa recolhida —
-  só o botão "Legenda" — também no computador: aberta, ela tapava parte do
-  Sul e do Sudeste no enquadramento do Brasil. Usada pelos mapas nacionais da
-  Saúde Indígena e de Projetos. A do Mapa DSEIs começa aberta
-  (`abertaDeInicio`): ela tem o "Colorir por" e as faixas da cor. Abaixo de
-  768px começa sempre recolhida: aberta, cobria metade do mapa no celular.
+  A legenda numa faixa embaixo do mapa, sempre à vista e sem tapar o desenho
+  (era uma caixa flutuante sobre o Sul e o Sudeste). Usada pelos mapas
+  nacionais da Saúde Indígena e de Projetos.
 */
-const TELA_ESTREITA = "(max-width: 767px)";
-
-export function LegendaFlutuante({
-  children,
-  abertaDeInicio = false,
-}: {
-  children: ReactNode;
-  abertaDeInicio?: boolean;
-}) {
-  const [aberta, definirAberta] = useState(
-    () =>
-      abertaDeInicio && !globalThis.window?.matchMedia?.(TELA_ESTREITA).matches,
-  );
-  const idDoCorpo = useId();
+export function LegendaDoMapa({ children }: { children: ReactNode }) {
   return (
-    <div className="mapa-si-legenda mapa-si-legenda--flutuante">
-      <button
-        type="button"
-        className="mapa-si-legenda__alternar"
-        aria-expanded={aberta}
-        aria-controls={idDoCorpo}
-        onClick={() => definirAberta((valor) => !valor)}
-      >
-        <span>Legenda</span>
-        <Icone nome={aberta ? "chevron-up" : "chevron-down"} tamanho={16} />
-      </button>
-      <div id={idDoCorpo} className="mapa-si-legenda__corpo" hidden={!aberta}>
-        {children}
-      </div>
-    </div>
+    <footer
+      className="mapa-si-legenda mapa-si-legenda--faixa"
+      aria-label="Legenda do mapa"
+    >
+      {children}
+    </footer>
   );
 }
 
@@ -168,7 +142,7 @@ export function LegendaNacional({
   temAbrangencia?: boolean;
 }) {
   return (
-    <LegendaFlutuante>
+    <LegendaDoMapa>
       <span className="mapa-si-legenda__item">
         <Amostra tipo="bolha" cor={CORES_DO_MAPA.semEdital.preenchimento} />
         DSEI (sede; tamanho = nº de indígenas)
@@ -188,7 +162,7 @@ export function LegendaNacional({
         CASAI Nacional
       </span>
       <LegendaDasTerras mapa={mapa} />
-    </LegendaFlutuante>
+    </LegendaDoMapa>
   );
 }
 
