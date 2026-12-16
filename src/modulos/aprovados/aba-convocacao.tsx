@@ -425,6 +425,7 @@ function TabelaDoGrupo({
                     dataConvocacao={
                       convocacoes.get(String(candidato.candidato_id))?.data
                     }
+                    emOutroEdital={linha.contratadoEmOutroEdital}
                   />
                 </td>
                 <td className="approved-actions">

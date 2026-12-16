@@ -56,18 +56,27 @@ import type {
 
     - A ORDEM É FIXA (27/11/2026). O cálculo corre com todos, como se ninguém
       tivesse saído: a numeração não muda quando o status muda. Desistente,
-      Documentação Rejeitada e Contratado em outra lista (a pessoa foi
-      contratada pela outra linha do edital, ampla ou cota; migration
+      Documentação Rejeitada e o repetido no edital (a pessoa foi contratada
+      pela outra linha do MESMO edital, ampla ou cota; migration
       20261024120000) ficam na sua linha, com o seu número, marcados `saiu`, e
-      não ocupam vaga. A vaga imediata de quem saiu vai para o primeiro do
-      cadastro de reserva, na ordem, que disputa a mesma vaga: a reserva dela,
-      a cascata do modelo e, no fim, a ampla (`repassarVagas`). Quem herda fica
+      não ocupam vaga. A vaga imediata de quem saiu vai para o mais bem
+      classificado do cadastro de reserva que disputa a mesma vaga: a reserva
+      dela, a cascata do modelo e, no fim, a ampla (`repassarVagas`). É pela
+      classificação, e não pela ordem de chamada (05/2026, 5.9): a posição de
+      cota vem antes na ordem sem ser a próxima da ampla. Quem herda fica
       no seu número, com `noLugarDe`. Antes, quem saía ia para o fim, sem
       número, e a fila se refazia: o próximo da ampla assumia o número dele, o
       que confundia quem acompanhava a lista publicada.
     - Convocado, Contratado e Migração continuam na fila, na posição que o
       cálculo lhes deu (a vaga é deles): já foram chamados e não são chamados
       de novo — "a convocar" são só as vagas imediatas ainda sem status.
+
+    - "Contratado em outra lista" de quem foi contratado em OUTRO edital não
+      tira ninguém da fila (16/12/2026): a pessoa já trabalha na AgSUS e
+      concorre a outro lugar. Fica no seu número, pode ser chamada, e a linha
+      leva `contratadoEmOutroEdital`; se recusar, vira Desistente. Só
+      `montarListaDeConvocacao`, que vê o edital inteiro, sabe quem é repetido
+      (`repetidosNoEdital`).
 
   O status "Fim de Fila" saiu (migration 20261005180000): ninguém o usava.
 
@@ -89,6 +98,7 @@ import {
   normalizarModelo,
 } from "./carta-de-convocacao/modelo-de-convocacao.ts";
 import { sanitizeCsvCell } from "../seguranca/csv-security";
+import { matriculaNormalizada } from "./lista-aprovados-rules.ts";
 
 const texto = (valor: unknown) => String(valor ?? "").trim();
 
@@ -96,7 +106,6 @@ const texto = (valor: unknown) => String(valor ?? "").trim();
 export const STATUS_FORA_DA_FILA = Object.freeze([
   "Desistente",
   "Documentação Rejeitada",
-  "Contratado em outra lista",
 ]);
 
 /*
@@ -114,10 +123,61 @@ export function statusNaFila(
     : status;
 }
 
+/**
+ * `repetido`: a pessoa já foi contratada por outra linha do mesmo edital
+ * (`repetidosNoEdital`). O job só marca OUTRA_LISTA dentro do edital.
+ */
 export function estaForaDaFila(
   candidato: CandidatoDaConvocacao | null | undefined,
+  repetido = false,
 ) {
-  return STATUS_FORA_DA_FILA.includes(statusNaFila(candidato));
+  const status = statusNaFila(candidato);
+  if (status === "Contratado em outra lista")
+    return repetido || texto(candidato?.status) === "Contratado";
+  return STATUS_FORA_DA_FILA.includes(status);
+}
+
+/* O nome como a fila o compara: sem acento, caixa nem pontuação. */
+const chaveDoNome = (nome: unknown) =>
+  texto(nome)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Os candidatos (id) com "Contratado em outra lista" que são mesmo a outra
+ * linha de uma contratação deste edital: há uma linha Contratado ou Migração
+ * da mesma pessoa (matrícula ou nome) no edital. Os demais foram contratados
+ * em outro edital e continuam na fila.
+ */
+export function repetidosNoEdital(
+  candidatos: readonly CandidatoDaConvocacao[] | null | undefined,
+): Set<string> {
+  const chaves = (candidato: CandidatoDaConvocacao) => {
+    const edital = texto(candidato.edital_id);
+    const nome = chaveDoNome(candidato.nome);
+    const matricula = matriculaNormalizada(candidato.matricula);
+    return [
+      nome && `${edital}\u0000n:${nome}`,
+      matricula && `${edital}\u0000m:${matricula}`,
+    ].filter(Boolean);
+  };
+  const contratadas = new Set(
+    (candidatos || [])
+      .filter((c) => ["Contratado", "Migração"].includes(statusNaFila(c)))
+      .flatMap(chaves),
+  );
+  return new Set(
+    (candidatos || [])
+      .filter(
+        (c) =>
+          texto(c.status) === "Contratado em outra lista" &&
+          chaves(c).some((chave) => contratadas.has(chave)),
+      )
+      .map((c) => texto(c.candidato_id)),
+  );
 }
 
 /**
@@ -630,12 +690,14 @@ function posicoesNasReservas<T extends CandidatoDaConvocacao>(
  * @param {object} entrada.modelo Modelo de convocação já normalizado.
  * @param {boolean} [entrada.proporcionalidade=true] Quando falso, devolve a
  *   ordem pura de classificação, sem categorias.
+ * @param {Set<string>} [entrada.repetidos] Ids de `repetidosNoEdital`.
  */
 export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
   candidatos,
   quadro,
   modelo: modeloCru,
   proporcionalidade = true,
+  repetidos = new Set(),
 }: EntradaDaConvocacao<T>): ResultadoDaConvocacao<T> {
   const modelo = modeloCru?.categorias
     ? modeloCru
@@ -662,6 +724,8 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
     }));
     repassarVagas(
       linhas,
+      naFila,
+      repetidos,
       () => [null],
       () => true,
     );
@@ -834,6 +898,8 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
 
   repassarVagas(
     linhas,
+    naFila,
+    repetidos,
     (vaga) => [
       vaga,
       ...(modelo.categorias.find((item) => item.id === vaga)?.cascata || []),
@@ -848,26 +914,35 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
 /*
   A vaga imediata de quem saiu, na ordem original (ver "A ORDEM É FIXA"). As
   imediatas são as primeiras posições; cada uma de quem saiu vai, na ordem das
-  posições, para o primeiro do cadastro de reserva (sem vaga ainda e na fila)
-  que disputa a categoria da vaga — a reservada, quando a vaga já tinha
+  posições, para o mais bem classificado do cadastro de reserva (sem vaga
+  ainda e na fila) que disputa a categoria da vaga — a reservada, quando a vaga já tinha
   revertido —, tentando a cascata e a ampla (`tentativas`; `null` = qualquer
   um, sem proporcionalidade). Quem já foi chamado pela reserva (Convocado)
   também herda: foi chamado justamente para a vaga que se abriu.
 */
 function repassarVagas<T extends CandidatoDaConvocacao>(
   linhas: LinhaDaConvocacao<T>[],
+  classificados: readonly T[],
+  repetidos: ReadonlySet<string>,
   tentativas: (vaga: string | null) => (string | null)[],
   disputa: (linha: LinhaDaConvocacao<T>, alvo: string | null) => boolean,
 ) {
   linhas.forEach((linha) => {
-    if (estaForaDaFila(linha.candidato)) linha.saiu = true;
+    const repetido = repetidos.has(texto(linha.candidato.candidato_id));
+    if (estaForaDaFila(linha.candidato, repetido)) linha.saiu = true;
+    else if (statusNaFila(linha.candidato) === "Contratado em outra lista")
+      linha.contratadoEmOutroEdital = true;
   });
+  const lugar = new Map(classificados.map((c, indice) => [c, indice]));
+  const porClassificacao = [...linhas].sort(
+    (a, b) => (lugar.get(a.candidato) ?? 0) - (lugar.get(b.candidato) ?? 0),
+  );
   linhas.forEach((vaga) => {
     if (!vaga.saiu || !vaga.imediata) return;
     vaga.imediata = false;
     const categoriaDaVaga = vaga.categoriaReservada ?? vaga.categoria;
     for (const alvo of tentativas(categoriaDaVaga)) {
-      const herdeira = linhas.find(
+      const herdeira = porClassificacao.find(
         (linha) => !linha.saiu && !linha.imediata && disputa(linha, alvo),
       );
       if (!herdeira) continue;
@@ -936,6 +1011,7 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
   ) => ConfiguracaoDaVagaParaChamada | null | undefined,
 ): GrupoDaConvocacao<T>[] {
   const porCargo = indexarCodigosPorCargo(candidatos);
+  const repetidos = repetidosNoEdital(candidatos);
   const grupos = new Map<string, BaseDoGrupoDaConvocacao<T>>();
   const juntados = new Set<string>();
   const filas = new Map<string, string>();
@@ -992,6 +1068,7 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
         quadro,
         modelo,
         proporcionalidade: configuracao?.proporcionalidade !== false,
+        repetidos,
       });
       return {
         ...grupo,
@@ -1159,8 +1236,9 @@ function amplaDoModelo(modelo: ModeloDaConvocacao): CategoriaDaConvocacao {
   nem caixa) e mesma nota: homônimo com outra nota continua separado.
 */
 function pesoDoStatus(candidato: CandidatoDaConvocacao) {
-  const status = texto(candidato.status);
+  const status = statusNaFila(candidato);
   if (!status) return 0;
+  if (status === "Contratado em outra lista") return 1;
   if (/^(contratad|migra)/i.test(status)) return 3;
   if (/^convocad/i.test(status)) return 2;
   return 1;
@@ -1173,12 +1251,7 @@ function juntarRepetidos<T extends CandidatoDaConvocacao>(
   const porPessoa = new Map<string, T[]>();
   const ordem: string[] = [];
   candidatos.forEach((candidato, indice) => {
-    const nome = texto(candidato.nome)
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
+    const nome = chaveDoNome(candidato.nome);
     const chave = nome ? `${nome}\u0000${texto(candidato.nota)}` : `#${indice}`;
     if (!porPessoa.has(chave)) {
       porPessoa.set(chave, []);

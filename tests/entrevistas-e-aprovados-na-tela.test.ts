@@ -4945,6 +4945,24 @@ bloco("componentes/lista-de-convocacao", () => {
       expect(carlos?.hasAttribute("data-a-convocar")).toBe(true);
     });
 
+    it("contratado em outro edital fica na fila, com a vaga e o aviso", async () => {
+      await montar({
+        candidatos: [
+          candidato("MARIA", "Ampla", { status: "Contratado em outra lista" }),
+          candidato("CARLOS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 1 })],
+      });
+      const [maria, carlos] = [
+        ...document.querySelectorAll("#convocacaoRows tr"),
+      ].filter((linha) => linha.querySelector(".approved-name"));
+      expect(maria?.querySelector(".convocacao-vaga.fora")).toBeNull();
+      expect(maria?.hasAttribute("data-a-convocar")).toBe(true);
+      expect(maria?.textContent).toContain("em outro edital");
+      expect(carlos?.hasAttribute("data-a-convocar")).toBe(false);
+      expect(carlos?.textContent).not.toContain("em outro edital");
+    });
+
     /*
     Status é filtro de exibição e entra DEPOIS do cálculo: o desistente some da
     tabela, mas continua a não gastar vaga, e os números não mudam.
