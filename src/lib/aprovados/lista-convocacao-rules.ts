@@ -917,8 +917,9 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
   posições, para o mais bem classificado do cadastro de reserva (sem vaga
   ainda e na fila) que disputa a categoria da vaga — a reservada, quando a vaga já tinha
   revertido —, tentando a cascata e a ampla (`tentativas`; `null` = qualquer
-  um, sem proporcionalidade). Quem já foi chamado pela reserva (Convocado)
-  também herda: foi chamado justamente para a vaga que se abriu.
+  um, sem proporcionalidade). Quem já foi chamado pela reserva herda antes
+  dos demais: foi chamado justamente para a vaga que se abriu, e dar a vaga a
+  outro faria chamar uma pessoa a mais.
 */
 function repassarVagas<T extends CandidatoDaConvocacao>(
   linhas: LinhaDaConvocacao<T>[],
@@ -942,9 +943,12 @@ function repassarVagas<T extends CandidatoDaConvocacao>(
     vaga.imediata = false;
     const categoriaDaVaga = vaga.categoriaReservada ?? vaga.categoria;
     for (const alvo of tentativas(categoriaDaVaga)) {
-      const herdeira = porClassificacao.find(
+      const possiveis = porClassificacao.filter(
         (linha) => !linha.saiu && !linha.imediata && disputa(linha, alvo),
       );
+      const herdeira =
+        possiveis.find((linha) => jaFoiChamado(linha.candidato)) ??
+        possiveis[0];
       if (!herdeira) continue;
       herdeira.imediata = true;
       herdeira.noLugarDe = {

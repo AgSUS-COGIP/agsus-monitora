@@ -547,6 +547,20 @@ bloco("fila-de-quem-ja-foi-contratado-e-vaga-da-ampla", () => {
     expect(imediatas(candidatos)).toEqual(["3 A2"]);
   });
 
+  it("quem já foi chamado da reserva fica com a vaga: ninguém a mais é chamado", () => {
+    const candidatos = [
+      pessoa("A1", 99, { status: "Desistente" }),
+      pessoa("A2", 98),
+      pessoa("P1", 50, { modalidade: PP, status: "Convocado" }),
+    ];
+    expect(imediatas(candidatos)).toEqual(["2 P1"]);
+    expect(
+      filas(candidatos)[0]!.linhas.some(
+        (l) => situacaoNaChamada(l) === "A convocar",
+      ),
+    ).toBe(false);
+  });
+
   it("a vaga da cota sem cotista volta para a ampla pela classificação", () => {
     const linhas = montarConvocacaoDaVaga({
       candidatos: [

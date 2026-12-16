@@ -287,7 +287,8 @@ de treinamento (o documento leva a marca).
   edital (`repetidosNoEdital`: matrícula ou nome de uma linha Contratado/Migração); contratado em outro
   edital continua na fila, com "em outro edital" no selo. A marcação em lote como Convocado
   (`marcar_candidatos_convocados`) ainda ignora quem tem esse status: muda-se pela pessoa.
-- Vaga de quem saiu (`repassarVagas`): vai para o mais bem classificado que a disputa, não para o
+- Vaga de quem saiu (`repassarVagas`): vai para quem já foi chamado da reserva e,
+  sem ele, para o mais bem classificado que a disputa, não para o
   próximo da ordem (05/2026, 5.9); a numeração não muda.
 - Convocação: `aprovados/tipos-da-lista-de-convocacao.ts`, `tipos-da-aba-de-convocacao.ts`. Sub judice sem
   código só se associa ao cargo com uma única vaga desse cargo no próprio edital.
