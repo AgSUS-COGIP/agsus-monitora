@@ -14,7 +14,10 @@ import {
   modelosParaEmitir,
   validarEmissao,
 } from "../../../lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts";
-import { formatarData } from "../../../lib/aprovados/lista-aprovados-rules.ts";
+import {
+  formatarData,
+  statusDePassagem,
+} from "../../../lib/aprovados/lista-aprovados-rules.ts";
 import {
   Aviso,
   BlocosEsqueleto,
@@ -53,7 +56,7 @@ const CAMPOS_DA_EMISSAO: readonly (readonly [
 ];
 
 const marcaveis = (candidatos: readonly CandidatoDaCarta[]) =>
-  candidatos.filter((c) => !c.status || c.status === "Convocado");
+  candidatos.filter((c) => !c.status || statusDePassagem(c.status));
 
 function Emitida({
   estado,

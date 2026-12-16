@@ -657,7 +657,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         "[data-approved-action='status']",
         "Status do candidato",
-        "Convocado, Contratado, Contratado em outra lista, Desistente, Migração ou Documentação rejeitada; status definido só o admin altera, exceto o Convocado.",
+        "O status do candidato, de Convocado a Documentação rejeitada. Depois de definido, só o admin altera, exceto Convocado e Contratado em outro edital.",
         { exige: canChangeCandidateStatus },
       ),
       PASSO_DA_AYA,

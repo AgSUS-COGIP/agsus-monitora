@@ -131,7 +131,7 @@ export function identificacaoDoResumo(
     ],
     [
       "Contratados",
-      "Contratado e Migração; Contratado em outra lista vai a Outros",
+      "Contratado e Migração; Contratado em outra lista e em outro edital vão a Outros",
     ],
     [
       "Em reserva",

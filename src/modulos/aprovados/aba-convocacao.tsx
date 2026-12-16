@@ -16,6 +16,7 @@ import {
   OPCOES_DO_FILTRO_DE_STATUS,
   SEM_STATUS,
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   STATUS_CONVOCADO,
   candidateCargosForEdital,
   manterSoAsOpcoes,
@@ -766,6 +767,15 @@ export function AbaConvocacao({
           "Contratados em outra lista",
           doRecorte.contratadoEmOutraLista,
           STATUS_CONTRATADO_EM_OUTRA_LISTA,
+        )}
+        {kpi(
+          "convocacaoKpiContratadoEmOutroEdital",
+          "contratado-em-outro-edital",
+          "neutro",
+          "fa-id-card",
+          "Contratados em outro edital",
+          doRecorte.contratadoEmOutroEdital,
+          STATUS_CONTRATADO_EM_OUTRO_EDITAL,
         )}
         {kpi(
           "convocacaoKpiReserva",

@@ -4,13 +4,18 @@ import {
   canUnlockCandidateStatus,
 } from "../acessos/access-roles.ts";
 import { formatNumberBR } from "../base/formatters";
+import {
+  statusDePassagem,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+} from "./lista-aprovados-rules.ts";
 
 /*
   Status em lote na aba Aprovados (pedido de 11/11/2026; RPC
   alterar_status_candidatos_aprovados, migration 20261111180000).
 
   Só os status que não pedem nada de cada pessoa: Convocado (uma data para
-  todos), Desistente, Documentação Rejeitada e, para o admin de Aprovados,
+  todos), Contratado em outro edital (20261216150000; a matrícula que houver
+  fica), Desistente, Documentação Rejeitada e, para o admin de Aprovados,
   "sem status". Contratado e Migração pedem a matrícula de cada um e ficam na
   mudança de um por vez.
 
@@ -21,6 +26,7 @@ import { formatNumberBR } from "../base/formatters";
 
 export const STATUS_EM_LOTE = Object.freeze([
   "Convocado",
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   "Desistente",
   "Documentação Rejeitada",
 ] as const);
@@ -82,7 +88,7 @@ export function planejarStatusEmLote<C extends CandidatoDasRegrasDeAprovados>(
             : "Já está sem status"
           : !novo && !admin
             ? "Só o admin deixa sem status"
-            : atual && atual !== "Convocado" && !admin
+            : atual && !statusDePassagem(atual) && !admin
               ? `Status já definido (${atual}): só o admin muda`
               : "";
     if (motivo)

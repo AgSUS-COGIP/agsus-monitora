@@ -78,6 +78,9 @@ import type {
       `montarListaDeConvocacao`, que vê o edital inteiro, sabe quem é repetido
       (`repetidosNoEdital`).
 
+      O status "Contratado em outro edital" (20261216150000) diz isso direto;
+      a conta acima fica para as linhas ainda não separadas pela equipe.
+
   O status "Fim de Fila" saiu (migration 20261005180000): ninguém o usava.
 
   O cadastro de reserva continua a sequência de convocação depois das vagas

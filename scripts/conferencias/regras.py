@@ -865,8 +865,8 @@ def _mesma_matricula_em_duas_linhas(candidatos, acumulador):
 
 
 # Situações que já são o desfecho de quem foi admitido (Migração conta como contratado; "Contratado em
-# outra lista" é a outra linha da mesma contratação).
-SITUACOES_DE_ADMITIDO = frozenset({"Contratado", "Migração", "Contratado em outra lista"})
+# outra lista" é a outra linha da mesma contratação; "Contratado em outro edital" já foi admitido por lá).
+SITUACOES_DE_ADMITIDO = frozenset({"Contratado", "Migração", "Contratado em outra lista", "Contratado em outro edital"})
 
 
 def codigo_do_status(status):

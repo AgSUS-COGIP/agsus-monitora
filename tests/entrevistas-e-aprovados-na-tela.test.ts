@@ -4387,6 +4387,7 @@ bloco("componentes/lista-aprovados", () => {
       ].map((o) => o.value);
       expect(opcoes).toEqual([
         "Convocado",
+        "Contratado em outro edital",
         "Desistente",
         "Documentação Rejeitada",
       ]);
@@ -4865,6 +4866,7 @@ bloco("componentes/lista-de-convocacao", () => {
         "convocacaoKpiDocumentacaoRejeitada",
         "convocacaoKpiConvocados",
         "convocacaoKpiContratadoEmOutraLista",
+        "convocacaoKpiContratadoEmOutroEdital",
         "convocacaoKpiReserva",
       ]);
       expect(valor("convocacaoKpiTotal")).toBe("5");
@@ -4945,7 +4947,27 @@ bloco("componentes/lista-de-convocacao", () => {
       expect(carlos?.hasAttribute("data-a-convocar")).toBe(true);
     });
 
-    it("contratado em outro edital fica na fila, com a vaga e o aviso", async () => {
+    it("o status Contratado em outro edital fica na fila, com a vaga e o card", async () => {
+      await montar({
+        candidatos: [
+          candidato("MARIA", "Ampla", { status: "Contratado em outro edital" }),
+          candidato("CARLOS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 1 })],
+      });
+      const maria = [...document.querySelectorAll("#convocacaoRows tr")].find(
+        (linha) =>
+          Boolean(linha.querySelector(".approved-name")) &&
+          linha.textContent?.includes("MARIA"),
+      );
+      expect(maria?.hasAttribute("data-a-convocar")).toBe(true);
+      // O selo já diz: não repete o aviso da linha antiga.
+      expect(maria?.textContent?.match(/em outro edital/g)).toHaveLength(1);
+      expect($("convocacaoKpiContratadoEmOutroEdital")?.textContent).toBe("1");
+      expect($("convocacaoKpiContratadoEmOutraLista")?.textContent).toBe("0");
+    });
+
+    it("contratado em outra lista por outro edital fica na fila, com a vaga e o aviso", async () => {
       await montar({
         candidatos: [
           candidato("MARIA", "Ampla", { status: "Contratado em outra lista" }),

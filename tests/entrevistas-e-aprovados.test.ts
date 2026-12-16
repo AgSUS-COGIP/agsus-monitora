@@ -88,6 +88,8 @@ import {
   matriculaNormalizada,
   outrasLinhasContratadasDaMatricula,
   statusEfetivo,
+  canEditCandidateStatus,
+  podeTirarOStatus,
   statusGuardaMatricula,
   summarizeApprovedCandidates,
   tomDoStatus,
@@ -2558,6 +2560,269 @@ ${funcaoDoRetrato("salvar_configuracao_convocacao(")}
   });
 });
 
+bloco("status-contratado-em-outro-edital", () => {
+  /*
+    Migration 20261216150000: quem já trabalha na AgSUS por outro edital tem
+    status próprio e continua na fila. O banco de antes são as funções do
+    rollback (copiadas do retrato); a migration roda por cima, num Postgres de
+    verdade (PGlite); sessão e permissões são imitações. Dados fictícios.
+  */
+  const NOVO = "Contratado em outro edital";
+  const NOME = "20261216150000_status_contratado_em_outro_edital.sql";
+  const ler = (pasta: string) =>
+    readFileSync(`supabase/${pasta}/${NOME}`, "utf8").replace(/\r\n/g, "\n");
+  const MIGRATION = ler("migrations");
+  const ROLLBACK = ler("rollback");
+  const ENSAIO = ler("ensaios");
+  const funcoes = (sql: string) =>
+    [
+      ...sql.matchAll(
+        /create or replace function public\.(\w+)\([\s\S]*?AS (\$_?\$)\n[\s\S]*?\n\2;\n/g,
+      ),
+    ].map((achado) => achado[0]);
+  const FUNCOES_DE_ANTES = funcoes(ROLLBACK);
+  const id = (n: number) => `c0000000-0000-4000-8000-00000000000${n}`;
+  const LISTA = "a0000000-0000-4000-8000-000000000001";
+  const EDITAL = "e0000000-0000-4000-8000-000000000001";
+  const BANCO = `
+create role anon;
+create role authenticated;
+create schema private;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$
+  select '11111111-1111-1111-1111-111111111111'::uuid
+$$;
+create table private.papel (nivel integer);
+insert into private.papel values (2);
+create function private.pode_recurso(p_recurso text, p_minimo integer default 1) returns boolean
+language sql stable as $$ select nivel >= p_minimo from private.papel $$;
+create function private."FC_EXIGIR_AREA_EDITAL"(p_edital_id text) returns void
+language sql stable as $$ select $$;
+create function private."FC_ATUALIZAR_CONTRATADOS_DO_EDITAL"(p_edital uuid) returns void
+language sql as $$ select $$;
+create table public."TB_LISTA_APROVADO" (
+  id uuid primary key, edital_id text not null, ativo boolean not null default true,
+  vigente boolean not null default true
+);
+create table public."TB_CANDIDATO_APROVADO" (
+  id uuid primary key, lista_id uuid not null, nome text not null, status text,
+  processo_sei text, matricula text, "DT_CONVOCACAO" date, removido_em timestamptz,
+  updated_by uuid, updated_at timestamptz,
+  constraint "CK_CANDIDATO_APROVADO_STATUS" check (status is null or status = any (array[
+    'Convocado', 'Contratado', 'Contratado em outra lista', 'Desistente', 'Migração', 'Documentação Rejeitada']))
+);
+create table public."TH_CANDIDATO_APROVADO" (
+  candidato_id uuid not null, lista_id uuid not null, status_anterior text, status_novo text,
+  processo_sei text, matricula text, alterado_por uuid not null, "DT_CONVOCACAO" date,
+  "CO_CARTA_CONVOCACAO" uuid
+);
+create table public."TH_CARTA_CONVOCACAO" ("CO_CARTA_CONVOCACAO" uuid primary key);
+create table public."RL_CARTA_CANDIDATO" (
+  "CO_CARTA_CONVOCACAO" uuid, "CO_CANDIDATO_APROVADO" uuid, "DT_CONVOCACAO_MARCADA" date
+);
+insert into public."TB_LISTA_APROVADO" (id, edital_id) values ('${LISTA}', '${EDITAL}');
+insert into public."TB_CANDIDATO_APROVADO" (id, lista_id, nome, status, matricula) values
+  ('${id(1)}', '${LISTA}', 'Pessoa 1', null, null),
+  ('${id(2)}', '${LISTA}', 'Pessoa 2', 'Contratado em outra lista', '123'),
+  ('${id(3)}', '${LISTA}', 'Pessoa 3', 'Desistente', null);
+${FUNCOES_DE_ANTES.join("\n")}
+`;
+  const antes = moldeDeBanco(async () => {
+    const db = await PGlite.create();
+    await db.exec(BANCO);
+    return db;
+  });
+  const papel = (db: PGlite, nivel: number) =>
+    db.exec(`update private.papel set nivel = ${nivel}`);
+  const mudar = (db: PGlite, n: number, status: string | null, m = "") =>
+    db.query(
+      `select public.alterar_status_candidato_aprovado($1, $2, null, $3)`,
+      [id(n), status, m],
+    );
+  const situacao = async (db: PGlite, n: number) => {
+    const { rows } = await db.query<{
+      status: string | null;
+      matricula: string | null;
+    }>(
+      `select status, matricula from public."TB_CANDIDATO_APROVADO" where id = $1`,
+      [id(n)],
+    );
+    return [rows[0]?.status ?? null, rows[0]?.matricula ?? null];
+  };
+  const resposta = async (db: PGlite, sql: string, args: unknown[]) => {
+    const { rows } = await db.query<{
+      r: { marcados: number; ignorados: { motivo: string }[] };
+    }>(`select ${sql} as r`, args);
+    return definido(rows[0]).r;
+  };
+  const retrato = async (db: PGlite) =>
+    (
+      await db.query(
+        `select p.proname, md5(p.prosrc) as corpo, obj_description(p.oid) as comentario
+           from pg_proc p where p.pronamespace = 'public'::regnamespace
+         union all
+         select conname, pg_get_constraintdef(oid), obj_description(oid) from pg_constraint
+          where conname = 'CK_CANDIDATO_APROVADO_STATUS'
+         order by 1`,
+      )
+    ).rows;
+
+  describe("o banco (PGlite)", () => {
+    beforeAll(() => antes(), 60_000);
+
+    it("antes, o banco recusa o status; depois, aceita e guarda a matrícula opcional", async () => {
+      const db = await antes();
+      expect(FUNCOES_DE_ANTES).toHaveLength(4);
+      expect(await erroDe(mudar(db, 1, NOVO))).toMatchObject({
+        codigo: "22023",
+      });
+      await db.exec(MIGRATION);
+      // Nenhuma linha muda de status com a migration.
+      expect(await situacao(db, 2)).toEqual([
+        "Contratado em outra lista",
+        "123",
+      ]);
+      await mudar(db, 1, NOVO, "77");
+      expect(await situacao(db, 1)).toEqual([NOVO, "77"]);
+    });
+
+    it("não trava a linha: quem edita segue o fluxo, mas só o admin tira o status", async () => {
+      const db = await antes();
+      await db.exec(MIGRATION);
+      await mudar(db, 1, NOVO);
+      expect(await erroDe(mudar(db, 1, null))).toBeTruthy();
+      await mudar(db, 1, "Desistente");
+      expect(await situacao(db, 1)).toEqual(["Desistente", null]);
+      // Os outros status definidos seguem só do admin.
+      expect(await erroDe(mudar(db, 1, "Convocado"))).toBeTruthy();
+      expect(await erroDe(mudar(db, 2, NOVO))).toBeTruthy();
+    });
+
+    it("a carta marca como Convocado quem está contratado em outro edital", async () => {
+      const db = await antes();
+      const marcar = () =>
+        resposta(db, "public.marcar_candidatos_convocados($1::uuid[])", [
+          [id(1), id(2)],
+        ]);
+      await db.exec(MIGRATION);
+      await mudar(db, 1, NOVO, "77");
+      const r = await marcar();
+      expect(r.marcados).toBe(1);
+      expect(r.ignorados.map((i) => i.motivo)).toEqual([
+        "Já está como Contratado em outra lista",
+      ]);
+      expect(await situacao(db, 1)).toEqual(["Convocado", null]);
+    });
+
+    it("em lote, o admin separa os já marcados e a matrícula fica", async () => {
+      const db = await antes();
+      await db.exec(MIGRATION);
+      await papel(db, 3);
+      const r = await resposta(
+        db,
+        "public.alterar_status_candidatos_aprovados($1::uuid[], $2)",
+        [[id(1), id(2)], NOVO],
+      );
+      expect(r.marcados).toBe(2);
+      expect(await situacao(db, 2)).toEqual([NOVO, "123"]);
+      const depois = await resposta(
+        db,
+        "public.alterar_status_candidatos_aprovados($1::uuid[], $2)",
+        [[id(2)], "Desistente"],
+      );
+      expect(depois.marcados).toBe(1);
+      expect(await situacao(db, 2)).toEqual(["Desistente", null]);
+    });
+
+    it("o ensaio passa e não deixa nada; o rollback volta ao de antes e recusa com gente no status", async () => {
+      const db = await antes();
+      const original = (await retrato(db)).map((linha) => ({
+        ...(linha as object),
+        comentario: null,
+      }));
+      const semComentario = async () =>
+        (await retrato(db)).map((linha) => ({
+          ...(linha as object),
+          comentario: null,
+        }));
+      await db.exec(ENSAIO);
+      expect(await semComentario()).toEqual(original);
+      await db.exec(MIGRATION);
+      await mudar(db, 1, NOVO);
+      expect(await erroDe(db.exec(ROLLBACK))).toMatchObject({
+        codigo: "55000",
+      });
+      await db.exec("rollback");
+      await mudar(db, 1, "Desistente");
+      await db.exec(ROLLBACK);
+      expect(await semComentario()).toEqual(original);
+      expect(await erroDe(mudar(db, 1, NOVO))).toBeTruthy();
+    });
+
+    it("não roda sobre uma função que mudou depois do retrato", async () => {
+      const db = await antes();
+      await db.exec(`create or replace function public.marcar_candidatos_convocados(
+        p_candidatos uuid[], p_data_convocacao date default null, p_carta uuid default null)
+        returns json language sql as $$ select '{}'::json $$`);
+      expect(await erroDe(db.exec(MIGRATION))).toMatchObject({
+        codigo: "55000",
+      });
+    });
+  });
+
+  describe("as regras da tela", () => {
+    const editor = { permissoes: { aprovados: "editor" } };
+    const linha = (status: string) => ({
+      candidato_id: "1",
+      lista_ativa: true,
+      status,
+    });
+
+    it("é opção da tela, guarda a matrícula e tem contagem própria", () => {
+      expect(STATUS_DO_CANDIDATO).toContain(NOVO);
+      expect(statusGuardaMatricula(NOVO)).toBe(true);
+      expect(
+        summarizeApprovedCandidates([linha(NOVO), linha("Contratado")]),
+      ).toMatchObject({
+        contratado: 1,
+        contratadoEmOutraLista: 0,
+        contratadoEmOutroEdital: 1,
+      });
+    });
+
+    it("quem edita segue o fluxo; sem status, só o admin", () => {
+      expect(canEditCandidateStatus(editor, linha(NOVO))).toBe(true);
+      expect(
+        canEditCandidateStatus(editor, linha("Contratado em outra lista")),
+      ).toBe(false);
+      expect(podeTirarOStatus(editor, linha(NOVO))).toBe(false);
+    });
+
+    it("continua na fila, com a vaga, mesmo com outra linha contratada no edital", () => {
+      const pessoa = (nome: string, nota: number, status: string | null) => ({
+        candidato_id: `${nome}-${nota}`,
+        edital_id: "e1",
+        cargo: "Cargo",
+        codigo_vaga: nota === 10 ? "V2" : "V1",
+        nome,
+        nota,
+        modalidade: "ampla",
+        status,
+      });
+      const [fila] = montarListaDeConvocacao(
+        [
+          pessoa("ANA", 90, NOVO),
+          pessoa("BIA", 80, null),
+          pessoa("ANA", 10, "Contratado"),
+        ],
+        () => ({ modelo: modeloEmBranco(), quadro: { ampla: 1 } }),
+      );
+      expect(fila!.linhas[0]).toMatchObject({ posicao: 1, imediata: true });
+      expect(situacaoNaChamada(fila!.linhas[0])).toBe("A convocar");
+    });
+  });
+});
+
 bloco("lib/convocacao-sub-judice-por-edital", () => {
   const calcular = (candidatos: CandidatoDaConvocacao[]) =>
     montarListaDeConvocacao(candidatos, () => ({
@@ -4470,6 +4735,12 @@ bloco("lib/resumo-por-cargo-e-status", () => {
           undefined,
         ),
       ).toEqual({ categoria: "outras", motivo: "contratadoEmOutraLista" });
+      expect(
+        categoriaDoVinculo(
+          { ...base, status: "Contratado em outro edital" },
+          undefined,
+        ),
+      ).toEqual({ categoria: "outras", motivo: "contratadoEmOutroEdital" });
     });
     it("desistente cai em Desistentes, uma coluna só", () => {
       expect(
@@ -5282,9 +5553,10 @@ bloco("status-em-lote-dos-aprovados", () => {
   });
 
   describe("status que cada perfil escolhe no lote", () => {
-    it("editor: Convocado, Desistente e Documentação Rejeitada; admin também sem status", () => {
+    it("editor: os que não pedem nada de cada pessoa; admin também sem status", () => {
       expect(statusDoLotePara(editor)).toEqual([
         "Convocado",
+        "Contratado em outro edital",
         "Desistente",
         "Documentação Rejeitada",
       ]);
@@ -5333,6 +5605,19 @@ bloco("status-em-lote-dos-aprovados", () => {
       const plano = planejarStatusEmLote(admin, selecao, "Desistente");
       expect(plano.alterar.map((x) => x.candidato_id)).toEqual(["1", "2", "4"]);
       expect(plano.fora.map((f) => f.candidato_id)).toEqual(["3", "5"]);
+    });
+
+    it("editor muda quem está Contratado em outro edital: ele segue na fila", () => {
+      const plano = planejarStatusEmLote(
+        editor,
+        [
+          c("1", "Contratado em outro edital"),
+          c("2", "Contratado em outra lista"),
+        ],
+        "Desistente",
+      );
+      expect(plano.alterar.map((x) => x.candidato_id)).toEqual(["1"]);
+      expect(plano.fora.map((x) => x.candidato_id)).toEqual(["2"]);
     });
 
     it("sem status: só o admin, e quem já está sem status fica de fora", () => {

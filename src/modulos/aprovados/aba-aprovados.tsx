@@ -16,6 +16,7 @@ import {
 import {
   OPCOES_DO_FILTRO_DE_STATUS,
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   STATUS_CONVOCADO,
   filterApprovedCandidates,
   nomeDosCandidatosFiltrados,
@@ -525,6 +526,15 @@ export function AbaAprovados({
           "Contratados em outra lista",
           resumo.contratadoEmOutraLista,
           STATUS_CONTRATADO_EM_OUTRA_LISTA,
+        )}
+        {kpi(
+          "approvedKpiContratadoEmOutroEdital",
+          "contratado-em-outro-edital",
+          "neutro",
+          "fa-id-card",
+          "Contratados em outro edital",
+          resumo.contratadoEmOutroEdital,
+          STATUS_CONTRATADO_EM_OUTRO_EDITAL,
         )}
       </GradeDeKpis>
 

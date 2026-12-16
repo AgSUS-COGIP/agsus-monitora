@@ -187,6 +187,8 @@ class Regra(unittest.TestCase):
             linha("x", "V1", 9, vinculo=M2),
             linha("y", "V3", 1, vinculo=M2),
             linha("z", "V1", 8, status="Contratado em outra lista", vinculo="9" * 64),
+            # Contratado em outro edital continua na fila: não foi chamado por esta vaga.
+            linha("w", "V1", 7, status="Contratado em outro edital", vinculo="8" * 64),
             *chamados("V2", 3),
         ]
         r = regra.decidir(linhas, [])

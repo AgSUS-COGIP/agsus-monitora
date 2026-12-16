@@ -284,9 +284,12 @@ de treinamento (o documento leva a marca).
   do 97/2025); MGI e AgSUS seguem a própria série; posições publicadas (FCC) ainda repetem o quadro
   imediato. O status não muda os números da ordem.
 - Quem já foi contratado (16/12/2026): "Contratado em outra lista" só tira da fila o repetido no mesmo
-  edital (`repetidosNoEdital`: matrícula ou nome de uma linha Contratado/Migração); contratado em outro
-  edital continua na fila, com "em outro edital" no selo. A marcação em lote como Convocado
-  (`marcar_candidatos_convocados`) ainda ignora quem tem esse status: muda-se pela pessoa.
+  edital (`repetidosNoEdital`: matrícula ou nome de uma linha Contratado/Migração); quem é de
+  outro edital continua na fila, com "em outro edital" no selo.
+- "Contratado em outro edital" (migration `20261216150000`) é o status próprio de quem já trabalha na
+  AgSUS por outro edital: não conta nos contratados, fica na fila, não trava a linha
+  (`statusDePassagem`, como o Convocado), entra no lote com a matrícula que houver e a carta o marca
+  como Convocado. A migration não troca ninguém: a equipe separa as linhas antigas.
 - Vaga de quem saiu (`repassarVagas`): vai para quem já foi chamado da reserva e,
   sem ele, para o mais bem classificado que a disputa, não para o
   próximo da ordem (05/2026, 5.9); a numeração não muda.
