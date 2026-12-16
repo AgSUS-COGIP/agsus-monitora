@@ -101,7 +101,11 @@ import {
   normalizarModelo,
 } from "./carta-de-convocacao/modelo-de-convocacao.ts";
 import { sanitizeCsvCell } from "../seguranca/csv-security";
-import { matriculaNormalizada } from "./lista-aprovados-rules.ts";
+import {
+  matriculaNormalizada,
+  STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+} from "./lista-aprovados-rules.ts";
 
 const texto = (valor: unknown) => String(valor ?? "").trim();
 
@@ -1245,7 +1249,12 @@ function amplaDoModelo(modelo: ModeloDaConvocacao): CategoriaDaConvocacao {
 function pesoDoStatus(candidato: CandidatoDaConvocacao) {
   const status = statusNaFila(candidato);
   if (!status) return 0;
-  if (status === "Contratado em outra lista") return 1;
+  // Ainda não chamado nesta lista: não passa na frente de quem já foi.
+  if (
+    status === STATUS_CONTRATADO_EM_OUTRA_LISTA ||
+    status === STATUS_CONTRATADO_EM_OUTRO_EDITAL
+  )
+    return 1;
   if (/^(contratad|migra)/i.test(status)) return 3;
   if (/^convocad/i.test(status)) return 2;
   return 1;

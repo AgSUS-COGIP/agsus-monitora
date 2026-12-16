@@ -2798,6 +2798,33 @@ ${FUNCOES_DE_ANTES.join("\n")}
       expect(podeTirarOStatus(editor, linha(NOVO))).toBe(false);
     });
 
+    it.each(["Contratado", "Convocado"])(
+      "a pessoa nas duas listas da vaga aparece como %s, não como contratada em outro edital",
+      (chamada) => {
+        const linhaDa = (modalidade: string, status: string) => ({
+          candidato_id: modalidade,
+          edital_id: "e1",
+          cargo: "Cargo",
+          codigo_vaga: modalidade === "Ampla" ? "V1" : "V2",
+          nome: "ANA",
+          nota: 90,
+          modalidade,
+          status,
+        });
+        const [fila] = montarListaDeConvocacao(
+          [linhaDa("Ampla", NOVO), linhaDa("PPIQ", chamada)],
+          (_edital, vaga) => ({
+            modelo: modeloEmBranco(),
+            quadro: { ampla: 1 },
+            // A vaga da cota entra na fila da ampla (lista dividida).
+            fila: vaga === "V2" ? "V1" : "",
+          }),
+        );
+        expect(fila!.linhas).toHaveLength(1);
+        expect(fila!.linhas[0]!.candidato.status).toBe(chamada);
+      },
+    );
+
     it("continua na fila, com a vaga, mesmo com outra linha contratada no edital", () => {
       const pessoa = (nome: string, nota: number, status: string | null) => ({
         candidato_id: `${nome}-${nota}`,

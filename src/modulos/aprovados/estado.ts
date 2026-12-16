@@ -1446,7 +1446,8 @@ export function criarEstadoDaListaDeAprovados({
         const fora = new Set(ignorados.map((i) => String(i.candidato_id)));
         const mudaram = new Set(ids.filter((id) => !fora.has(id)));
         // Como o banco gravou: a data só no Convocado (sem status, some; nos
-        // outros, fica a de antes); a matrícula sai em todos.
+        // outros, fica a de antes); a matrícula só fica no Contratado em
+        // outro edital.
         let convocacoes = estado.convocacoes;
         for (const id of mudaram)
           convocacoes = comConvocacao(
@@ -1457,7 +1458,11 @@ export function criarEstadoDaListaDeAprovados({
         aplicarLocal({
           candidatos: estado.candidatos.map((row) =>
             mudaram.has(String(row.candidato_id))
-              ? { ...row, status: novo || null, matricula: null }
+              ? {
+                  ...row,
+                  status: novo || null,
+                  matricula: statusGuardaMatricula(novo) ? row.matricula : null,
+                }
               : row,
           ),
           convocacoes,
