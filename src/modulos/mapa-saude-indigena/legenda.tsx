@@ -117,7 +117,8 @@ export function Amostra({ tipo, cor }: { tipo: string; cor?: string }) {
 /*
   A legenda numa faixa embaixo do mapa, sempre à vista e sem tapar o desenho
   (era uma caixa flutuante sobre o Sul e o Sudeste). Usada pelos mapas
-  nacionais da Saúde Indígena e de Projetos.
+  nacionais da Saúde Indígena e de Projetos, que a montam antes de o mapa
+  existir: entrando depois, ela mudava a altura do desenho já aberto.
 */
 export function LegendaDoMapa({ children }: { children: ReactNode }) {
   return (

@@ -274,7 +274,7 @@ export function MapaNacional({
     O "Mapa DSEIs" (terceiro botão do seletor do fundo): os 34 DSEIs
     chapados e numerados, coloridos pelos números desta mesma lista.
   */
-  const simples = usarModoDoFundo(mapa) === MODO_SIMPLES;
+  const simples = usarModoDoFundo(mapa, idDoMapa) === MODO_SIMPLES;
   const [colorirPor, definirColorirPor] = usarColorirPor();
   // A ordem da lista: padrão por fundo até a pessoa escolher (ordem-da-lista.tsx).
   const [ordem, definirOrdem] = usarOrdemDosTerritorios(simples);
@@ -583,7 +583,7 @@ export function MapaNacional({
           idDoMapa={idDoMapa}
           rotulo="Mapa do Brasil com processos seletivos por DSEI e CASAIs nacionais"
         >
-          {mapa && simples ? (
+          {L && simples ? (
             <LegendaDoMapa>
               <LegendaDoMapaSimples
                 pintura={pintura}
@@ -592,7 +592,7 @@ export function MapaNacional({
                 aoMostrarPontos={definirMostrarPontos}
               />
             </LegendaDoMapa>
-          ) : mapa ? (
+          ) : L ? (
             <LegendaNacional mapa={mapa} temAbrangencia={temAbrangencia} />
           ) : null}
         </MolduraDoMapa>

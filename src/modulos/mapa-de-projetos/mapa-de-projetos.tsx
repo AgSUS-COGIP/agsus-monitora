@@ -350,7 +350,7 @@ export function MapaDeProjetos({
             idDoMapa={idDoMapa}
             rotulo={TEXTOS.mapa}
           >
-            {mapa ? (
+            {L ? (
               <LegendaDoMapa>
                 {projetos.map((projeto) => (
                   <span key={projeto.nome} className="mapa-si-legenda__item">
