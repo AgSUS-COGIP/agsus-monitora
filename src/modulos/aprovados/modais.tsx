@@ -359,8 +359,9 @@ export function ModalDeStatus({
                 id="approvedOutraListaHint"
                 className="approved-field-hint"
               >
-                Não conta nos contratados nem ocupa vaga desta lista. Matrícula
-                opcional: a da contratação pela outra linha.
+                Não conta nos contratados desta lista. Contratado em outro
+                edital continua na fila; se recusar, marque Desistente.
+                Matrícula opcional.
               </small>
             ) : null}
           </div>

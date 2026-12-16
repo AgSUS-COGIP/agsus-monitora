@@ -283,6 +283,13 @@ de treinamento (o documento leva a marca).
   e 05/2026) segue os percentuais contando a cota das imediatas (`reservaProporcional`, item 5.2.4.1
   do 97/2025); MGI e AgSUS seguem a própria série; posições publicadas (FCC) ainda repetem o quadro
   imediato. O status não muda os números da ordem.
+- Quem já foi contratado (16/12/2026): "Contratado em outra lista" só tira da fila o repetido no mesmo
+  edital (`repetidosNoEdital`: matrícula ou nome de uma linha Contratado/Migração); contratado em outro
+  edital continua na fila, com "em outro edital" no selo. A marcação em lote como Convocado
+  (`marcar_candidatos_convocados`) ainda ignora quem tem esse status: muda-se pela pessoa.
+- Vaga de quem saiu (`repassarVagas`): vai para quem já foi chamado da reserva e,
+  sem ele, para o mais bem classificado que a disputa, não para o
+  próximo da ordem (05/2026, 5.9); a numeração não muda.
 - Convocação: `aprovados/tipos-da-lista-de-convocacao.ts`, `tipos-da-aba-de-convocacao.ts`. Sub judice sem
   código só se associa ao cargo com uma única vaga desse cargo no próprio edital.
 - Aprovados: `aprovados/tipos-das-regras-de-aprovados.ts`, `tipos-da-aba-de-aprovados.ts`; campo editável não

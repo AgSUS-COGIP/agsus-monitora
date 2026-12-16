@@ -26,6 +26,8 @@ import {
   jaFoiChamado,
   statusNaFila,
   montarListaDeConvocacao,
+  repetidosNoEdital,
+  situacaoNaChamada,
   quadroVazio,
 } from "../src/lib/aprovados/lista-convocacao-rules.ts";
 import { readFileSync } from "node:fs";
@@ -433,6 +435,148 @@ bloco("cadastro-de-reserva-na-intercalada", () => {
         .slice(0, 6)
         .map((l) => l.candidato.nome),
     ).toEqual(["AC1", "PP1", "AC2", "PP2", "AC3", "PP3"]);
+  });
+});
+
+bloco("fila-de-quem-ja-foi-contratado-e-vaga-da-ampla", () => {
+  /*
+    16/12/2026. "Contratado em outra lista" tirava da fila quem foi contratado
+    em OUTRO edital; e a vaga da ampla de quem saiu ia para o próximo da ordem,
+    que podia ser um cotista com nota menor (05/2026, 5.9). Dados fictícios.
+  */
+  const modelo = normalizarModelo(modeloDeReferencia("portaria-5801-trans"));
+  const pessoa = (
+    nome: string,
+    nota: number,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    candidato_id: String(extra.candidato_id ?? nome),
+    edital_id: "e1",
+    edital: "1/2099",
+    cargo: "Cargo",
+    codigo_vaga: "V1",
+    nome,
+    nota,
+    modalidade: "Ampla Concorrência",
+    status: null,
+    ...extra,
+  });
+  const PP = "Ampla Concorrência; Pretos e Pardos";
+  const OUTRA = "Contratado em outra lista";
+  const filas = (candidatos: ReturnType<typeof pessoa>[], ampla = 1) =>
+    montarListaDeConvocacao(candidatos, () => ({
+      proporcionalidade: true,
+      quadro: { ampla },
+      modelo,
+    }));
+  const imediatas = (candidatos: ReturnType<typeof pessoa>[], ampla = 1) =>
+    filas(candidatos, ampla)[0]!
+      .linhas.filter((l) => l.imediata)
+      .map((l) => `${l.posicao} ${l.candidato.nome}`);
+
+  it("contratado em outro edital continua na fila, com o número e a vaga", () => {
+    const [fila] = filas([
+      pessoa("ANA", 90, { status: OUTRA }),
+      pessoa("BIA", 80),
+      // Contratada, com o mesmo nome, mas em outro edital.
+      pessoa("ANA", 70, {
+        candidato_id: "ana-2",
+        edital_id: "e2",
+        status: "Contratado",
+      }),
+    ]);
+    expect(fila!.linhas[0]).toMatchObject({
+      posicao: 1,
+      imediata: true,
+      contratadoEmOutroEdital: true,
+    });
+    expect(fila!.linhas[0]!.saiu).toBeUndefined();
+    expect(situacaoNaChamada(fila!.linhas[0])).toBe("A convocar");
+  });
+
+  it.each([
+    ["nome", { nome: "Ána  Lima" }, {}],
+    [
+      "matrícula",
+      { nome: "ANA L.", matricula: "0012-3" },
+      { matricula: "123" },
+    ],
+  ])(
+    "repetido no mesmo edital (pelo %s) sai da fila, mesmo em outra vaga",
+    (_, gemea, propria) => {
+      const grupos = filas([
+        pessoa("ANA LIMA", 90, { status: OUTRA, ...propria }),
+        pessoa("BIA", 80),
+        pessoa("x", 70, {
+          candidato_id: "cota",
+          codigo_vaga: "V2",
+          status: "Contratado",
+          ...gemea,
+        }),
+      ]);
+      const linhas = grupos.find((g) => g.codigoVaga === "V1")!.linhas;
+      expect(linhas[0]!.saiu).toBe(true);
+      expect(linhas[0]!.contratadoEmOutroEdital).toBeUndefined();
+      expect(linhas[1]).toMatchObject({ imediata: true, posicao: 2 });
+    },
+  );
+
+  it("a linha repetida que não foi contratada não tira a pessoa da fila", () => {
+    expect(
+      repetidosNoEdital([
+        pessoa("ANA", 90, { status: OUTRA }),
+        pessoa("ANA", 90, { candidato_id: "b", status: "Desistente" }),
+      ]).size,
+    ).toBe(0);
+  });
+
+  it("a vaga da ampla de quem saiu vai para o mais bem classificado, e não para a cota da posição seguinte", () => {
+    const candidatos = [
+      pessoa("A1", 99, { status: "Desistente" }),
+      pessoa("A2", 98),
+      pessoa("A3", 97),
+      pessoa("P1", 50, { modalidade: PP }),
+    ];
+    // A ordem continua a da sequência: o cotista na 2ª, sem a vaga da ampla.
+    expect(filas(candidatos)[0]!.linhas.map((l) => l.candidato.nome)).toEqual([
+      "A1",
+      "P1",
+      "A2",
+      "A3",
+    ]);
+    expect(imediatas(candidatos)).toEqual(["3 A2"]);
+  });
+
+  it("quem já foi chamado da reserva fica com a vaga: ninguém a mais é chamado", () => {
+    const candidatos = [
+      pessoa("A1", 99, { status: "Desistente" }),
+      pessoa("A2", 98),
+      pessoa("P1", 50, { modalidade: PP, status: "Convocado" }),
+    ];
+    expect(imediatas(candidatos)).toEqual(["2 P1"]);
+    expect(
+      filas(candidatos)[0]!.linhas.some(
+        (l) => situacaoNaChamada(l) === "A convocar",
+      ),
+    ).toBe(false);
+  });
+
+  it("a vaga da cota sem cotista volta para a ampla pela classificação", () => {
+    const linhas = montarConvocacaoDaVaga({
+      candidatos: [
+        pessoa("P1", 60, { modalidade: PP, status: "Desistente" }),
+        pessoa("A1", 99),
+        pessoa("A2", 98),
+        pessoa("D1", 40, { modalidade: "Ampla Concorrência; PCD" }),
+      ],
+      quadro: { pretos_pardos: 1 },
+      modelo,
+    }).linhas;
+    expect(linhas.find((l) => l.imediata)).toMatchObject({
+      candidato: { nome: "A1" },
+      categoria: "ampla",
+      categoriaReservada: "pretos_pardos",
+    });
   });
 });
 
@@ -2093,15 +2237,16 @@ bloco("lib/contratado-em-outra-lista", () => {
   });
 
   describe("convocação: não ocupa vaga", () => {
-    it("explícito ou decidido pelo sistema, sai da fila", () => {
-      for (const candidato of [
-        linha({ status: "Contratado em outra lista" }),
-        linha({ contratacao_situacao: "OUTRA_LISTA" }),
-      ]) {
+    it("repetido no edital ou decidido pelo sistema, sai da fila; contratado em outro edital, não", () => {
+      const explicito = linha({ status: "Contratado em outra lista" });
+      const sistema = linha({ contratacao_situacao: "OUTRA_LISTA" });
+      for (const candidato of [explicito, sistema]) {
         expect(statusNaFila(candidato)).toBe("Contratado em outra lista");
-        expect(estaForaDaFila(candidato)).toBe(true);
         expect(jaFoiChamado(candidato)).toBe(false);
       }
+      expect(estaForaDaFila(sistema)).toBe(true);
+      expect(estaForaDaFila(explicito, true)).toBe(true);
+      expect(estaForaDaFila(explicito)).toBe(false);
       const contratacao = linha({ contratacao_situacao: "CONTRATACAO" });
       expect(estaForaDaFila(contratacao)).toBe(false);
       expect(jaFoiChamado(contratacao)).toBe(true);
