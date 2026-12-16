@@ -39,6 +39,11 @@ servidor opcional em container ([[servidor-web]]).
    `ignoreCommand` foi criada (em 19/11/2026 o limite estourou e o `main` ficou dias sem publicar).
    O que depende de `/api` só é testado depois do merge, ou no `npm run dev:frontend` local.
 
+**O merge não publicou?** Compare `https://yeende.vercel.app/versao.json` com o commit da `main`. Se
+o commit não tem o status "Vercel" no GitHub, nem de erro, a Vercel não começou a publicação
+(aconteceu em 16/12/2026, no PR 1065). Crie a publicação da `main` no painel da Vercel ou faça outro
+merge: ele leva junto o que ficou para trás.
+
 **Checklist de publicação:** CI verde; migrations ensaiadas, aplicadas na ordem certa e
 registradas; login e solicitação de acesso funcionando; telas afetadas conferidas na versão
 publicada; nenhum segredo no diff; novidade registrada quando muda algo para quem usa.
