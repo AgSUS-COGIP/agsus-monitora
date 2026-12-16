@@ -71,6 +71,37 @@ export function raioDaBolha(
 }
 
 /*
+  AS BOLHAS NO CELULAR
+
+  Os raios (e o do leque) foram medidos no zoom 4, o do Brasil num computador.
+  No celular o país cabe no zoom 3, com metade da largura: do mesmo tamanho, as
+  bolhas cobriam os números, e o leque juntava 24 dos 34 DSEIs num círculo só,
+  no meio do país e longe das sedes. Abaixo do zoom 4 tudo encolhe com o mapa;
+  ao aproximar, volta ao tamanho cheio.
+*/
+const ZOOM_DO_TAMANHO_CHEIO = 4;
+const ESCALA_MINIMA = 0.4;
+/** Abaixo disto a bolha vira um ponto difícil de ver e de tocar. */
+export const RAIO_MINIMO_NO_CELULAR = 4;
+
+export function escalaDasBolhas(zoom: unknown): number {
+  const z = Number(zoom);
+  if (zoom == null || !Number.isFinite(z)) return 1;
+  return Math.max(ESCALA_MINIMA, Math.min(1, 2 ** (z - ZOOM_DO_TAMANHO_CHEIO)));
+}
+
+/** Raio e traço da bolha naquela escala. */
+export function tamanhoNaEscala(
+  { radius, weight }: { radius: number; weight: number },
+  escala: number,
+): { radius: number; weight: number } {
+  return {
+    radius: Math.max(Math.min(radius, RAIO_MINIMO_NO_CELULAR), radius * escala),
+    weight: Math.max(Math.min(weight, 1), weight * escala),
+  };
+}
+
+/*
   A transparência do preenchimento das bolhas dos mapas nacionais (DSEIs e
   lugares de Projetos): deixa ver o contorno das UFs e a bolha de baixo.
 */

@@ -51,7 +51,14 @@ import {
   ZOOM_DO_PONTO,
   ZOOM_NACIONAL,
 } from "../../lib/mapas/enquadramento-do-brasil.ts";
-import { calcularLeque } from "../../lib/mapas/leque-de-marcadores.ts";
+import {
+  RAIO_DO_LEQUE,
+  calcularLeque,
+} from "../../lib/mapas/leque-de-marcadores.ts";
+import {
+  escalaDasBolhas,
+  tamanhoNaEscala,
+} from "../../lib/mapas/mapa-render.ts";
 import {
   OPCOES_DOS_AZULEJOS,
   opcoesDoMapa,
@@ -458,6 +465,8 @@ function corDoTraco() {
   mesma sede) são desenhadas num círculo de 16 px em volta do ponto real, com
   um traço até ele (src/lib/mapas/leque-de-marcadores.ts). A coordenada não muda;
   recalcula a cada zoom e quando o app chama `aplicar()` depois de desenhar.
+  No mapa pequeno (celular), o leque e as bolhas encolhem com ele
+  (`escalaDasBolhas`, src/lib/mapas/mapa-render.ts).
 
   `adicionar(marcador, lat, lon)` registra a bolha; `limpar()` esquece as
   bolhas e os traços (o app limpa a camada); `parar()` desliga o `zoomend`.
@@ -468,8 +477,12 @@ export function criarLeque(
   mapa: MapaDoPainel,
   camada: CamadaDoMapa,
 ): LequeDoMapa {
-  const marcadores: { marcador: MarcadorIndigena; lat: number; lon: number }[] =
-    [];
+  const marcadores: {
+    marcador: MarcadorIndigena;
+    lat: number;
+    lon: number;
+    cheio: { radius: number; weight: number } | null;
+  }[] = [];
   const tracos: CamadaLeaflet[] = [];
   const aplicar = () => {
     tracos.forEach((traco) => camada.removeLayer(traco));
@@ -482,7 +495,11 @@ export function criarLeque(
       mapa.latLngToLayerPoint([lat, lon]),
     );
     const cor = corDoTraco();
-    calcularLeque(pontos).forEach((desvio, i) => {
+    const escala = escalaDasBolhas(mapa.getZoom());
+    for (const { marcador, cheio } of vivos)
+      if (cheio) marcador.setStyle?.(tamanhoNaEscala(cheio, escala));
+    const leque = calcularLeque(pontos, { raio: RAIO_DO_LEQUE * escala });
+    leque.forEach((desvio, i) => {
       const vivo = vivos[i];
       const ponto = pontos[i];
       if (!vivo || !ponto) return;
@@ -518,7 +535,9 @@ export function criarLeque(
   mapa.on("zoomend", aplicar);
   return {
     adicionar(marcador: MarcadorIndigena, lat: number, lon: number) {
-      marcadores.push({ marcador, lat, lon });
+      const { radius, weight } = marcador.options ?? {};
+      const cheio = radius && weight ? { radius, weight } : null;
+      marcadores.push({ marcador, lat, lon, cheio });
     },
     limpar() {
       marcadores.length = 0;
