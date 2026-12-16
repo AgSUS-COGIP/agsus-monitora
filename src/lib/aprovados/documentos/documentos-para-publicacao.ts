@@ -313,6 +313,107 @@ export const mesmosAjustes = (
   JSON.stringify(pedidoParaSalvar(tipo, a)) ===
   JSON.stringify(pedidoParaSalvar(tipo, b));
 
+/* ── Outra pessoa salvou enquanto a janela estava aberta ───────────── */
+
+const PARTES_DO_AJUSTE = [
+  ...CAMPOS_SALVOS,
+  ...CAMPOS_DOS_TEXTOS,
+  "colunas",
+] as const;
+export type ParteDoAjuste = (typeof PARTES_DO_AJUSTE)[number];
+
+/** As partes que as duas pessoas mudaram, com os valores desta janela. */
+export interface DisputaDosAjustes {
+  partes: ParteDoAjuste[];
+  meus: AjustesDoDocumento;
+}
+
+const ehCampo = (p: ParteDoAjuste): p is (typeof CAMPOS_SALVOS)[number] =>
+  (CAMPOS_SALVOS as readonly string[]).includes(p);
+
+/** O valor de uma parte, comparável (as colunas viram texto). */
+const valorDaParte = (a: AjustesDoDocumento, parte: ParteDoAjuste) =>
+  parte === "colunas"
+    ? JSON.stringify(a.colunas)
+    : ehCampo(parte)
+      ? a.campos[parte]
+      : a.textos[parte];
+
+/** `destino` com as `partes` de `origem`. */
+export function comAsPartes(
+  destino: AjustesDoDocumento,
+  origem: AjustesDoDocumento,
+  partes: readonly ParteDoAjuste[],
+): AjustesDoDocumento {
+  const campos = { ...destino.campos };
+  const textos = { ...destino.textos };
+  let { colunas } = destino;
+  for (const parte of partes)
+    if (parte === "colunas") colunas = origem.colunas;
+    else if (ehCampo(parte)) campos[parte] = origem.campos[parte];
+    else textos[parte] = origem.textos[parte];
+  return { campos, textos, colunas };
+}
+
+/**
+ * Os ajustes desta janela sobre o que está salvo agora. `antes` é o salvo de
+ * que a janela partiu: só vai o que ela mudou de lá para cá; o resto é o do
+ * banco. O que as duas pessoas mudaram fica com o valor salvo e vai para a
+ * disputa, para o gestor escolher: nada se sobrescreve em silêncio.
+ */
+export function juntarComOSalvo(
+  antes: AjustesDoDocumento,
+  meus: AjustesDoDocumento,
+  salvo: AjustesDoDocumento,
+): { ajustes: AjustesDoDocumento; disputa: DisputaDosAjustes | null } {
+  const mudou = PARTES_DO_AJUSTE.filter(
+    (p) => valorDaParte(meus, p) !== valorDaParte(antes, p),
+  );
+  const partes = mudou.filter((p) => {
+    const doBanco = texto(valorDaParte(salvo, p));
+    return (
+      doBanco !== texto(valorDaParte(antes, p)) &&
+      doBanco !== texto(valorDaParte(meus, p))
+    );
+  });
+  return {
+    ajustes: comAsPartes(
+      salvo,
+      meus,
+      mudou.filter((p) => !partes.includes(p)),
+    ),
+    disputa: partes.length ? { partes, meus } : null,
+  };
+}
+
+/**
+ * A disputa que segue aberta depois de uma mudança na janela: a parte que o
+ * gestor acabou de mexer já está resolvida.
+ */
+export function disputaAberta(
+  disputa: DisputaDosAjustes | null,
+  de: AjustesDoDocumento,
+  para: AjustesDoDocumento,
+): DisputaDosAjustes | null {
+  const partes = (disputa?.partes || []).filter(
+    (p) => valorDaParte(de, p) === valorDaParte(para, p),
+  );
+  return disputa && partes.length ? { ...disputa, partes } : null;
+}
+
+/** Duas disputas numa só; na parte repetida vale a mais nova. */
+export function somarDisputas(
+  antiga: DisputaDosAjustes | null,
+  nova: DisputaDosAjustes | null,
+): DisputaDosAjustes | null {
+  if (!antiga || !nova) return nova || antiga;
+  const soDaAntiga = antiga.partes.filter((p) => !nova.partes.includes(p));
+  return {
+    partes: [...soDaAntiga, ...nova.partes],
+    meus: comAsPartes(nova.meus, antiga.meus, soDaAntiga),
+  };
+}
+
 /* ── Leitura das linhas ──────────────────────────────────────────────── */
 
 const numero = (valor: unknown) => {
