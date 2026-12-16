@@ -1103,6 +1103,114 @@ bloco("componentes/convocado-e-carta", () => {
       ).toBe("2026-12-20");
     });
 
+    /*
+      Revisão do PR 1049 (16/12/2026): depois do aviso de edição simultânea, o
+      segundo Salvar (e o PDF, o DOCX e a cópia) levava o rascunho antigo
+      inteiro e revertia o que o colega tinha acabado de salvar.
+    */
+    const campoDoDocumento = (nome: string) =>
+      document.querySelector<HTMLInputElement>(
+        `#aprovadosDocumento [data-campo-documento="${nome}"]`,
+      );
+    const acaoDoDocumento = (nome: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `#aprovadosDocumento [data-acao="${nome}"]`,
+      );
+    const colegaSalva = (
+      supabase: ReturnType<typeof supabaseFalso>,
+      campos: Record<string, string>,
+    ) =>
+      supabase.rpc("salvar_documento_aprovados", {
+        p_edital: "10",
+        p_tipo: "APROVADOS",
+        p_campos: campos,
+        p_textos: null,
+        p_colunas: null,
+        p_versao_atual: 4,
+      });
+    const abrirComConflito = async (
+      meus: Record<string, string>,
+      doColega: Record<string, string>,
+    ) => {
+      const supabase = supabaseFalso({
+        documento: documentoNoBanco({ autoridade: "Autoridade antiga" }),
+      });
+      const tela = await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      for (const [nome, valor] of Object.entries(meus))
+        await digitar(campoDoDocumento(nome), valor);
+      await colegaSalva(supabase, doColega);
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSalvar"));
+      await esperar(() => Promise.resolve());
+      return { ...tela, supabase };
+    };
+
+    it("conflito ao salvar: o próximo Salvar e a cópia preservam o que o colega mudou", async () => {
+      const { supabase, copiar } = await abrirComConflito(
+        { local: "Cidade de Teste" },
+        { autoridade: "Autoridade nova" },
+      );
+      expect(campoDoDocumento("autoridade")?.value).toBe("Autoridade nova");
+      expect(campoDoDocumento("local")?.value).toBe("Cidade de Teste");
+      await clicar($("aprovadosDocumentoSei"));
+      const copiado = definido(copiar.mock.calls.at(-1))[0];
+      expect(copiado.texto).toContain("Autoridade nova");
+      expect(copiado.texto).not.toContain("Autoridade antiga");
+
+      await clicar($("aprovadosDocumentoSalvar"));
+      const salvos = chamadas(supabase, "salvar_documento_aprovados");
+      expect(salvos).toHaveLength(2);
+      expect(salvos[1]).toMatchObject({
+        p_campos: { autoridade: "Autoridade nova", local: "Cidade de Teste" },
+        p_versao_atual: 5,
+      });
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+    });
+
+    it("os dois mudaram o mesmo campo: vale o do colega até a pessoa escolher o dela", async () => {
+      await abrirComConflito(
+        { local: "Cidade A" },
+        { autoridade: "Autoridade antiga", local: "Cidade B" },
+      );
+      expect(campoDoDocumento("local")?.value).toBe("Cidade B");
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      // Mexer em outro campo não some com o aviso.
+      await digitar(campoDoDocumento("processo"), "AGSUS.1");
+      await clicar(acaoDoDocumento("usar-o-meu"));
+      expect(campoDoDocumento("local")?.value).toBe("Cidade A");
+      expect(campoDoDocumento("processo")?.value).toBe("AGSUS.1");
+      expect(acaoDoDocumento("usar-o-meu")).toBeNull();
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(false);
+    });
+
+    it("conflito e a versão nova não carrega: nada sai nem se salva até recarregar", async () => {
+      const supabase = supabaseFalso();
+      const original = definido(supabase.rpc.getMockImplementation());
+      let falhar = false;
+      supabase.rpc.mockImplementation((nome, argumentos) =>
+        falhar && nome === "obter_documento_aprovados"
+          ? Promise.resolve({ data: null, error: { message: "fora do ar" } })
+          : original(nome, argumentos),
+      );
+      await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      await digitar(campoDoDocumento("local"), "Cidade de Teste");
+      await colegaSalva(supabase, { autoridade: "Autoridade nova" });
+      falhar = true;
+      await clicar($("aprovadosDocumentoSalvar"));
+      await esperar(() => Promise.resolve());
+      for (const id of ["Pdf", "Docx", "Sei", "Salvar"])
+        expect(botao(`aprovadosDocumento${id}`)?.disabled).toBe(true);
+      falhar = false;
+      await clicar(acaoDoDocumento("recarregar-salvo"));
+      await esperar(() => Promise.resolve());
+      expect(acaoDoDocumento("recarregar-salvo")).toBeNull();
+      expect(botao("aprovadosDocumentoSei")?.disabled).toBe(false);
+      expect(campoDoDocumento("autoridade")?.value).toBe("Autoridade nova");
+      expect(campoDoDocumento("local")?.value).toBe("Cidade de Teste");
+    });
+
     it("sem regra de classificação no edital, não há onde salvar", async () => {
       await montar({
         supabase: supabaseFalso({ documento: documentoNoBanco({}, false) }),

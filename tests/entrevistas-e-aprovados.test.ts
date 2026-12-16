@@ -5691,6 +5691,44 @@ bloco("lib/aprovados/documentos-para-publicacao", async () => {
         versao: 0,
       });
     });
+
+    it("outra pessoa salvou no meio: só o que esta janela mudou fica por cima", () => {
+      const antes = documentos.ajustesSalvos(null, "CONVOCADOS");
+      const com = (
+        campos: Partial<typeof antes.campos>,
+        titulo = antes.textos.titulo,
+      ) => ({
+        ...antes,
+        campos: { ...antes.campos, ...campos },
+        textos: { ...antes.textos, titulo },
+      });
+      const meus = { ...com({ local: "Cidade A" }), colunas: ["NOME"] };
+      const dela = com({ autoridade: "Autoridade nova" }, "TÍTULO DELA");
+      const junto = documentos.juntarComOSalvo(antes, meus, dela);
+      expect(junto.disputa).toBeNull();
+      expect(junto.ajustes).toEqual({
+        ...dela,
+        campos: { ...dela.campos, local: "Cidade A" },
+        colunas: ["NOME"],
+      });
+
+      // As duas mudaram o local: vale o salvo, e o meu fica à mão.
+      const disputado = documentos.juntarComOSalvo(
+        antes,
+        meus,
+        com({ local: "Cidade B" }),
+      );
+      expect(disputado.ajustes.campos.local).toBe("Cidade B");
+      expect(disputado.ajustes.colunas).toEqual(["NOME"]);
+      expect(disputado.disputa).toEqual({ partes: ["local"], meus });
+      // O mesmo valor nas duas não é disputa.
+      expect(documentos.juntarComOSalvo(antes, meus, meus).disputa).toBeNull();
+      // Mexer na parte resolve a disputa dela.
+      const { ajustes, disputa } = disputado;
+      expect(
+        documentos.disputaAberta(disputa, ajustes, com({ local: "Cidade C" })),
+      ).toBeNull();
+    });
   });
 
   describe("lista de convocados", () => {

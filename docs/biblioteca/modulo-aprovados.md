@@ -256,8 +256,11 @@ Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
   guarda os dela, como versão nova com motivo automático. Os textos e as colunas vão nas chaves
   APROVADOS e CONVOCADOS; os campos são comuns às publicações do edital. A janela abre com o que
   está salvo (`obter_documento_aprovados`) e grava com `salvar_documento_aprovados` (migration
-  `20261214160000`); PT409 se a regra mudou, e o botão fica desligado se o edital não tem regra. A
-  data não se salva: cada emissão tem a sua.
+  `20261214160000`), e o botão fica desligado se o edital não tem regra. A data não se salva: cada
+  emissão tem a sua. PT409 se a regra mudou: a janela lê a versão nova e põe por cima só o que se
+  mudou nela (`juntarComOSalvo`, 16/12/2026; antes o rascunho inteiro revertia o do colega). Parte
+  que os dois mudaram fica com o valor salvo, e o aviso deixa usar o desta janela. Se a versão nova
+  não carrega, salvar e as saídas param até "Recarregar".
 
 Registro antes de cada saída: `registrar_documento_aprovados` (migration `20261214120000`) grava em
 `TL_EXPORTACAO_APROVADO` (conteúdo APROVADOS ou CONVOCADOS; formato SEI, DOCX ou PDF), confere que

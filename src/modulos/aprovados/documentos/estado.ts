@@ -111,7 +111,12 @@ export function registroDoDocumento(valor: unknown): RegistroDoDocumento {
 interface SnapshotDosDocumentos {
   acao: { tipo: string; rotulo: string } | null;
   /** Os ajustes salvos do edital aberto (null enquanto carrega ou sem resposta). */
-  salvo: { editalId: string; dados: DocumentoSalvo } | null;
+  salvo: {
+    editalId: string;
+    dados: DocumentoSalvo;
+    /** Outra pessoa salvou e a leitura do novo falhou: nada sai até recarregar. */
+    desatualizado?: boolean;
+  } | null;
 }
 
 /** A mensagem de uma recusa ao salvar no edital. */
@@ -191,6 +196,13 @@ export function criarEstadoDosDocumentos({
       return null;
     }
     if (estado.acao) return null;
+    if (
+      estado.salvo?.desatualizado &&
+      estado.salvo.editalId === pedido.editalId
+    ) {
+      toast("Recarregue os dados salvos do edital antes de gerar.", "warn");
+      return null;
+    }
     publicar({
       acao: { tipo: `documento-${pedido.saida}`, rotulo: "Gerando…" },
     });
@@ -256,8 +268,7 @@ export function criarEstadoDosDocumentos({
     });
     if (meu !== pedidoDoSalvo) return null;
     if (error) {
-      // Sem os salvos, a janela segue com o padrão.
-      publicar({ salvo: null });
+      // Sem os salvos, a janela segue com o que tinha (ou com o padrão).
       return null;
     }
     const dados = lerDocumentoSalvo(data);
@@ -285,18 +296,36 @@ export function criarEstadoDosDocumentos({
         p_versao_atual: salvo.dados.versao,
       });
       if (error) {
-        const codigo = texto(registroDosAprovados(error).code);
-        toast(
-          codigo === "PT409"
-            ? "Alguém mudou a regra do edital enquanto você ajustava. Os ajustes salvos foram recarregados; refaça e salve de novo."
-            : `Erro ao salvar no edital: ${mensagemDoErroAoSalvar(error)}`,
-          "error",
-        );
-        if (codigo === "PT409") void carregarSalvo(editalId);
+        if (texto(registroDosAprovados(error).code) !== "PT409") {
+          toast(
+            `Erro ao salvar no edital: ${mensagemDoErroAoSalvar(error)}`,
+            "error",
+          );
+          return false;
+        }
+        // Enquanto o novo não chega, a ação segue aberta: nada sai do antigo.
+        if (estado.salvo?.editalId !== editalId) return false;
+        const novo = await carregarSalvo(editalId);
+        if (estado.salvo?.editalId !== editalId) return false;
+        if (novo)
+          toast(
+            "Não salvou: outra pessoa mudou a regra do edital. As mudanças dela entraram na janela, junto com as suas. Confira e salve de novo.",
+            "warn",
+          );
+        else {
+          publicar({ salvo: { ...estado.salvo, desatualizado: true } });
+          toast(
+            "Não salvou: outra pessoa mudou a regra do edital, e não foi possível ler a versão nova.",
+            "error",
+          );
+        }
         return false;
       }
-      pedidoDoSalvo++;
-      publicar({ salvo: { editalId, dados: lerDocumentoSalvo(data) } });
+      // Trocou de edital enquanto salvava: o salvo na tela já é o do outro.
+      if (estado.salvo?.editalId === editalId) {
+        pedidoDoSalvo++;
+        publicar({ salvo: { editalId, dados: lerDocumentoSalvo(data) } });
+      }
       toast("Salvo no edital.", "success");
       return true;
     } finally {
