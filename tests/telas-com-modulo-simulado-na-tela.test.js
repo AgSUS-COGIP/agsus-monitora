@@ -6272,6 +6272,16 @@ bloco("modulos/visao-geral", async () => {
   const { carregarMapasDaVisaoGeral } =
     await import("../src/modulos/visao-geral/mapas-sob-demanda.tsx");
   await carregarMapasDaVisaoGeral({ leaflet: async () => {} });
+  /*
+    O que o acompanhamento baixa sob demanda (estado.ts), também já baixado: o
+    primeiro import() passa pelo processo do Vitest e, com a máquina ocupada,
+    demora mais que o `esperar()`, que só deixa correr as promessas.
+  */
+  await Promise.all([
+    import("../src/modulos/visao-geral/leituras-guardadas.ts"),
+    import("../src/lib/visao-geral/vagas-reabertas.ts"),
+    import("../src/lib/visao-geral/lista-curta.ts"),
+  ]);
 
   const ETAPA_PERIGOSA = `"');alert(1);('" <img src=x onerror=alert(1)> d'água`;
 

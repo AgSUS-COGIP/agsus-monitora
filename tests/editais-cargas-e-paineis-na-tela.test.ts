@@ -7889,13 +7889,21 @@ bloco("componentes/vinculos-do-quadro", () => {
   });
 });
 
-bloco("modulos/pagina-do-edital", () => {
+bloco("modulos/pagina-do-edital", async () => {
   /*
   A página do edital (src/modulos/pagina-do-edital/): o edital do endereço
   achado entre as linhas da área, o cabeçalho com a situação excepcional, as
   vagas, os candidatos, a linha do tempo e as retificações; o "Voltar" pela
   navegação. Dados fictícios.
 */
+
+  // O que a página baixa sob demanda, já baixado: a espera de cada teste é só
+  // pela tela, não pela carga dos módulos (lenta com a suíte em paralelo).
+  await Promise.all([
+    import("../src/modulos/visao-geral/leituras-guardadas.ts"),
+    import("../src/lib/visao-geral/vagas-reabertas.ts"),
+    import("../src/lib/cronograma/sequencia-do-cronograma.ts"),
+  ]);
 
   const ID = "0b7c9a52-2d55-4c4e-9f7a-1c3d5e7f9a1b";
   const HOJE = new Date("2026-11-18T15:00:00Z");
