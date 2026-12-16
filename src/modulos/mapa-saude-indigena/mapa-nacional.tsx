@@ -27,7 +27,7 @@ import {
 } from "../../lib/mapas/mapa-saude-indigena/chaves.ts";
 import { EVENTO_DAS_TERRAS } from "../../modules/indigenous-territories-layer.ts";
 import { classes } from "../../ui/index.ts";
-import { LegendaFlutuante, LegendaNacional } from "./legenda.tsx";
+import { LegendaDoMapa, LegendaNacional } from "./legenda.tsx";
 import {
   indicadoresDosDseis,
   numeroDoDseiDoMapa,
@@ -584,14 +584,14 @@ export function MapaNacional({
           rotulo="Mapa do Brasil com processos seletivos por DSEI e CASAIs nacionais"
         >
           {mapa && simples ? (
-            <LegendaFlutuante abertaDeInicio>
+            <LegendaDoMapa>
               <LegendaDoMapaSimples
                 pintura={pintura}
                 aoColorir={definirColorirPor}
                 mostrarPontos={mostrarPontos}
                 aoMostrarPontos={definirMostrarPontos}
               />
-            </LegendaFlutuante>
+            </LegendaDoMapa>
           ) : mapa ? (
             <LegendaNacional mapa={mapa} temAbrangencia={temAbrangencia} />
           ) : null}

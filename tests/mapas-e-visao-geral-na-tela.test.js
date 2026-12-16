@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+import {
+  CANTO_DE_FORA,
+  cantoDoControle,
+  faixaAcimaDoMapa,
+} from "../src/lib/mapas/controles-fora-do-mapa.ts";
 import { bloco } from "./apoio/bloco.ts";
 import {
   describe,
@@ -2428,14 +2433,11 @@ bloco("modulos/mapa-de-projetos", () => {
       expect(ponto.ouvintes("popupopen")).toBe(1);
     });
 
-    it("a legenda começa recolhida e mostra a cor e o nome de cada projeto", async () => {
+    it("a legenda, embaixo do mapa, mostra a cor e o nome de cada projeto", async () => {
       const { carregador } = await carregadorCom(PROJETOS);
       await montar({ carregador });
-      const corpo = host.querySelector(".mapa-si-legenda__corpo");
-      // Recolhida também no computador: aberta, tapava o Sul e o Sudeste.
-      expect(corpo.hidden).toBe(true);
-      await clicar(host.querySelector(".mapa-si-legenda__alternar"));
-      expect(corpo.hidden).toBe(false);
+      const corpo = host.querySelector(".mapa-si-legenda--faixa");
+      expect(corpo.previousElementSibling.className).toContain("mapa-si-mapa");
       const itens = [...corpo.querySelectorAll(".mapa-si-legenda__item")];
       expect(itens.map((item) => normalizar(item.textContent))).toEqual([
         "Caminhoneiros",
@@ -4368,5 +4370,35 @@ bloco("terras-no-mapa-simples", () => {
       trocarFundo("simple");
       expect(ligado()).toBe("true");
     });
+  });
+});
+
+bloco("lib/mapas/controles-fora-do-mapa", () => {
+  it("com a faixa, o controle ganha um canto fora do mapa, um só por mapa", () => {
+    const faixa = document.createElement("div");
+    const mapa = {
+      options: { faixaDosControles: faixa },
+      _controlCorners: {},
+    };
+    expect(cantoDoControle(mapa, "topleft")).toBe(CANTO_DE_FORA);
+    expect(cantoDoControle(mapa, "topright")).toBe(CANTO_DE_FORA);
+    expect(faixa.children).toHaveLength(1);
+    expect(mapa._controlCorners[CANTO_DE_FORA]).toBe(faixa.firstElementChild);
+  });
+
+  it("sem a faixa, o controle fica no canto de sempre", () => {
+    expect(cantoDoControle({ _controlCorners: {} }, "topleft")).toBe("topleft");
+    expect(cantoDoControle({}, "topright")).toBe("topright");
+  });
+
+  it("a faixa é o vizinho logo acima do mapa", () => {
+    const moldura = document.createElement("div");
+    const faixa = document.createElement("div");
+    faixa.className = "mapa-si-faixa";
+    const mapa = document.createElement("div");
+    moldura.append(mapa);
+    expect(faixaAcimaDoMapa(mapa)).toBeNull();
+    moldura.prepend(faixa);
+    expect(faixaAcimaDoMapa(mapa)).toBe(faixa);
   });
 });

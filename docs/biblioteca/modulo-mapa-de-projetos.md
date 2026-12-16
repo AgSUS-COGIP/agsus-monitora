@@ -43,7 +43,7 @@ Indígena** ([[modulo-mapa-saude-indigena]]) e usa as mesmas peças: muda o que 
 - Bolhas no mesmo pixel: leque com traço até o ponto real (`criarLeque`, `leaflet.ts`).
 - Dica e popup: `ligarDicaEPopup`, `manterDicasDentroDoMapa`/`opcoesDoPopup`
   (`src/lib/mapas/dica-dentro-do-mapa.ts`).
-- Legenda: `LegendaFlutuante` (começa recolhida, `legenda.tsx`).
+- Legenda: `LegendaDoMapa` (faixa embaixo do mapa, `legenda.tsx`).
 - Lista lateral: total, esqueleto, vazio em uma linha; id `<mapa>-painel-lateral` (`ListaDoMapa`).
 - Filtros da Visão geral: as linhas recortadas e `temRecorte` da página.
 - Celular e tema escuro: o CSS `.mapa-si-*` (`mapa-saude-indigena.css`).

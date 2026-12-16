@@ -1,6 +1,6 @@
 /*
   Mapa de Projetos (src/modulos/mapa-de-projetos/). O painel, a moldura do
-  mapa, a lista, a legenda flutuante, os balões, o tema escuro, a tela cheia
+  mapa, a lista, a legenda, os balões, o tema escuro, a tela cheia
   e o celular são os do mapa da Saúde Indígena (`.mapa-si-*`,
   mapa-saude-indigena.css); card, título e vazio, de src/ui/. Aqui só o que é
   de Projetos: a cor de cada projeto, o filtro e os grupos da lista.

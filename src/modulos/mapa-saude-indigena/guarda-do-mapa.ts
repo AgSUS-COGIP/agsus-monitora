@@ -111,6 +111,8 @@ interface MapaDaGuarda {
   keyboard?: InteracaoDoMapa;
   /** O Leaflet já tem centro e zoom (`setView` feito). */
   _loaded?: boolean;
+  /** Do Leaflet: o centro em que a moldura não passa dos limites, naquele zoom. */
+  _limitCenter?(centro: unknown, zoom: unknown, limites: unknown): unknown;
   __agsusMapGuarded?: boolean;
   __agsusOverviewMode?: boolean;
   __agsusRemovido?: boolean;
@@ -451,9 +453,16 @@ function hardenMapInstance(L: LeafletDaGuarda, map: MapaDaGuarda) {
           clampZoom(map, zoom),
           { ...options, animate: false },
         );
+      /*
+        O `setView` do Leaflet recua o centro para a moldura não passar dos
+        limites; o voo não, e no pouso o mapa saltava de volta (17 px). Aqui o
+        voo já parte para o centro em que vai ficar.
+      */
+      const zoomFinal = clampZoom(map, zoom);
+      const centro = clampLatLng(L, center, maxBounds);
       return originalFlyTo(
-        clampLatLng(L, center, maxBounds),
-        clampZoom(map, zoom),
+        map._limitCenter?.(centro, zoomFinal, maxBounds) ?? centro,
+        zoomFinal,
         {
           duration: 0.35,
           ...options,

@@ -1741,6 +1741,10 @@ bloco("enquadramento-do-brasil", () => {
         [-15.78, -47.93],
       ];
       expect(enquadramentoDoRecorte({ pontos }).modo).toBe("brasil");
+      // Os dados que chegam depois não mudam a vista do país: o mapa não mexe.
+      expect(enquadramentoDoRecorte({ pontos }).chave).toBe(
+        enquadramentoDoRecorte({ pontos: [] }).chave,
+      );
       expect(
         enquadramentoDoRecorte({ pontos: [], filtroAtivo: true }).modo,
       ).toBe("brasil");
@@ -1913,7 +1917,7 @@ bloco("enquadramento-do-mapa", () => {
         cssDoModulo.indexOf("}", cssDoModulo.indexOf(".mapa-si-mapa {")),
       );
       expect(modulo).toContain("width: 100%");
-      expect(modulo).toContain("height: 100%");
+      expect(modulo).toContain("flex: 1 1 0");
     });
 
     it("não usa zoom nem transform para caber", () => {

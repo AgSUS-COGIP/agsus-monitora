@@ -8,6 +8,7 @@
   conta ou texto — catálogo, nomes e povos, geometria, fases e estilos,
   preferências guardadas — é puro e mora em src/lib/mapas/terras-indigenas/.
 */
+import { cantoDoControle } from "../lib/mapas/controles-fora-do-mapa.ts";
 import type { PosicaoDoLeaflet } from "../modulos/mapa-saude-indigena/tipos-do-leaflet.ts";
 import type {
   CaixaDaTerra,
@@ -1197,7 +1198,9 @@ function addControl(
   definirVisibilidade: (visivel: boolean) => void,
 ) {
   if (map.__agsusIndigenousTerritoriesControl) return;
-  const control = L.control({ position: "topright" });
+  const control = L.control({
+    position: cantoDoControle(map, "topright"),
+  });
   control.onAdd = () => {
     const container = L.DomUtil.create(
       "div",
