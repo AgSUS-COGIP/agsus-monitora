@@ -53,6 +53,17 @@ import { PGlite } from "@electric-sql/pglite";
 import { moldeDeBanco } from "./apoio/molde-de-banco.ts";
 import { execFileSync } from "node:child_process";
 import {
+  estruturaDoRetrato,
+  lerPartes,
+  lerTarefas,
+  montarBancoNovo,
+  tarefasDoBancoNovo,
+} from "../scripts/montar-banco-novo.mjs";
+import {
+  PERMISSOES_PADRAO_DO_SUPABASE,
+  supabaseVazio,
+} from "./apoio/supabase-vazio.ts";
+import {
   ACIMA_DO_LIMITE,
   conferirLib,
   LIMITE_POR_PASTA,
@@ -3716,5 +3727,112 @@ bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
     const depois = await abrir(db);
     expect(depois.cache?.hit).toBe(true);
     expect(await conteudo(db)).toBe(respostaDeHoje);
+  });
+});
+
+bloco("banco-novo-do-retrato", () => {
+  /*
+  O SQL que levanta o Yeendé num Supabase vazio (`npm run db:banco-novo`), montado
+  do retrato de produção. A armadilha é a permissão: o Supabase novo dá a anon tudo
+  o que nasce em public, e o retrato só traz o que a produção deu. Aqui a cópia é
+  comparada, permissão por permissão, com a estrutura aplicada sem esse padrão.
+*/
+  const partes = lerPartes();
+
+  async function permissoes(db: PGlite): Promise<string[]> {
+    const { rows } = await db.query<{ linha: string }>(`
+      select linha from (
+        select 'funcao ' || p.oid::regprocedure || ' ' || papel as linha
+          from pg_catalog.pg_proc p
+          join pg_catalog.pg_namespace n on n.oid = p.pronamespace,
+               unnest(array['anon', 'authenticated', 'service_role']) papel
+         where n.nspname in ('public', 'private', 'arquivo', 'painel')
+           and has_function_privilege(papel, p.oid, 'execute')
+        union all
+        select 'tabela ' || c.oid::regclass || ' ' || papel || ' ' || acao
+          from pg_catalog.pg_class c
+          join pg_catalog.pg_namespace n on n.oid = c.relnamespace,
+               unnest(array['anon', 'authenticated', 'service_role']) papel,
+               unnest(array['select', 'insert', 'update', 'delete']) acao
+         where n.nspname in ('public', 'private', 'arquivo', 'painel')
+           and c.relkind in ('r', 'v', 'm', 'p')
+           and has_table_privilege(papel, c.oid, acao)
+      ) t order by linha`);
+    return rows.map((r) => r.linha);
+  }
+
+  let novo: PGlite;
+  let esperadas: string[];
+
+  beforeAll(async () => {
+    const referencia = await supabaseVazio();
+    await referencia.exec(estruturaDoRetrato(partes.retrato));
+    await referencia.exec("reset search_path");
+    esperadas = await permissoes(referencia);
+
+    novo = await supabaseVazio();
+    await novo.exec(PERMISSOES_PADRAO_DO_SUPABASE);
+    await novo.exec(montarBancoNovo(partes));
+  }, 120_000);
+
+  it("dá a cada papel da API só o que a produção dá", async () => {
+    expect(esperadas.length).toBeGreaterThan(300);
+    expect(await permissoes(novo)).toEqual(esperadas);
+  });
+
+  it("sem tirar o padrão do Supabase, a comparação acusaria função aberta", async () => {
+    const aberto = await supabaseVazio();
+    await aberto.exec(PERMISSOES_PADRAO_DO_SUPABASE);
+    await aberto.exec(estruturaDoRetrato(partes.retrato));
+    await aberto.exec("reset search_path");
+    expect((await permissoes(aberto)).length).toBeGreaterThan(esperadas.length);
+  }, 60_000);
+
+  it("liga o login ao perfil, o tempo real e os arquivos", async () => {
+    await novo.exec(`
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO")
+      values ('leitor', 'Leitor');
+      insert into public."TB_PERFIL_USUARIO" (email, nome, perfil)
+      values ('pessoa@exemplo.test', 'Pessoa Fictícia', 'leitor');
+      insert into auth.users (id, email)
+      values ('00000000-0000-4000-8000-000000000001', 'Pessoa@exemplo.test');`);
+    const perfil = await novo.query<{ user_id: string }>(
+      `select user_id from public."TB_PERFIL_USUARIO" where email = 'pessoa@exemplo.test'`,
+    );
+    expect(perfil.rows[0]?.user_id).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    const { rows } = await novo.query<{ tempo_real: number; baldes: number }>(`
+      select (select count(*)::int from pg_publication_tables
+               where tablename = 'TB_MONITORAMENTO_INDIGENA') as tempo_real,
+             (select count(*)::int from storage.buckets) as baldes`);
+    expect(rows[0]).toEqual({ tempo_real: 1, baldes: 2 });
+  });
+
+  it("recusa banco que já tem o Yeendé", async () => {
+    await expect(novo.exec(partes.antes)).rejects.toThrow(/banco vazio/);
+  });
+
+  it("cria as tarefas internas ligadas e as dos robôs desligadas", async () => {
+    // O banco de teste não tem pg_cron; outra extensão presente faz o papel dele.
+    const sql = tarefasDoBancoNovo(lerTarefas(partes.retrato));
+    await novo.exec(
+      sql.replace("extname = 'pg_cron'", "extname = 'plpgsql'"),
+    );
+    const { rows } = await novo.query<{ jobname: string; active: boolean }>(
+      `select jobname, active from cron.job order by jobname`,
+    );
+    const ligadas = rows.filter((r) => r.active).map((r) => r.jobname);
+    expect(ligadas).toContain("agsus_paineis_recalcular_relatorios");
+    expect(ligadas.filter((nome) => /robo|envios|alinhar/.test(nome))).toEqual(
+      [],
+    );
+    expect(rows.length).toBeGreaterThan(ligadas.length);
+  });
+
+  it("não leva opção que só existe no PostgreSQL 17", () => {
+    const sql = montarBancoNovo(partes);
+    expect(sql).not.toMatch(/^SET transaction_timeout/m);
+    expect(sql).not.toMatch(/^(GRANT|ALTER DEFAULT).*MAINTAIN/m);
   });
 });

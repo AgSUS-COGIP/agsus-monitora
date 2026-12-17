@@ -29,6 +29,7 @@
     "db:validar-recusar": "node scripts/validar-migration-recusar.mjs",
     "db:estado": "node scripts/estado-das-migrations.mjs",
     "db:esquema": "node --env-file-if-exists=.env.local scripts/gerar-esquema-atual.mjs",
+    "db:banco-novo": "node scripts/montar-banco-novo.mjs",
     "db:capturar-baseline": "node scripts/capturar-baseline-rpcs.mjs",
     "db:validar-branding": "node scripts/validar-migration-branding.mjs",
     "medir:cronograma": "node scripts/medir-cronograma.mjs",

@@ -22,3 +22,6 @@ playwright-report/
 # Estado local da CLI do Supabase (contem string de conexao)
 supabase/.temp/
 .cache/
+
+# SQL montado para um Supabase novo (npm run db:banco-novo)
+supabase/banco-novo/estrutura-completa.sql
