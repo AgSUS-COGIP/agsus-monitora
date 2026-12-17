@@ -4388,7 +4388,7 @@ export const VERBETES_AYA = Object.freeze([
       "subtitulo da pagina inicial",
     ],
     resposta:
-      "Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos seis indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.",
+      "Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos sete indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.",
     fonte: "interface do Yeendé",
   },
   {
@@ -4410,14 +4410,14 @@ export const VERBETES_AYA = Object.freeze([
     arquivo: "regras-das-configuracoes.md",
     titulo: "Textos dos filtros e rótulos dos indicadores",
     perguntas: [
+      "texto do painel de filtros",
+      "titulo dos filtros",
       "texto do botao de filtros",
-      "mostrar filtros",
-      "ocultar filtros",
       "rotulo dos indicadores",
       "rotulos dos kpis",
     ],
     resposta:
-      "Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel de filtros do mapa e da tabela, e o texto do botão que abre os filtros (Mostrar) e que os fecha (Ocultar). O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Processos, Vagas, Contratações, Ociosas, Críticos e Inscritos.",
+      "Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel que abre pelo botão Filtros, no topo da página. O texto do botão é fixo. O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Vagas imediatas, Contratadas, Em seleção, Ociosas, Contratações além das vagas imediatas, Críticos e Inscritos.",
     fonte: "interface do Yeendé",
   },
   {

@@ -37,12 +37,7 @@ const GRUPOS = Object.freeze([
     titulo: "Filtros",
     icone: "list-filter",
     tom: "petroleo",
-    campos: [
-      "filter_title",
-      "filter_subtitle",
-      "filter_toggle_show",
-      "filter_toggle_hide",
-    ],
+    campos: ["filter_title", "filter_subtitle"],
   },
   {
     id: "indicadores",
@@ -93,9 +88,6 @@ function PreviaDaPaginaInicial({ estado }: { estado: EstadoDasConfiguracoes }) {
               <small>{valor("filter_subtitle")}</small>
             ) : null}
           </div>
-          <span className="previa-inicio__botao">
-            {valor("filter_toggle_show") || "Mostrar filtros"}
-          </span>
         </div>
         <GradeDeKpis
           className="previa-inicio__kpis"

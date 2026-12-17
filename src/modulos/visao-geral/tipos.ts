@@ -196,8 +196,6 @@ export type ChaveDoIndicador =
 export type TextosDaVisaoGeral = {
   filtros: string;
   filtrosSubtitulo: string;
-  mostrarFiltros: string;
-  ocultarFiltros: string;
   indicadores: string;
   rotulos: Record<ChaveDoIndicador, string>;
   tabela: string;
