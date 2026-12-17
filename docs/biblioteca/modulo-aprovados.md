@@ -152,7 +152,7 @@ conciliada com o RH (motivo `ADMISSAO_NO_RH`); só fica ambíguo se nenhuma ou m
 
 ## Código do candidato
 
-Desde 17/12/2026 (migration `20261217120000`) a linha guarda o código na Empregare
+Desde 17/12/2026 (migration `20261217200000`) a linha guarda o código na Empregare
 (`TB_CANDIDATO_APROVADO."CO_CANDIDATO_EMPREGARE"`), que aparece na gaveta. Vem da coluna
 `codigo_candidato` do XLSX, **obrigatória** como as outras (a trava é da tela: em branco, a planilha é recusada), ou, na lista publicada da Classificação, da análise (`id_origem`); quem casa
 numa troca mantém o que tinha. Na planilha, repetir só vale em outra vaga ou modalidade. No casamento

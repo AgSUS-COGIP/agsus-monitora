@@ -1,12 +1,19 @@
-/*
-  ROLLBACK de supabase/migrations/20261217120000_codigo_do_candidato_na_lista_de_aprovados.sql
+-- Código do candidato na Lista de aprovados (pedido de 17/12/2026).
+--
+-- A lista de planilha só conhecia a pessoa pelo nome. O código do candidato na Empregare passa a
+-- vir na coluna codigo_candidato do XLSX e, na lista publicada da Classificação, da
+-- análise. Serve para casar as pessoas na troca da lista (forma CODIGO, antes do nome) e, depois,
+-- para o robô que vai buscar os dados dos aprovados.
+--
+--   - TB_CANDIDATO_APROVADO."CO_CANDIDATO_EMPREGARE", nula: nenhuma linha de hoje muda;
+--   - a coluna é obrigatória na tela nova, não aqui: o front publicado ainda não a manda e
+--     continua importando até o deploy; quem casa mantém o código que já tinha;
+--   - o pacote da lista leva o código na última posição da linha: o pacote já guardado vale.
+--
+-- Dependentes: o front (importação e gaveta) e o job casamento-da-lista. Aplicar ANTES de
+-- publicar o front: sem ela, o código da planilha se perde sem aviso.
+-- Rollback: supabase/rollback/. Ensaio: supabase/ensaios/.
 
-  Volta as dez funções ao que eram (copiadas de supabase/esquema-atual.sql) e tira a função nova.
-  Recusa se já houver código gravado: a coluna sai, e o código importado se perderia. Para desfazer
-  mesmo assim, guarde os códigos e esvazie a coluna antes. Tire antes o front que manda o código.
-
-  Depois: delete from public.migracoes_aplicadas where caminho = 'migrations/20261217120000_codigo_do_candidato_na_lista_de_aprovados.sql';
-*/
 begin;
 
 set local lock_timeout = '5s';
@@ -17,39 +24,40 @@ declare
 begin
   for r in
     select * from (values
-      ('private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"()', '3b1d83642fa254eb052100a642543d45'),
-      ('private."FC_NOVOS_DA_CLASSIFICACAO"(uuid,uuid)', '5647e9785fdc993579c9576deef0f0c6'),
-      ('private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(uuid,uuid,text,boolean,text,text,uuid,uuid,integer,text,text)', '3eff82378d062977b995083d8b2a1d2d'),
-      ('public.pedir_casamento_da_lista(uuid,text,jsonb,uuid,uuid,text,jsonb)', '24c1b52500c143b452a87cc5d7939011'),
-      ('public.casamento_ler_pedidos(uuid)', 'cb8a4e5cfad8e79ddd14762938de511e'),
-      ('public.gravar_casamento_da_lista(text,uuid,jsonb,text)', '90ee69422b99f0b59b3af0be8259e1a8'),
-      ('public.aplicar_casamento_da_lista(uuid,text,boolean,text)', '614a3108e02f7b725e95a0bd38845dc7'),
-      ('private."FC_MONTAR_APROVADOS_AREA"(text,uuid[])', '35da58fb812b63b4534db85e88420509'),
-      ('public.listar_candidatos_aprovados_compacto(text,text)', '1b28389c376d0df3b50703b8dcfd5020'),
-      ('private."FC_TG_CACHE_CANDIDATO_APROVADO"()', '477433f161a47e54cbb7601679e31983')
+      ('private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"()', '3307e05b381d5ae8c19997893fe83166'),
+      ('private."FC_NOVOS_DA_CLASSIFICACAO"(uuid,uuid)', '448bfe89f62c1fc2d88f8c0b633ffd64'),
+      ('private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(uuid,uuid,text,boolean,text,text,uuid,uuid,integer,text,text)', '30dd2dd15af75fc063a65d4fdf20247b'),
+      ('public.pedir_casamento_da_lista(uuid,text,jsonb,uuid,uuid,text,jsonb)', '89f358eca9280d4323a9d1962a4b310c'),
+      ('public.casamento_ler_pedidos(uuid)', '0d0963d4538aed51e2d005f826e7270b'),
+      ('public.gravar_casamento_da_lista(text,uuid,jsonb,text)', '1e5be982218e4476b015f95b81de8859'),
+      ('public.aplicar_casamento_da_lista(uuid,text,boolean,text)', '8982a7a6954e1525d8b2719239fa2b6b'),
+      ('private."FC_MONTAR_APROVADOS_AREA"(text,uuid[])', 'bd67c601426692c049577c7637ffdedd'),
+      ('public.listar_candidatos_aprovados_compacto(text,text)', '15c73839617a921717a2ad88b0765638'),
+      ('private."FC_TG_CACHE_CANDIDATO_APROVADO"()', '7287d304f4e72ed735f3a9343c55973c')
     ) as f(assinatura, esperado)
   loop
     if md5((select p.prosrc from pg_proc p where p.oid = r.assinatura::regprocedure)) is distinct from r.esperado then
-      raise exception '% não está como a migration a deixou: não há o que desfazer, ou ela mudou depois.', r.assinatura using errcode = '55000';
+      raise exception '% mudou desde o retrato do banco: refaça a migration sobre o corpo atual.', r.assinatura using errcode = '55000';
     end if;
   end loop;
 end;
 $$;
 
-do $$
-declare
-  v_qt integer;
-begin
-  select count(*) into v_qt from public."TB_CANDIDATO_APROVADO" where "CO_CANDIDATO_EMPREGARE" is not null;
-  if v_qt > 0 then
-    raise exception 'Há % candidato(s) com o código gravado: guarde-os antes do rollback.', v_qt using errcode = '55000';
-  end if;
-  if exists (select 1 from public."TB_PEDIDO_CASAMENTO_LISTA" p
-              where p."TP_SITUACAO" = 'CALCULADO' and p."DS_PLANO" -> 'vinculos' @> '[{"forma": "CODIGO"}]'::jsonb) then
-    raise exception 'Há prévia pronta casada pelo código: descarte-a antes do rollback.' using errcode = '55000';
-  end if;
-end;
+alter table public."TB_CANDIDATO_APROVADO" add column if not exists "CO_CANDIDATO_EMPREGARE" character varying(60);
+
+COMMENT ON COLUMN public."TB_CANDIDATO_APROVADO"."CO_CANDIDATO_EMPREGARE" IS 'Código do candidato na Empregare: o da planilha importada (coluna codigo_candidato) ou, na lista publicada da Classificação, o da análise (TB_ANALISE_CURRICULAR.id_origem). Nulo quando não se sabe.';
+
+create or replace function private."FC_CODIGO_DO_CANDIDATO"(p_codigo text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select case when x.codigo ~ '^[A-Za-z0-9_-]{1,60}$' then x.codigo end
+    from (select regexp_replace(btrim(p_codigo), '^([0-9]+)[.]0+$', '\1') as codigo) x;
 $$;
+
+REVOKE ALL ON FUNCTION private."FC_CODIGO_DO_CANDIDATO"(text) FROM PUBLIC;
+
+COMMENT ON FUNCTION private."FC_CODIGO_DO_CANDIDATO"(p_codigo text) IS 'O código do candidato limpo: sem espaços nas pontas e sem o ".0" da planilha; nulo se vazio ou fora do formato (até 60 letras, números, hífen ou sublinhado). 20261217200000.';
 
 create or replace function private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -58,7 +66,8 @@ create or replace function private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() RETURNS 
 begin
   create temporary table if not exists tmp_lista_nova (
     chave text not null, analise_id uuid, nome text, cargo text, codigo_vaga text,
-    posicao integer, nota numeric, situacao text, modalidade text, ordem bigint
+    posicao integer, nota numeric, situacao text, modalidade text, ordem bigint,
+    codigo_candidato text
   ) on commit drop;
   create temporary table if not exists tmp_lista_vinculo (
     candidato_id uuid, chave text, forma text
@@ -71,7 +80,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() IS 'Cria (ou esvazia) pg_temp.tmp_lista_nova (quem entra, uma linha por chave) e pg_temp.tmp_lista_vinculo (quem da lista vigente é quem entra: o plano do job). 20261030090000.';
+COMMENT ON FUNCTION private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() IS 'Cria (ou esvazia) pg_temp.tmp_lista_nova (quem entra, uma linha por chave) e pg_temp.tmp_lista_vinculo (quem da lista vigente é quem entra: o plano do job). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -109,7 +118,8 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
            'chave', y.analise_id::text, 'analise_id', y.analise_id, 'nome', y.nome, 'cargo', y.cargo,
            'codigo_vaga', y.codigo_vaga, 'posicao', y.posicao, 'nota', y.nota, 'situacao', y.situacao,
-           'modalidade', y.modalidade, 'ordem', y.ordem) order by y.ordem), '[]'::jsonb)
+           'modalidade', y.modalidade, 'ordem', y.ordem,
+           'codigo_candidato', y.codigo_candidato) order by y.ordem), '[]'::jsonb)
     into v_novos
     from (
       select z.*, row_number() over (order by z.vaga_ordem, z.posicao, z.nome) as ordem
@@ -120,6 +130,7 @@ begin
                  coalesce(x.codigo_vaga, nullif(btrim(a.codigo_vaga), ''), x.chave) as codigo_vaga,
                  x.posicao, x.nota, x.situacao,
                  coalesce(nullif(btrim(a.modalidade_concorrencia), ''), x.modalidades, 'Ampla Concorrência') as modalidade,
+                 private."FC_CODIGO_DO_CANDIDATO"(a.id_origem) as codigo_candidato,
                  x.vaga_ordem
             from (
               select (f.linha ->> 'analise_id')::uuid as analise_id,
@@ -168,7 +179,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) IS 'Quem entra pela Classificação, montado do retrato gravado do resultado final (um por análise), com as conferências de antes: só o FINAL mais recente, sem empate pendente, candidatos do edital, nem a lista que já é a vigente. 20261030090000.';
+COMMENT ON FUNCTION private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) IS 'Quem entra pela Classificação, montado do retrato gravado do resultado final (um por análise), com as conferências de antes: só o FINAL mais recente, sem empate pendente, candidatos do edital, nem a lista que já é a vigente. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -196,7 +207,7 @@ begin
   -- Os vínculos, conferidos.
   if exists (select 1 from pg_temp.tmp_lista_vinculo k
               where k.candidato_id is null or k.chave is null
-                 or k.forma not in ('ANALISE', 'NOME', 'NOME_VAGA', 'MANUAL')) then
+                 or k.forma not in ('ANALISE', 'CODIGO', 'NOME', 'NOME_VAGA', 'MANUAL')) then
     raise exception 'Vínculo inválido.' using errcode = '22023';
   end if;
   if (select count(*) <> count(distinct k.candidato_id) or count(*) <> count(distinct k.chave)
@@ -272,7 +283,7 @@ begin
     status, processo_sei, matricula, "DT_CONVOCACAO", sub_judice, alterado_judicialmente,
     nota_original, modalidade_original, classificacao_original, sub_judice_original,
     "CO_ANALISE_CURRICULAR", "TP_SITUACAO_CLASSIFICACAO", "CO_CANDIDATO_ANTERIOR",
-    created_by, updated_by
+    "CO_CANDIDATO_EMPREGARE", created_by, updated_by
   )
   select v_nova, n.codigo_vaga, n.cargo, n.posicao,
          case when o.alterado_judicialmente then o.nota else n.nota end,
@@ -284,7 +295,12 @@ begin
          case when o.alterado_judicialmente then n.modalidade end,
          case when o.alterado_judicialmente then n.posicao end,
          case when o.alterado_judicialmente then false end,
-         coalesce(n.analise_id, o."CO_ANALISE_CURRICULAR"), n.situacao, o.id, v_uid, v_uid
+         coalesce(n.analise_id, o."CO_ANALISE_CURRICULAR"), n.situacao, o.id,
+         -- O código de quem entra; sem ele, o que a linha já tinha ou o da análise dela.
+         coalesce(n.codigo_candidato, o."CO_CANDIDATO_EMPREGARE",
+                  (select private."FC_CODIGO_DO_CANDIDATO"(a.id_origem) from public."TB_ANALISE_CURRICULAR" a
+                    where a.id = coalesce(n.analise_id, o."CO_ANALISE_CURRICULAR"))),
+         v_uid, v_uid
     from pg_temp.tmp_lista_nova n
     left join pg_temp.tmp_lista_vinculo k on k.chave = n.chave
     left join public."TB_CANDIDATO_APROVADO" o on o.id = k.candidato_id
@@ -295,12 +311,12 @@ begin
     lista_id, codigo_vaga, cargo, classificacao, nota, nome, modalidade,
     status, processo_sei, matricula, "DT_CONVOCACAO", sub_judice, alterado_judicialmente,
     nota_original, modalidade_original, classificacao_original, sub_judice_original,
-    "CO_ANALISE_CURRICULAR", "CO_CANDIDATO_ANTERIOR", created_by, updated_by
+    "CO_ANALISE_CURRICULAR", "CO_CANDIDATO_ANTERIOR", "CO_CANDIDATO_EMPREGARE", created_by, updated_by
   )
   select v_nova, o.codigo_vaga, o.cargo, null, o.nota, o.nome, o.modalidade,
          o.status, o.processo_sei, o.matricula, o."DT_CONVOCACAO", true, o.alterado_judicialmente,
          o.nota_original, o.modalidade_original, o.classificacao_original, o.sub_judice_original,
-         o."CO_ANALISE_CURRICULAR", o.id, v_uid, v_uid
+         o."CO_ANALISE_CURRICULAR", o.id, o."CO_CANDIDATO_EMPREGARE", v_uid, v_uid
     from public."TB_CANDIDATO_APROVADO" o
    where o.lista_id = p_anterior and o.removido_em is null and o.sub_judice
      and not exists (select 1 from pg_temp.tmp_lista_vinculo k where k.candidato_id = o.id);
@@ -362,7 +378,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) IS 'A nova versão da lista de aprovados (XLSX ou Classificação), a partir de pg_temp.tmp_lista_nova e tmp_lista_vinculo: confere os vínculos, tira a anterior de vigor, leva o estado de quem casou (status, processo SEI, matrícula, DT_CONVOCACAO, sub judice, alteração judicial, análise, CO_CANDIDATO_ANTERIOR, anexos), mantém os sub judice sem par, grava TH_PUBLICACAO_APROVADO e recalcula os contratados. 20261030090000.';
+COMMENT ON FUNCTION private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) IS 'A nova versão da lista de aprovados (XLSX ou Classificação), a partir de pg_temp.tmp_lista_nova e tmp_lista_vinculo: confere os vínculos, tira a anterior de vigor, leva o estado de quem casou (status, processo SEI, matrícula, DT_CONVOCACAO, sub judice, alteração judicial, análise, CO_CANDIDATO_ANTERIOR, anexos), mantém os sub judice sem par, grava TH_PUBLICACAO_APROVADO e recalcula os contratados. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb DEFAULT NULL::jsonb, p_lista_classificacao uuid DEFAULT NULL::uuid, p_lista_vigente uuid DEFAULT NULL::uuid, p_arquivo_nome text DEFAULT NULL::text, p_manuais jsonb DEFAULT '{}'::jsonb) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -409,12 +425,18 @@ begin
     if jsonb_array_length(p_candidatos) > 20000 then
       raise exception 'A planilha passa de 20.000 linhas.' using errcode = '22023';
     end if;
+    if exists (select 1 from jsonb_array_elements(p_candidatos) x(valor)
+                where nullif(btrim(x.valor ->> 'codigo_candidato'), '') is not null
+                  and private."FC_CODIGO_DO_CANDIDATO"(x.valor ->> 'codigo_candidato') is null) then
+      raise exception 'A planilha tem código do candidato inválido (até 60 letras, números, hífen ou sublinhado).' using errcode = '22023';
+    end if;
     select jsonb_agg(jsonb_build_object(
              'chave', x.linha::text, 'analise_id', null,
              'nome', nullif(btrim(x.valor ->> 'nome'), ''), 'cargo', nullif(btrim(x.valor ->> 'cargo'), ''),
              'codigo_vaga', nullif(btrim(x.valor ->> 'codigo_vaga'), ''),
              'posicao', (x.valor ->> 'classificacao')::integer, 'nota', (x.valor ->> 'nota')::numeric,
-             'situacao', null, 'modalidade', nullif(btrim(x.valor ->> 'modalidade'), ''), 'ordem', x.linha)
+             'situacao', null, 'modalidade', nullif(btrim(x.valor ->> 'modalidade'), ''), 'ordem', x.linha,
+             'codigo_candidato', private."FC_CODIGO_DO_CANDIDATO"(x.valor ->> 'codigo_candidato'))
            order by x.linha)
       into v_novos
       from jsonb_array_elements(p_candidatos) with ordinality x(valor, linha);
@@ -463,7 +485,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb, p_lista_classificacao uuid, p_lista_vigente uuid, p_arquivo_nome text, p_manuais jsonb) IS 'A prévia de uma nova versão da lista de aprovados (XLSX: p_candidatos e p_arquivo_nome; Classificação: p_lista_classificacao e p_lista_vigente), com a revisão à mão (p_manuais). Guarda o pedido e pede o job Python do casamento; sem lista vigente, o plano sai na hora. Mesma permissão nos dois caminhos (FC_EXIGIR_PEDIR_NOVA_VERSAO, FC_EXIGIR_PODE_SUBSTITUIR_LISTA). 20261030090000.';
+COMMENT ON FUNCTION public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb, p_lista_classificacao uuid, p_lista_vigente uuid, p_arquivo_nome text, p_manuais jsonb) IS 'A prévia de uma nova versão da lista de aprovados (XLSX: p_candidatos e p_arquivo_nome; Classificação: p_lista_classificacao e p_lista_vigente), com a revisão à mão (p_manuais). Guarda o pedido e pede o job Python do casamento; sem lista vigente, o plano sai na hora. Mesma permissão nos dois caminhos (FC_EXIGIR_PEDIR_NOVA_VERSAO, FC_EXIGIR_PODE_SUBSTITUIR_LISTA). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.casamento_ler_pedidos(p_pedido uuid DEFAULT NULL::uuid) RETURNS json
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -477,7 +499,10 @@ create or replace function public.casamento_ler_pedidos(p_pedido uuid DEFAULT NU
                              'id', c.id, 'analise_id', c."CO_ANALISE_CURRICULAR", 'nome', c.nome, 'cargo', c.cargo,
                              'codigo_vaga', c.codigo_vaga, 'classificacao', c.classificacao, 'status', c.status,
                              'matricula', c.matricula, 'processo_sei', c.processo_sei, 'sub_judice', c.sub_judice,
-                             'alterado_judicialmente', c.alterado_judicialmente)
+                             'alterado_judicialmente', c.alterado_judicialmente,
+                             'codigo_candidato', coalesce(c."CO_CANDIDATO_EMPREGARE",
+                               (select private."FC_CODIGO_DO_CANDIDATO"(a.id_origem) from public."TB_ANALISE_CURRICULAR" a
+                                 where a.id = c."CO_ANALISE_CURRICULAR")))
                            order by c.cargo, c.classificacao nulls last, c.nome, c.id), '[]'::json)
                             from public."TB_CANDIDATO_APROVADO" c
                            where c.lista_id = p."CO_LISTA_APROVADO_ANTERIOR" and c.removido_em is null))
@@ -488,7 +513,7 @@ create or replace function public.casamento_ler_pedidos(p_pedido uuid DEFAULT NU
            order by x."DT_PEDIDO" limit 20) p;
 $$;
 
-COMMENT ON FUNCTION public.casamento_ler_pedidos(p_pedido uuid) IS 'Job do casamento (Python, só service_role): os pedidos pendentes (ou o p_pedido), com quem entra, a revisão à mão e a lista vigente (na ordem da tela). 20261030090000.';
+COMMENT ON FUNCTION public.casamento_ler_pedidos(p_pedido uuid) IS 'Job do casamento (Python, só service_role): os pedidos pendentes (ou o p_pedido), com quem entra, a revisão à mão e a lista vigente (na ordem da tela). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -544,7 +569,7 @@ begin
               where jsonb_typeof(v.x) <> 'object'
                  or (v.x ->> 'candidato_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                  or nullif(v.x ->> 'chave', '') is null
-                 or (v.x ->> 'forma') not in ('ANALISE', 'NOME', 'NOME_VAGA', 'MANUAL')) then
+                 or (v.x ->> 'forma') not in ('ANALISE', 'CODIGO', 'NOME', 'NOME_VAGA', 'MANUAL')) then
     raise exception 'Vínculo inválido.' using errcode = '22023';
   end if;
   if (select count(*) <> count(distinct v.x ->> 'candidato_id') or count(*) <> count(distinct v.x ->> 'chave')
@@ -570,6 +595,16 @@ begin
                        where n.y ->> 'chave' = v.x ->> 'chave' limit 1)) then
     raise exception 'Vínculo pela análise com análise diferente.' using errcode = '22023';
   end if;
+  if exists (select 1 from jsonb_array_elements(v_vinculos) v(x)
+               join public."TB_CANDIDATO_APROVADO" c on c.id = (v.x ->> 'candidato_id')::uuid
+               join jsonb_array_elements(v_p."DS_NOVOS") n(y) on n.y ->> 'chave' = v.x ->> 'chave'
+              where v.x ->> 'forma' = 'CODIGO'
+                and (n.y ->> 'codigo_candidato' is null
+                     or n.y ->> 'codigo_candidato' is distinct from coalesce(c."CO_CANDIDATO_EMPREGARE",
+                          (select private."FC_CODIGO_DO_CANDIDATO"(a.id_origem) from public."TB_ANALISE_CURRICULAR" a
+                            where a.id = c."CO_ANALISE_CURRICULAR")))) then
+    raise exception 'Vínculo pelo código com código diferente.' using errcode = '22023';
+  end if;
   if exists (select 1 from jsonb_each_text(v_p."DS_MANUAIS") m
               where (m.value = '' and exists (select 1 from jsonb_array_elements(v_vinculos) v(x)
                                                 where v.x ->> 'candidato_id' = m.key))
@@ -591,7 +626,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text) IS 'Job do casamento (Python, só service_role): grava o plano do pedido pendente — ou o erro. Só valida (formato, cada vínculo da lista vigente e de quem entra, uma vez, análise igual na forma ANALISE, revisão à mão respeitada, lista vigente igual à do pedido) e guarda. 20261030090000.';
+COMMENT ON FUNCTION public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text) IS 'Job do casamento (Python, só service_role): grava o plano do pedido pendente — ou o erro. Só valida (formato, cada vínculo da lista vigente e de quem entra, uma vez, análise igual na forma ANALISE, revisão à mão respeitada, lista vigente igual à do pedido) e guarda. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text DEFAULT NULL::text, p_ativo boolean DEFAULT true, p_arquivo_path text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -633,10 +668,11 @@ begin
   end if;
 
   perform private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"();
-  insert into pg_temp.tmp_lista_nova (chave, analise_id, nome, cargo, codigo_vaga, posicao, nota, situacao, modalidade, ordem)
+  insert into pg_temp.tmp_lista_nova (chave, analise_id, nome, cargo, codigo_vaga, posicao, nota, situacao, modalidade, ordem,
+                                      codigo_candidato)
   select n.y ->> 'chave', (n.y ->> 'analise_id')::uuid, n.y ->> 'nome', n.y ->> 'cargo', n.y ->> 'codigo_vaga',
          (n.y ->> 'posicao')::integer, (n.y ->> 'nota')::numeric, n.y ->> 'situacao', n.y ->> 'modalidade',
-         (n.y ->> 'ordem')::bigint
+         (n.y ->> 'ordem')::bigint, n.y ->> 'codigo_candidato'
     from jsonb_array_elements(v_p."DS_NOVOS") n(y);
   insert into pg_temp.tmp_lista_vinculo (candidato_id, chave, forma)
   select (v.x ->> 'candidato_id')::uuid, v.x ->> 'chave', v.x ->> 'forma'
@@ -660,7 +696,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text, p_ativo boolean, p_arquivo_path text) IS 'Aplica a prévia calculada: confere de novo a permissão (a mesma nos dois caminhos), a lista vigente e a assinatura dela (PT409 se mudaram), o motivo (com estado na lista) e, na Classificação, o resultado final; grava a nova versão pela função comum (FC_GRAVAR_NOVA_VERSAO_DA_LISTA) com os vínculos do plano do job. XLSX: p_ativo e p_arquivo_path. 20261030090000.';
+COMMENT ON FUNCTION public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text, p_ativo boolean, p_arquivo_path text) IS 'Aplica a prévia calculada: confere de novo a permissão (a mesma nos dois caminhos), a lista vigente e a assinatura dela (PT409 se mudaram), o motivo (com estado na lista) e, na Classificação, o resultado final; grava a nova versão pela função comum (FC_GRAVAR_NOVA_VERSAO_DA_LISTA) com os vínculos do plano do job. XLSX: p_ativo e p_arquivo_path. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) RETURNS record
     LANGUAGE plpgsql STABLE
@@ -681,7 +717,8 @@ begin
   ), cand as materialized (
     select c.id, li.i as lista, li.edital, c.cargo, c.classificacao, c.nota, c.nome,
            c.modalidade, c.status, c.processo_sei, c.matricula, c.sub_judice, c.codigo_vaga,
-           c.alterado_judicialmente, c.nota_original, c.modalidade_original, c.classificacao_original
+           c.alterado_judicialmente, c.nota_original, c.modalidade_original, c.classificacao_original,
+           c."CO_CANDIDATO_EMPREGARE" as codigo_candidato
       from listas li
       join public."TB_CANDIDATO_APROVADO" c on c.lista_id = li.id
      where c.removido_em is null
@@ -721,7 +758,11 @@ begin
               case when c.alterado_judicialmente then json_build_array(
                 c.id, c.lista, dc.i, c.classificacao, c.nota, c.nome, dm.i,
                 ds.i, c.processo_sei, c.matricula, c.sub_judice, dv.i,
-                true, c.nota_original, c.modalidade_original, c.classificacao_original
+                true, c.nota_original, c.modalidade_original, c.classificacao_original, c.codigo_candidato
+              ) when c.codigo_candidato is not null then json_build_array(
+                c.id, c.lista, dc.i, c.classificacao, c.nota, c.nome, dm.i,
+                ds.i, c.processo_sei, c.matricula, c.sub_judice, dv.i,
+                false, null, null, null, c.codigo_candidato
               ) else json_build_array(
                 c.id, c.lista, dc.i, c.classificacao, c.nota, c.nome, dm.i,
                 ds.i, c.processo_sei, c.matricula, c.sub_judice, dv.i
@@ -738,7 +779,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) IS 'Lista de aprovados da área no formato 2 (listas em array, dicionários, linhas com índices). p_editais nulo = área inteira. NÃO checa permissão.';
+COMMENT ON FUNCTION private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) IS 'Lista de aprovados da área no formato 2 (listas em array, dicionários, linhas com índices). p_editais nulo = área inteira. NÃO checa permissão. Código do candidato: 20261217200000.';
 
 create or replace function public.listar_candidatos_aprovados_compacto(p_area text DEFAULT NULL::text, p_versao text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -884,7 +925,7 @@ begin
       'candidato_id', 'lista_id', 'cargo', 'classificacao', 'nota', 'nome',
       'modalidade', 'status', 'processo_sei', 'matricula', 'sub_judice',
       'codigo_vaga', 'alterado_judicialmente', 'nota_original',
-      'modalidade_original', 'classificacao_original'
+      'modalidade_original', 'classificacao_original', 'codigo_candidato'
     ),
     'dicionarios', v_dicionarios,
     'linhas', v_linhas,
@@ -893,7 +934,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION public.listar_candidatos_aprovados_compacto(p_area text, p_versao text) IS 'Candidatos vigentes das listas de aprovados numa chamada só. Com p_area: só a área (formato 2: dicionários + índices, pacote pronto para quem vê a área inteira, versão para a cópia do navegador; p_versao igual = inalterado). Sem p_area: formato 1, todas as áreas do usuário. Mesma permissão e recortes de listar_candidatos_aprovados.';
+COMMENT ON FUNCTION public.listar_candidatos_aprovados_compacto(p_area text, p_versao text) IS 'Candidatos vigentes das listas de aprovados numa chamada só. Com p_area: só a área (formato 2: dicionários + índices, pacote pronto para quem vê a área inteira, versão para a cópia do navegador; p_versao igual = inalterado). Sem p_area: formato 1, todas as áreas do usuário. Mesma permissão e recortes de listar_candidatos_aprovados. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_TG_CACHE_CANDIDATO_APROVADO"() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -917,11 +958,13 @@ begin
        and (n.id is null or o.id is null
             or (n.lista_id, n.cargo, n.classificacao, n.nota, n.nome, n.modalidade, n.status,
                 n.processo_sei, n.matricula, n.sub_judice, n.codigo_vaga, n.alterado_judicialmente,
-                n.nota_original, n.modalidade_original, n.classificacao_original, n.removido_em)
+                n.nota_original, n.modalidade_original, n.classificacao_original, n.removido_em,
+                n."CO_CANDIDATO_EMPREGARE")
                is distinct from
                (o.lista_id, o.cargo, o.classificacao, o.nota, o.nome, o.modalidade, o.status,
                 o.processo_sei, o.matricula, o.sub_judice, o.codigo_vaga, o.alterado_judicialmente,
-                o.nota_original, o.modalidade_original, o.classificacao_original, o.removido_em));
+                o.nota_original, o.modalidade_original, o.classificacao_original, o.removido_em,
+                o."CO_CANDIDATO_EMPREGARE"));
   end if;
   if v_listas is null then
     return null;
@@ -937,9 +980,6 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_TG_CACHE_CANDIDATO_APROVADO"() IS 'Gatilho por comando de TB_CANDIDATO_APROVADO: marca APROVADOS da área da lista. Desde 20261103171500, no UPDATE só quando muda uma coluna que FC_MONTAR_APROVADOS_AREA lê.';
-
-drop function private."FC_CODIGO_DO_CANDIDATO"(text);
-alter table public."TB_CANDIDATO_APROVADO" drop column "CO_CANDIDATO_EMPREGARE";
+COMMENT ON FUNCTION private."FC_TG_CACHE_CANDIDATO_APROVADO"() IS 'Gatilho por comando de TB_CANDIDATO_APROVADO: marca APROVADOS da área da lista. Desde 20261103171500, no UPDATE só quando muda uma coluna que FC_MONTAR_APROVADOS_AREA lê. Código do candidato: 20261217200000.';
 
 commit;

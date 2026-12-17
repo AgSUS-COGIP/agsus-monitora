@@ -1,23 +1,30 @@
--- Código do candidato na Lista de aprovados (pedido de 17/12/2026).
---
--- A lista de planilha só conhecia a pessoa pelo nome. O código do candidato na Empregare passa a
--- vir na coluna codigo_candidato do XLSX e, na lista publicada da Classificação, da
--- análise. Serve para casar as pessoas na troca da lista (forma CODIGO, antes do nome) e, depois,
--- para o robô que vai buscar os dados dos aprovados.
---
---   - TB_CANDIDATO_APROVADO."CO_CANDIDATO_EMPREGARE", nula: nenhuma linha de hoje muda;
---   - a coluna é obrigatória na tela nova, não aqui: o front publicado ainda não a manda e
---     continua importando até o deploy; quem casa mantém o código que já tinha;
---   - o pacote da lista leva o código na última posição da linha: o pacote já guardado vale.
---
--- Dependentes: o front (importação e gaveta) e o job casamento-da-lista. Aplicar ANTES de
--- publicar o front: sem ela, o código da planilha se perde sem aviso.
--- Rollback: supabase/rollback/. Ensaio: supabase/ensaios/.
-
+-- ENSAIO de supabase/migrations/20261217200000_codigo_do_candidato_na_lista_de_aprovados.sql: roda o corpo e desfaz (rollback). Confere que nenhuma linha
+-- ganha código, que as funções seguem com os mesmos privilégios, e a limpeza do código. Só
+-- contagens, sem nomes.
 begin;
 
+set local statement_timeout = '60s';
 set local lock_timeout = '5s';
 
+create temporary table ensaio_antes on commit drop as
+select count(*) as qt from public."TB_CANDIDATO_APROVADO";
+
+create temporary table ensaio_acl on commit drop as
+select p.oid, p.proacl::text as acl, p.prosecdef as definer, p.proconfig::text as config
+  from pg_proc p
+ where p.oid in (
+  'private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"()'::regprocedure,
+  'private."FC_NOVOS_DA_CLASSIFICACAO"(uuid,uuid)'::regprocedure,
+  'private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(uuid,uuid,text,boolean,text,text,uuid,uuid,integer,text,text)'::regprocedure,
+  'public.pedir_casamento_da_lista(uuid,text,jsonb,uuid,uuid,text,jsonb)'::regprocedure,
+  'public.casamento_ler_pedidos(uuid)'::regprocedure,
+  'public.gravar_casamento_da_lista(text,uuid,jsonb,text)'::regprocedure,
+  'public.aplicar_casamento_da_lista(uuid,text,boolean,text)'::regprocedure,
+  'private."FC_MONTAR_APROVADOS_AREA"(text,uuid[])'::regprocedure,
+  'public.listar_candidatos_aprovados_compacto(text,text)'::regprocedure,
+  'private."FC_TG_CACHE_CANDIDATO_APROVADO"()'::regprocedure);
+
+-- 1. O corpo da migration (sem o begin/commit dela) --------------------------------------------
 do $$
 declare
   r record;
@@ -57,7 +64,7 @@ $$;
 
 REVOKE ALL ON FUNCTION private."FC_CODIGO_DO_CANDIDATO"(text) FROM PUBLIC;
 
-COMMENT ON FUNCTION private."FC_CODIGO_DO_CANDIDATO"(p_codigo text) IS 'O código do candidato limpo: sem espaços nas pontas e sem o ".0" da planilha; nulo se vazio ou fora do formato (até 60 letras, números, hífen ou sublinhado). 20261217120000.';
+COMMENT ON FUNCTION private."FC_CODIGO_DO_CANDIDATO"(p_codigo text) IS 'O código do candidato limpo: sem espaços nas pontas e sem o ".0" da planilha; nulo se vazio ou fora do formato (até 60 letras, números, hífen ou sublinhado). 20261217200000.';
 
 create or replace function private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -80,7 +87,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() IS 'Cria (ou esvazia) pg_temp.tmp_lista_nova (quem entra, uma linha por chave) e pg_temp.tmp_lista_vinculo (quem da lista vigente é quem entra: o plano do job). 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION private."FC_PREPARAR_NOVA_VERSAO_DA_LISTA"() IS 'Cria (ou esvazia) pg_temp.tmp_lista_nova (quem entra, uma linha por chave) e pg_temp.tmp_lista_vinculo (quem da lista vigente é quem entra: o plano do job). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -179,7 +186,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) IS 'Quem entra pela Classificação, montado do retrato gravado do resultado final (um por análise), com as conferências de antes: só o FINAL mais recente, sem empate pendente, candidatos do edital, nem a lista que já é a vigente. 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION private."FC_NOVOS_DA_CLASSIFICACAO"(p_lista_classificacao uuid, p_lista_vigente uuid) IS 'Quem entra pela Classificação, montado do retrato gravado do resultado final (um por análise), com as conferências de antes: só o FINAL mais recente, sem empate pendente, candidatos do edital, nem a lista que já é a vigente. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -378,7 +385,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) IS 'A nova versão da lista de aprovados (XLSX ou Classificação), a partir de pg_temp.tmp_lista_nova e tmp_lista_vinculo: confere os vínculos, tira a anterior de vigor, leva o estado de quem casou (status, processo SEI, matrícula, DT_CONVOCACAO, sub judice, alteração judicial, análise, CO_CANDIDATO_ANTERIOR, anexos), mantém os sub judice sem par, grava TH_PUBLICACAO_APROVADO e recalcula os contratados. 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION private."FC_GRAVAR_NOVA_VERSAO_DA_LISTA"(p_edital uuid, p_anterior uuid, p_origem text, p_ativo boolean, p_arquivo_nome text, p_arquivo_path text, p_lista_classificacao uuid, p_regra uuid, p_versao_regra integer, p_hash text, p_motivo text) IS 'A nova versão da lista de aprovados (XLSX ou Classificação), a partir de pg_temp.tmp_lista_nova e tmp_lista_vinculo: confere os vínculos, tira a anterior de vigor, leva o estado de quem casou (status, processo SEI, matrícula, DT_CONVOCACAO, sub judice, alteração judicial, análise, CO_CANDIDATO_ANTERIOR, anexos), mantém os sub judice sem par, grava TH_PUBLICACAO_APROVADO e recalcula os contratados. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb DEFAULT NULL::jsonb, p_lista_classificacao uuid DEFAULT NULL::uuid, p_lista_vigente uuid DEFAULT NULL::uuid, p_arquivo_nome text DEFAULT NULL::text, p_manuais jsonb DEFAULT '{}'::jsonb) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -485,7 +492,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb, p_lista_classificacao uuid, p_lista_vigente uuid, p_arquivo_nome text, p_manuais jsonb) IS 'A prévia de uma nova versão da lista de aprovados (XLSX: p_candidatos e p_arquivo_nome; Classificação: p_lista_classificacao e p_lista_vigente), com a revisão à mão (p_manuais). Guarda o pedido e pede o job Python do casamento; sem lista vigente, o plano sai na hora. Mesma permissão nos dois caminhos (FC_EXIGIR_PEDIR_NOVA_VERSAO, FC_EXIGIR_PODE_SUBSTITUIR_LISTA). 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION public.pedir_casamento_da_lista(p_edital uuid, p_origem text, p_candidatos jsonb, p_lista_classificacao uuid, p_lista_vigente uuid, p_arquivo_nome text, p_manuais jsonb) IS 'A prévia de uma nova versão da lista de aprovados (XLSX: p_candidatos e p_arquivo_nome; Classificação: p_lista_classificacao e p_lista_vigente), com a revisão à mão (p_manuais). Guarda o pedido e pede o job Python do casamento; sem lista vigente, o plano sai na hora. Mesma permissão nos dois caminhos (FC_EXIGIR_PEDIR_NOVA_VERSAO, FC_EXIGIR_PODE_SUBSTITUIR_LISTA). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.casamento_ler_pedidos(p_pedido uuid DEFAULT NULL::uuid) RETURNS json
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -513,7 +520,7 @@ create or replace function public.casamento_ler_pedidos(p_pedido uuid DEFAULT NU
            order by x."DT_PEDIDO" limit 20) p;
 $$;
 
-COMMENT ON FUNCTION public.casamento_ler_pedidos(p_pedido uuid) IS 'Job do casamento (Python, só service_role): os pedidos pendentes (ou o p_pedido), com quem entra, a revisão à mão e a lista vigente (na ordem da tela). 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION public.casamento_ler_pedidos(p_pedido uuid) IS 'Job do casamento (Python, só service_role): os pedidos pendentes (ou o p_pedido), com quem entra, a revisão à mão e a lista vigente (na ordem da tela). 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -626,7 +633,7 @@ begin
 end;
 $_$;
 
-COMMENT ON FUNCTION public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text) IS 'Job do casamento (Python, só service_role): grava o plano do pedido pendente — ou o erro. Só valida (formato, cada vínculo da lista vigente e de quem entra, uma vez, análise igual na forma ANALISE, revisão à mão respeitada, lista vigente igual à do pedido) e guarda. 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION public.gravar_casamento_da_lista(p_execucao text, p_pedido uuid, p_plano jsonb, p_erro text) IS 'Job do casamento (Python, só service_role): grava o plano do pedido pendente — ou o erro. Só valida (formato, cada vínculo da lista vigente e de quem entra, uma vez, análise igual na forma ANALISE, revisão à mão respeitada, lista vigente igual à do pedido) e guarda. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text DEFAULT NULL::text, p_ativo boolean DEFAULT true, p_arquivo_path text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -696,7 +703,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text, p_ativo boolean, p_arquivo_path text) IS 'Aplica a prévia calculada: confere de novo a permissão (a mesma nos dois caminhos), a lista vigente e a assinatura dela (PT409 se mudaram), o motivo (com estado na lista) e, na Classificação, o resultado final; grava a nova versão pela função comum (FC_GRAVAR_NOVA_VERSAO_DA_LISTA) com os vínculos do plano do job. XLSX: p_ativo e p_arquivo_path. 20261030090000. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION public.aplicar_casamento_da_lista(p_pedido uuid, p_motivo text, p_ativo boolean, p_arquivo_path text) IS 'Aplica a prévia calculada: confere de novo a permissão (a mesma nos dois caminhos), a lista vigente e a assinatura dela (PT409 se mudaram), o motivo (com estado na lista) e, na Classificação, o resultado final; grava a nova versão pela função comum (FC_GRAVAR_NOVA_VERSAO_DA_LISTA) com os vínculos do plano do job. XLSX: p_ativo e p_arquivo_path. 20261030090000. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) RETURNS record
     LANGUAGE plpgsql STABLE
@@ -779,7 +786,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) IS 'Lista de aprovados da área no formato 2 (listas em array, dicionários, linhas com índices). p_editais nulo = área inteira. NÃO checa permissão. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION private."FC_MONTAR_APROVADOS_AREA"(p_area text, p_editais uuid[], OUT p_listas json, OUT p_dicionarios json, OUT p_linhas json, OUT p_total integer) IS 'Lista de aprovados da área no formato 2 (listas em array, dicionários, linhas com índices). p_editais nulo = área inteira. NÃO checa permissão. Código do candidato: 20261217200000.';
 
 create or replace function public.listar_candidatos_aprovados_compacto(p_area text DEFAULT NULL::text, p_versao text DEFAULT NULL::text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
@@ -934,7 +941,7 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION public.listar_candidatos_aprovados_compacto(p_area text, p_versao text) IS 'Candidatos vigentes das listas de aprovados numa chamada só. Com p_area: só a área (formato 2: dicionários + índices, pacote pronto para quem vê a área inteira, versão para a cópia do navegador; p_versao igual = inalterado). Sem p_area: formato 1, todas as áreas do usuário. Mesma permissão e recortes de listar_candidatos_aprovados. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION public.listar_candidatos_aprovados_compacto(p_area text, p_versao text) IS 'Candidatos vigentes das listas de aprovados numa chamada só. Com p_area: só a área (formato 2: dicionários + índices, pacote pronto para quem vê a área inteira, versão para a cópia do navegador; p_versao igual = inalterado). Sem p_area: formato 1, todas as áreas do usuário. Mesma permissão e recortes de listar_candidatos_aprovados. Código do candidato: 20261217200000.';
 
 create or replace function private."FC_TG_CACHE_CANDIDATO_APROVADO"() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -980,6 +987,28 @@ begin
 end;
 $$;
 
-COMMENT ON FUNCTION private."FC_TG_CACHE_CANDIDATO_APROVADO"() IS 'Gatilho por comando de TB_CANDIDATO_APROVADO: marca APROVADOS da área da lista. Desde 20261103171500, no UPDATE só quando muda uma coluna que FC_MONTAR_APROVADOS_AREA lê. Código do candidato: 20261217120000.';
+COMMENT ON FUNCTION private."FC_TG_CACHE_CANDIDATO_APROVADO"() IS 'Gatilho por comando de TB_CANDIDATO_APROVADO: marca APROVADOS da área da lista. Desde 20261103171500, no UPDATE só quando muda uma coluna que FC_MONTAR_APROVADOS_AREA lê. Código do candidato: 20261217200000.';
 
-commit;
+-- 2. As conferências ---------------------------------------------------------------------------
+do $$
+begin
+  if (select count(*) from public."TB_CANDIDATO_APROVADO") <> (select qt from ensaio_antes)
+     or exists (select 1 from public."TB_CANDIDATO_APROVADO" where "CO_CANDIDATO_EMPREGARE" is not null) then
+    raise exception 'A migration mexeu em linhas da lista.';
+  end if;
+  if (select count(*) from ensaio_acl) <> 10
+     or exists (select 1 from ensaio_acl e left join pg_proc p on p.oid = e.oid
+                 where p.oid is null or p.proacl::text is distinct from e.acl
+                    or p.prosecdef is distinct from e.definer or p.proconfig::text is distinct from e.config) then
+    raise exception 'Privilégio, SECURITY DEFINER ou configuração de função mudou.';
+  end if;
+  if private."FC_CODIGO_DO_CANDIDATO"(' 123.0 ') is distinct from '123' or private."FC_CODIGO_DO_CANDIDATO"('AB-1') is distinct from 'AB-1'
+     or private."FC_CODIGO_DO_CANDIDATO"('') is not null or private."FC_CODIGO_DO_CANDIDATO"('000.000.000-00') is not null then
+    raise exception 'A limpeza do código não está como o esperado.';
+  end if;
+end;
+$$;
+
+select 'ensaio ok' as resultado, (select qt from ensaio_antes) as linhas_da_lista;
+
+rollback;
