@@ -282,6 +282,16 @@ de treinamento (o documento leva a marca).
 - Configuração: `src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `aprovados/carta-de-convocacao/configuracao-de-convocacao.ts`; tipos em
   `aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts` (reusados pela Classificação). Precedência: quadro manual
   da vaga > total da vaga > padrão do edital; resposta malformada avisa e preserva os mapas.
+- Quadro que difere do edital (17/12/2026, etapa 5): o quadro da vaga é comparado com o oficial
+  (`obter_quadro_de_vagas`, lido por `lerQuadroDoEdital`) e, se difere, a linha diz "No edital: 1 PCD.
+  Aqui: 1 AC." com "Usar o do edital", que só muda o rascunho (quem só lê não vê o botão). Importa
+  porque o digitado manda na Lista de convocação e a Classificação usa primeiro o do edital. Regra em
+  `aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts`, com o casamento da Classificação
+  (vínculo CONFIRMADO, `montarVagas`, `codigoDaCategoria`). Na dúvida, nada aparece: sem vínculo
+  confirmado, linha sem a divisão por modalidade ou com divisão que não soma o total, duas filas na
+  mesma linha, fila com vagas de linhas diferentes, cota coletiva do modelo (PPIQ) contra edital que
+  separa as modalidades, ou quem não acessa o quadro (Editais, Cronograma ou Entrevistas). A vaga na
+  fila de outra não avisa. Cota do edital que o modelo não tem avisa sem o botão.
 - Fila única (lista dividida por modalidade, 15/12/2026, migration `20261215120000`):
   `TB_VAGA_IMEDIATA."CO_VAGA_FILA"` diz a vaga principal em cuja fila a vaga entra (coluna "Fila"
   da etapa 5; um nível só, conferido em `salvar_configuracao_convocacao`). `configuracaoDaVaga`
@@ -333,6 +343,7 @@ convocação, anexos, convocações e pendências; erro por parte em `erros.<par
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-da-lista-de-aprovados`), `tests/entrevistas-e-aprovados.test.ts` (bloco `exportacao-de-aprovados-no-banco`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resumo-por-cargo-e-status`), `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-do-resumo-por-cargo`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resultado-final-na-lista`),
+`tests/entrevistas-e-aprovados.test.ts` (bloco `lib/quadro-do-edital-na-convocacao`),
 `tests/entrevistas-e-aprovados.test.ts` (blocos `lib/aprovados/documentos-para-publicacao` e
 `documentos-de-aprovados-no-banco`), `tests/entrevistas-e-aprovados-na-tela.test.ts` (bloco
 `componentes/convocado-e-carta`, H8),

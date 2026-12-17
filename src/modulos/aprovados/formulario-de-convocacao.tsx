@@ -31,6 +31,11 @@ import {
   resumoDoModelo,
   rotuloDoModeloNaLista,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
+import {
+  diferencaDoEdital,
+  type DiferencaDoEdital,
+  type QuadroOficial,
+} from "../../lib/aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts";
 import { EditorDeModelo } from "./editor-de-modelo.tsx";
 import { PreviaDaConvocacao } from "./previa-da-convocacao.tsx";
 import { BotaoDeAcao, classes } from "../../ui/index.ts";
@@ -93,6 +98,50 @@ function QuadroDaVaga({
   );
 }
 
+/*
+  O quadro da vaga difere do oficial do edital: os dois valores e, para quem
+  edita, o botão que põe o do edital no rascunho. O botão some ao ser usado, e o
+  foco segue para as imediatas da mesma vaga.
+*/
+function AvisoDoEdital({
+  codigo,
+  diferenca,
+  aoUsar,
+}: {
+  codigo: string;
+  diferenca: DiferencaDoEdital | null | undefined;
+  /** `null` para quem só lê: o aviso fica, sem o botão. */
+  aoUsar: ((mudanca: Partial<VagaDoFormulario>) => void) | null;
+}) {
+  if (!diferenca) return null;
+  const { noEdital, aqui, mudanca } = diferenca;
+  return (
+    <div className="convocacao-quadro-aviso" data-convocacao-aviso-do-edital="">
+      <span>
+        <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /> No
+        edital: {noEdital}. Aqui: {aqui}.
+      </span>
+      {aoUsar && mudanca ? (
+        <button
+          type="button"
+          className="btn outline small"
+          data-convocacao-usar-do-edital=""
+          aria-label={`Usar o do edital na vaga ${codigo}`}
+          onClick={(evento) => {
+            evento.currentTarget
+              .closest("tr")
+              ?.querySelector<HTMLInputElement>("[data-convocacao-imediatas]")
+              ?.focus();
+            aoUsar(mudanca);
+          }}
+        >
+          Usar o do edital
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function FormularioDeConvocacao({
   estado,
   perfil,
@@ -100,6 +149,7 @@ export function FormularioDeConvocacao({
   candidatos,
   configs,
   modelos,
+  quadroOficial = null,
 }: {
   estado: EstadoDaConfiguracao;
   perfil: unknown;
@@ -107,6 +157,8 @@ export function FormularioDeConvocacao({
   candidatos: readonly CandidatoDaConfiguracao[];
   configs: ConfiguracoesDaConvocacao;
   modelos: ModelosDaConvocacao;
+  /** O quadro do edital, para avisar onde o digitado difere; null = sem conferência. */
+  quadroOficial?: QuadroOficial | null;
 }) {
   const [formulario, setFormulario] = useState(() =>
     rascunhoDoFormulario(candidatos, configs, editalId),
@@ -217,6 +269,22 @@ export function FormularioDeConvocacao({
       })),
     }));
     estado.toast("Total aplicado a todas as vagas. Falta salvar.");
+  }
+
+  const diferencas = useMemo(
+    () =>
+      new Map(
+        formulario.vagas.map((vaga) => [
+          vaga.codigo,
+          diferencaDoEdital(vaga, formulario.vagas, modelo, quadroOficial),
+        ]),
+      ),
+    [formulario.vagas, modelo, quadroOficial],
+  );
+
+  function usarODoEdital(codigo: string, mudanca: Partial<VagaDoFormulario>) {
+    mudarVaga(codigo, () => mudanca);
+    estado.toast(`Quadro do edital na vaga ${codigo}. Falta salvar.`);
   }
 
   /*
@@ -544,6 +612,15 @@ export function FormularioDeConvocacao({
                             mudarVaga(vaga.codigo, (atual) => ({
                               quadro: { ...atual.quadro, [categoria]: valor },
                             }))
+                          }
+                        />
+                        <AvisoDoEdital
+                          codigo={vaga.codigo}
+                          diferenca={diferencas.get(vaga.codigo)}
+                          aoUsar={
+                            editavel
+                              ? (mudanca) => usarODoEdital(vaga.codigo, mudanca)
+                              : null
                           }
                         />
                       </td>
