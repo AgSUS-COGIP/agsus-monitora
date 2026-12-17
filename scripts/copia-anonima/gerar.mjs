@@ -105,6 +105,8 @@ export async function gerarCopia({
 
   await escrever(ANTES);
   const totais = {};
+  // Todos os pontos de uma vez: ler o banco de novo a cada achado custa minutos.
+  const vazamentos = new Map();
   for (const tabela of tabelas) {
     const vao = colunas.get(tabela).filter((c) => !c.gerada);
     const lista = vao.map((c) => aspas(c.nome)).join(", ");
@@ -126,20 +128,36 @@ export async function gerarCopia({
           .map((v) => (typeof v === "string" ? v : JSON.stringify(v)))
           .join(" | "),
       );
-      if (vazou)
-        throw new Error(
-          `Parei: a linha ${total + 1} de ${tabela} ainda tem ${vazou} de verdade. Reveja scripts/copia-anonima/regras.mjs.`,
-        );
+      if (vazou) {
+        const coluna =
+          Object.keys(nova).find((c) =>
+            anonimizador.vazamento(
+              typeof nova[c] === "string" ? nova[c] : JSON.stringify(nova[c]),
+            ),
+          ) ?? "colunas vizinhas";
+        const ponto = `${tabela}.${coluna} (${vazou})`;
+        vazamentos.set(ponto, (vazamentos.get(ponto) ?? 0) + 1);
+      }
+      total += 1;
+      if (vazamentos.size) continue;
       if (tabela === "public.TB_PERFIL_USUARIO" && nova.user_id)
         await escrever(contaDeLogin(nova.user_id, nova.email));
       lote.push(texto);
-      total += 1;
       if (lote.length >= LINHAS_POR_COMANDO) await despejar();
     }
     await despejar();
     totais[tabela] = total;
     avisar(`${tabela}: ${total}`);
   }
+
+  if (vazamentos.size)
+    throw new Error(
+      `Parei: ainda há identidade de verdade. Reveja scripts/copia-anonima/regras.mjs.\n${[
+        ...vazamentos,
+      ]
+        .map(([ponto, linhas]) => `- ${ponto}: ${linhas} linha(s)`)
+        .join("\n")}`,
+    );
 
   for (const email of acessos)
     await escrever(`insert into public."TB_PERFIL_USUARIO" (email, nome, perfil, ativo)

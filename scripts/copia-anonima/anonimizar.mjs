@@ -28,6 +28,9 @@ const RESPOSTA_CURTA =
   /^(sim|n[ãa]o|s|n|não se aplica|ampla( concorrência)?|pcd|\d{1,3}([.,]\d{1,2})?)$/i;
 /* Chaves da automação que só cuidam do próprio banco: seguem como estão. */
 const CHAVES_SEM_ROBO = new Set(["paineis", "manutencao", "kpis_do_edital"]);
+/* No JSON, `nome` é de pessoa, menos dentro destas listas. */
+const NOME_NA_LISTA = { modalidades: "manter", titulos: "texto" };
+const ENDERECO_DE_EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const CHAVE_SECRETA =
   /token|segredo|senha|secret|password|api.?key|credencial/i;
 
@@ -39,6 +42,10 @@ export function normalizar(valor) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+
+/* Nome de setor usado como nome de conta (não é de pessoa). */
+const PALAVRA_DE_SETOR =
+  /\b(unidade|coordenacao|setor|equipe|nucleo|diretoria|gerencia|divisao|departamento|gestao|recrutamento|selecao)\b/;
 
 const digitos = (valor) => String(valor).replace(/\D/g, "");
 
@@ -58,6 +65,8 @@ function verificadores(base) {
 export function criarAnonimizador(chave = randomBytes(32)) {
   // O que entrou de identidade, para a conferência final (só na memória).
   const vistos = { nomes: new Set(), cpfs: new Set(), emails: new Set() };
+  // Coordenações: a conta do setor tem o mesmo nome, e ele não identifica ninguém.
+  const setores = new Set();
 
   const resumo = (tipo, valor) =>
     createHmac("sha256", chave).update(`${tipo}\0${valor}`).digest();
@@ -67,8 +76,10 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   function temNomeReal(texto) {
     const palavras = normalizar(texto).split(" ");
     for (let i = 0; i < palavras.length; i += 1)
-      for (let n = 3; n <= 8 && i + n <= palavras.length; n += 1)
-        if (vistos.nomes.has(palavras.slice(i, i + n).join(" "))) return true;
+      for (let n = 3; n <= 8 && i + n <= palavras.length; n += 1) {
+        const trecho = palavras.slice(i, i + n).join(" ");
+        if (vistos.nomes.has(trecho) && !setores.has(trecho)) return true;
+      }
     return false;
   }
 
@@ -153,18 +164,24 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   }
 
   /** Objeto com dado de candidato: cada chave segue a regra do seu nome. */
-  function json(valor, nomeDaChave = "") {
-    if (Array.isArray(valor)) return valor.map((v) => json(v, nomeDaChave));
+  function json(valor, nomeDaChave = "", lista = "") {
+    if (Array.isArray(valor))
+      return valor.map((v) => json(v, nomeDaChave, nomeDaChave));
     if (valor && typeof valor === "object")
       return Object.fromEntries(
-        Object.entries(valor).map(([k, v]) => [trocarUuids(k), json(v, k)]),
+        Object.entries(valor).map(([k, v]) => [
+          trocarUuids(k),
+          json(v, k, v && typeof v === "object" ? "" : lista),
+        ]),
       );
     if (typeof valor === "number")
       // Número solto com cara de documento (CPF, telefone) não passa.
       return Number.isInteger(valor) && Math.abs(valor) >= 1e8 ? 0 : valor;
     if (typeof valor !== "string" || !valor) return valor;
     if (valor.replace(UUID, "") === "") return uuid(valor);
-    const tratamento = tratamentoPeloNome(nomeDaChave);
+    const tratamento =
+      (nomeDaChave === "nome" && NOME_NA_LISTA[lista]) ||
+      tratamentoPeloNome(nomeDaChave);
     if (tratamento === "texto")
       return RESPOSTA_CURTA.test(valor.trim()) ||
         /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(valor) ||
@@ -194,6 +211,8 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     switch (tratamento) {
       case "manter":
         return typeof valor === "string" ? trocarUuids(valor) : valor;
+      case "texto-com-email":
+        return String(valor).replace(ENDERECO_DE_EMAIL, (e) => email(e));
       case "nome":
         return nome(valor).slice(0, limite);
       case "cpf":
@@ -236,15 +255,22 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   /**
    * Uma linha da tabela. `colunas`: [{ nome, tipo, limite, gerada }], do banco.
    * Coluna gerada não vai (o banco calcula de novo).
+   * @returns {Record<string, any>}
    */
   function linha(tabela, colunas, original) {
     const nova = {};
+    if (tabela === "public.TB_COORDENACAO") {
+      const setor = normalizar(original.NO_COORDENACAO ?? "");
+      if (PALAVRA_DE_SETOR.test(setor)) setores.add(setor);
+    }
     for (const { nome: coluna, tipo, limite, gerada } of colunas) {
       if (gerada) continue;
       const valor = original[coluna];
       let tratamento = tratamentoDaColuna(tabela, coluna, tipo);
       if (tratamento === "valor-de-configuracao")
-        tratamento = CHAVE_SECRETA.test(original.chave) ? "nulo" : "manter";
+        tratamento = CHAVE_SECRETA.test(original.chave)
+          ? "nulo"
+          : "texto-com-email";
       if (tratamento === "desligada" && CHAVES_SEM_ROBO.has(original.CO_CHAVE))
         tratamento = "manter";
       nova[coluna] = tratar(tratamento, valor, limite ?? Infinity);
@@ -261,7 +287,7 @@ export function criarAnonimizador(chave = randomBytes(32)) {
       /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g,
     ))
       if (vistos.cpfs.has(digitos(achado[0]))) return "cpf";
-    for (const achado of textoDaLinha.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g))
+    for (const achado of textoDaLinha.matchAll(ENDERECO_DE_EMAIL))
       if (vistos.emails.has(achado[0].toLowerCase())) return "e-mail";
     return temNomeReal(textoDaLinha) ? "nome" : null;
   }

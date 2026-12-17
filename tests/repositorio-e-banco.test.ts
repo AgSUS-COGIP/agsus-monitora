@@ -4056,7 +4056,9 @@ bloco("copia-anonima", () => {
       insert into public."TB_CANDIDATO_APROVADO" (lista_id, codigo_vaga, cargo, nome, modalidade, classificacao, nota, created_by, updated_by)
       values (gen_random_uuid(), '1', 'Analista', '${NOME}', 'Ampla', 1, 80, gen_random_uuid(), gen_random_uuid());`);
     const falha: unknown = await gerar(db).catch((erro: unknown) => erro);
-    expect(String(falha)).toContain("TB_MONITORAMENTO_INDIGENA ainda tem nome");
+    expect(String(falha)).toContain(
+      "public.TB_MONITORAMENTO_INDIGENA.cargos (nome): 1 linha(s)",
+    );
     expect(String(falha)).not.toContain("Fulana");
   }, 60_000);
 
@@ -4072,6 +4074,51 @@ bloco("copia-anonima", () => {
     expect(
       COLUNAS_COM_REGRA.filter(([t, c]) => !existentes.has(`${t}|${c}`)),
     ).toEqual([]);
+  });
+
+  it("conta com o nome do setor não é pessoa; coordenação com nome de pessoa é", () => {
+    const conferir = (nome: string) => {
+      const a = criarAnonimizador();
+      a.nome(nome);
+      a.linha("public.TB_COORDENACAO", [], { NO_COORDENACAO: nome });
+      return a.vazamento(`Edital da ${nome}`);
+    };
+    expect(conferir("Unidade de Seleção Inventada")).toBeNull();
+    expect(conferir("Gestão da Informação Inventada")).toBeNull();
+    expect(conferir(NOME)).toBe("nome");
+  });
+
+  it("no resultado, modalidade fica, título vira texto e só a pessoa troca de nome", () => {
+    const a = criarAnonimizador();
+    const colunas = [
+      { nome: "DS_RESULTADO", tipo: "jsonb", limite: null, gerada: false },
+    ];
+    const { DS_RESULTADO: r } = a.linha(
+      "public.TB_LISTA_CLASSIFICACAO",
+      colunas,
+      {
+        DS_RESULTADO: {
+          modalidades: [{ nome: "Pessoa com deficiência" }],
+          titulos: [{ nome: "Especialização em Saúde Inventada" }],
+          vagas: [{ listas: { PCD: [{ nome: NOME }] } }],
+        },
+      },
+    );
+    expect(r.modalidades[0].nome).toBe("Pessoa com deficiência");
+    expect(r.titulos[0].nome).toBe("Texto fictício para demonstração.");
+    expect(r.vagas[0].listas.PCD[0].nome).not.toBe(NOME);
+    expect(a.vazamento("Vaga para pessoa com deficiência")).toBeNull();
+    expect(a.vazamento(NOME)).toBe("nome");
+  });
+
+  it("e-mail dentro de configuração é trocado, sem perder a configuração", () => {
+    const a = criarAnonimizador();
+    const { valor } = a.linha(
+      "public.TB_CONFIGURACAO",
+      [{ nome: "valor", tipo: "text", limite: null, gerada: false }],
+      { chave: "support_email", valor: `Suporte: ${EMAIL}` },
+    );
+    expect(valor).toMatch(/^Suporte: pessoa\.\w+@exemplo\.invalid$/);
   });
 
   it("coluna que ninguém conhece vira texto fictício", () => {
