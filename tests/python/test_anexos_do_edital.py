@@ -5,8 +5,12 @@ Testes de api/anexos-do-edital.py (só as funções puras; não precisa de PDF).
 """
 
 import importlib.util
+import json
 import pathlib
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from datetime import date
 
 _ARQUIVO = pathlib.Path(__file__).resolve().parents[2] / "api" / "anexos-do-edital.py"
@@ -134,6 +138,43 @@ class Identificacao(unittest.TestCase):
             ("117/2026", "DSEI XINGU", 2026),
         )
         self.assertEqual(ax.identificar("EDITAL N° 93/2026\nVAGA")[0:2], ("93/2026", ""))
+
+
+class ServicoForaDaVercel(unittest.TestCase):
+    """server/anexos.py: o mesmo código, como serviço HTTP interno."""
+
+    @classmethod
+    def setUpClass(cls):
+        arquivo = _ARQUIVO.parents[1] / "server" / "anexos.py"
+        spec = importlib.util.spec_from_file_location("servico_de_anexos", arquivo)
+        modulo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modulo)
+        modulo.Servico.log_message = lambda *a: None
+        cls.servico = modulo.criar_servico("127.0.0.1", 0)
+        threading.Thread(target=cls.servico.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.servico.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.servico.shutdown()
+        cls.servico.server_close()
+
+    def pedir(self, caminho, dados=None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.base + caminho, data=dados), timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as erro:
+            with erro:
+                return erro.code, json.loads(erro.read())
+
+    def test_saude_e_rotas(self):
+        self.assertEqual(self.pedir("/up")[0], 200)
+        self.assertEqual(self.pedir("/outra")[0], 404)
+        self.assertEqual(self.pedir("/outra", b"%PDF")[0], 404)
+        self.assertEqual(self.pedir("/api/anexos-do-edital")[0], 405)
+
+    def test_sem_sessao_nao_le_o_pdf(self):
+        self.assertEqual(self.pedir("/api/anexos-do-edital?tipo=retificacao", b"%PDF")[0], 401)
 
 
 if __name__ == "__main__":

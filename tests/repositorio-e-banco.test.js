@@ -49,14 +49,17 @@ import {
 } from "../scripts/estado-das-migrations-nucleo.mjs";
 import { resolver } from "./apoio/tokens-de-camada.ts";
 import { ESLint } from "eslint";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import { connect } from "node:net";
 import { gunzipSync } from "node:zlib";
+import { load as carregarYaml } from "js-yaml";
 import {
   caminhoDoEstatico,
   criarServidor,
   lerCabecalhosDaVercel,
 } from "../server/servidor.ts";
+import { rotaDosAnexos } from "../server/rotas-da-api.ts";
+import { rotasParaMontar } from "../scripts/montar-api-do-servidor.mjs";
 import { fonteDoApp } from "./fonte-do-app.ts";
 
 bloco("apps-script-orquestrador-sem-permissao", () => {
@@ -2946,9 +2949,10 @@ bloco("servidor", () => {
 
   let dist;
   let servidor;
+  let leitor;
   let base;
 
-  function pedir(caminho, { method = "GET", headers = {} } = {}) {
+  function pedir(caminho, { method = "GET", headers = {}, corpo } = {}) {
     return new Promise((ok, falha) => {
       const req = request(`${base}${caminho}`, { method, headers }, (res) => {
         const partes = [];
@@ -2962,7 +2966,7 @@ bloco("servidor", () => {
         );
       });
       req.on("error", falha);
-      req.end();
+      req.end(corpo);
     });
   }
 
@@ -2995,14 +2999,134 @@ bloco("servidor", () => {
     const cabecalhos = lerCabecalhosDaVercel(
       resolve(process.cwd(), "vercel.json"),
     );
-    servidor = criarServidor({ dist, cabecalhos });
+    mkdirSync(join(dist, "fonts"));
+    writeFileSync(join(dist, "fonts", "geist-latin.woff2"), "fonte");
+
+    leitor = createServer((req, res) => {
+      const partes = [];
+      req.on("data", (parte) => partes.push(parte));
+      req.on("end", () => {
+        res.writeHead(422, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            url: req.url,
+            cabecalhos: req.headers,
+            corpo: Buffer.concat(partes).toString(),
+          }),
+        );
+      });
+    });
+    await new Promise((pronto) => leitor.listen(0, "127.0.0.1", pronto));
+
+    servidor = criarServidor({
+      dist,
+      cabecalhos,
+      rotasDaApi: new Map([
+        [
+          "eco",
+          (req, res) => {
+            res.status(201).setHeader("X-Metodo", req.method);
+            res.end(JSON.stringify(req.query));
+          },
+        ],
+        [
+          "quebrada",
+          async () => {
+            throw new Error("segredo interno");
+          },
+        ],
+        [
+          "anexos-do-edital",
+          rotaDosAnexos(`http://127.0.0.1:${leitor.address().port}`),
+        ],
+        ["anexos-sem-servico", rotaDosAnexos(undefined)],
+        ["anexos-fora-do-ar", rotaDosAnexos("http://127.0.0.1:1")],
+      ]),
+    });
     await new Promise((pronto) => servidor.listen(0, "127.0.0.1", pronto));
     base = `http://127.0.0.1:${servidor.address().port}`;
   });
 
   afterAll(async () => {
     await new Promise((fim) => servidor.close(fim));
+    await new Promise((fim) => leitor.close(fim));
     rmSync(dist, { recursive: true, force: true });
+  });
+
+  describe("rotas /api no servidor próprio", () => {
+    it("entrega a query e o status() que o código de api/ espera", async () => {
+      const res = await pedir("/api/eco?a=1&b=2&b=3&vazio=", {
+        method: "POST",
+      });
+      expect(res.status).toBe(201);
+      expect(res.headers["x-metodo"]).toBe("POST");
+      expect(res.headers["x-content-type-options"]).toBe("nosniff");
+      expect(JSON.parse(res.corpo)).toEqual({
+        a: "1",
+        b: ["2", "3"],
+        vazio: "",
+      });
+    });
+
+    it.each([
+      "/api/",
+      "/api/nao-existe",
+      "/api/_rota-com-chave",
+      "/api/eco/mais",
+      "/api/eco.mjs",
+    ])("%s é 404", async (caminho) => {
+      expect((await pedir(caminho)).status).toBe(404);
+    });
+
+    it("falha da rota vira 500 sem contar o motivo", async () => {
+      const res = await pedir("/api/quebrada");
+      expect(res.status).toBe(500);
+      expect(res.corpo.toString()).toBe("Erro interno.");
+    });
+
+    it("repassa o PDF ao serviço de anexos só com os cabeçalhos necessários", async () => {
+      const res = await pedir("/api/anexos-do-edital?tipo=retificacao", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer x",
+          "Content-Type": "application/pdf",
+          "Content-Length": "5",
+          Cookie: "sessao=1",
+        },
+        corpo: "%PDF-",
+      });
+      expect(res.status).toBe(422);
+      const visto = JSON.parse(res.corpo);
+      expect(visto.url).toBe("/api/anexos-do-edital?tipo=retificacao");
+      expect(visto.corpo).toBe("%PDF-");
+      expect(visto.cabecalhos.authorization).toBe("Bearer x");
+      expect(visto.cabecalhos.cookie).toBeUndefined();
+    });
+
+    it("sem o serviço de anexos responde 503; fora do ar, 502", async () => {
+      expect((await pedir("/api/anexos-sem-servico")).status).toBe(503);
+      expect((await pedir("/api/anexos-fora-do-ar")).status).toBe(502);
+    });
+
+    it("monta toda rota TypeScript de api/ e nenhuma peça interna", () => {
+      expect(
+        rotasParaMontar(readdirSync(resolve(process.cwd(), "api"))),
+      ).toEqual([
+        "aprovados",
+        "cronograma",
+        "dseis",
+        "editais",
+        "funai-geodata",
+        "funai-wms",
+        "territorio-dos-dseis",
+      ]);
+    });
+
+    it("entrega a fonte do sistema", async () => {
+      const res = await pedir("/fonts/geist-latin.woff2");
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toBe("font/woff2");
+    });
   });
 
   describe("servidor web do Yeendé", () => {
@@ -3588,5 +3712,57 @@ bloco("verificadores-de-contrato", () => {
       expect(ignorados).toMatch(/^\.env\.\*$/m);
       expect(ignorados).toMatch(/^!\.env\.example$/m);
     });
+  });
+});
+
+bloco("robos-no-gitlab", () => {
+  /*
+  O `.gitlab-ci.yml` é a versão GitLab dos robôs do GitHub Actions. Dois robôs ligados
+  leriam a Empregare ao mesmo tempo: aqui todo robô exige ROBOS_LIGADOS.
+*/
+  const ci = carregarYaml(readFileSync(".gitlab-ci.yml", "utf8"));
+  const doGithub = readdirSync(".github/workflows")
+    .map((arquivo) => arquivo.replace(/\.yml$/, ""))
+    .filter((nome) => !["build-and-smoke", "fumaca-do-site"].includes(nome));
+  const script = (nome) => ci[nome].script.join("\n");
+
+  it.each(doGithub)("%s existe e só roda ligado e pedido pelo nome", (nome) => {
+    const regras = ci[nome].rules.map((regra) => regra.if);
+    expect(regras).toHaveLength(1);
+    expect(regras[0]).toContain('$ROBOS_LIGADOS == "sim"');
+    expect(regras[0]).toContain(`$ROBO == "${nome}"`);
+    expect(ci[nome].resource_group).toBeTruthy();
+  });
+
+  it.each(doGithub)("%s roda os mesmos programas do GitHub", (nome) => {
+    const programas = (texto) =>
+      new Set(texto.match(/scripts\/[\w/-]+\.(?:py|mjs)/g) ?? []);
+    const texto = readFileSync(`.github/workflows/${nome}.yml`, "utf8");
+    const aqui = programas(script(nome));
+    for (const programa of programas(texto.slice(texto.indexOf("jobs:"))))
+      expect(aqui, programa).toContain(programa);
+    for (const programa of aqui) expect(existsSync(programa)).toBe(true);
+  });
+
+  it("nenhum job roda robô sem a trava, e o e-mail tem a própria", () => {
+    const soltos = Object.entries(ci).filter(
+      ([nome, job]) =>
+        !nome.startsWith(".") &&
+        job?.script &&
+        /scripts\/.*\.(py|mjs)/.test(job.script.join("\n")) &&
+        !job.rules.every((regra) => regra.if.includes("$ROBOS_LIGADOS")),
+    );
+    expect(soltos).toEqual([]);
+    expect(ci["envios-de-convocacao"].rules[0].if).toContain(
+      '$EMAILS_LIGADOS == "sim"',
+    );
+  });
+
+  it("não liga robô nem traz segredo no arquivo", () => {
+    const texto = readFileSync(".gitlab-ci.yml", "utf8").replace(/^#.*$/gm, "");
+    expect(texto).not.toMatch(/(ROBOS|EMAILS)_LIGADOS:/);
+    expect(texto).not.toMatch(
+      /(SENHA|SERVICE_ROLE_KEY|SERVICE_ACCOUNT_JSON|PASSWORD):/,
+    );
   });
 });

@@ -53,6 +53,28 @@ import { PGlite } from "@electric-sql/pglite";
 import { moldeDeBanco } from "./apoio/molde-de-banco.ts";
 import { execFileSync } from "node:child_process";
 import {
+  estruturaDoRetrato,
+  lerPartes,
+  lerTarefas,
+  montarBancoNovo,
+  tarefasDoBancoNovo,
+} from "../scripts/montar-banco-novo.mjs";
+import { criarAnonimizador } from "../scripts/copia-anonima/anonimizar.mjs";
+import {
+  CONSULTA_DAS_COLUNAS,
+  gerarCopia,
+} from "../scripts/copia-anonima/gerar.mjs";
+import {
+  COLUNAS_COM_REGRA,
+  destinoDaTabela,
+  LEVA,
+  tratamentoPeloNome,
+} from "../scripts/copia-anonima/regras.mjs";
+import {
+  PERMISSOES_PADRAO_DO_SUPABASE,
+  supabaseVazio,
+} from "./apoio/supabase-vazio.ts";
+import {
   ACIMA_DO_LIMITE,
   conferirLib,
   LIMITE_POR_PASTA,
@@ -3716,6 +3738,456 @@ bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
     const depois = await abrir(db);
     expect(depois.cache?.hit).toBe(true);
     expect(await conteudo(db)).toBe(respostaDeHoje);
+  });
+});
+
+bloco("banco-novo-do-retrato", () => {
+  /*
+  O SQL que levanta o Yeendé num Supabase vazio (`npm run db:banco-novo`), montado
+  do retrato de produção. A armadilha é a permissão: o Supabase novo dá a anon tudo
+  o que nasce em public, e o retrato só traz o que a produção deu. Aqui a cópia é
+  comparada, permissão por permissão, com a estrutura aplicada sem esse padrão.
+*/
+  const partes = lerPartes();
+
+  async function permissoes(db: PGlite): Promise<string[]> {
+    const { rows } = await db.query<{ linha: string }>(`
+      select linha from (
+        select 'funcao ' || p.oid::regprocedure || ' ' || papel as linha
+          from pg_catalog.pg_proc p
+          join pg_catalog.pg_namespace n on n.oid = p.pronamespace,
+               unnest(array['anon', 'authenticated', 'service_role']) papel
+         where n.nspname in ('public', 'private', 'arquivo', 'painel')
+           and has_function_privilege(papel, p.oid, 'execute')
+        union all
+        select 'tabela ' || c.oid::regclass || ' ' || papel || ' ' || acao
+          from pg_catalog.pg_class c
+          join pg_catalog.pg_namespace n on n.oid = c.relnamespace,
+               unnest(array['anon', 'authenticated', 'service_role']) papel,
+               unnest(array['select', 'insert', 'update', 'delete']) acao
+         where n.nspname in ('public', 'private', 'arquivo', 'painel')
+           and c.relkind in ('r', 'v', 'm', 'p')
+           and has_table_privilege(papel, c.oid, acao)
+      ) t order by linha`);
+    return rows.map((r) => r.linha);
+  }
+
+  let novo: PGlite;
+  let esperadas: string[];
+
+  beforeAll(async () => {
+    const referencia = await supabaseVazio();
+    await referencia.exec(estruturaDoRetrato(partes.retrato));
+    await referencia.exec("reset search_path");
+    esperadas = await permissoes(referencia);
+
+    novo = await supabaseVazio();
+    await novo.exec(PERMISSOES_PADRAO_DO_SUPABASE);
+    await novo.exec(montarBancoNovo(partes));
+  }, 120_000);
+
+  it("dá a cada papel da API só o que a produção dá", async () => {
+    expect(esperadas.length).toBeGreaterThan(300);
+    expect(await permissoes(novo)).toEqual(esperadas);
+  });
+
+  it("sem tirar o padrão do Supabase, a comparação acusaria função aberta", async () => {
+    const aberto = await supabaseVazio();
+    await aberto.exec(PERMISSOES_PADRAO_DO_SUPABASE);
+    await aberto.exec(estruturaDoRetrato(partes.retrato));
+    await aberto.exec("reset search_path");
+    expect((await permissoes(aberto)).length).toBeGreaterThan(esperadas.length);
+  }, 60_000);
+
+  it("liga o login ao perfil, o tempo real e os arquivos", async () => {
+    await novo.exec(`
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO")
+      values ('leitor', 'Leitor');
+      insert into public."TB_PERFIL_USUARIO" (email, nome, perfil)
+      values ('pessoa@exemplo.test', 'Pessoa Fictícia', 'leitor');
+      insert into auth.users (id, email)
+      values ('00000000-0000-4000-8000-000000000001', 'Pessoa@exemplo.test');`);
+    const perfil = await novo.query<{ user_id: string }>(
+      `select user_id from public."TB_PERFIL_USUARIO" where email = 'pessoa@exemplo.test'`,
+    );
+    expect(perfil.rows[0]?.user_id).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    const { rows } = await novo.query<{ tempo_real: number; baldes: number }>(`
+      select (select count(*)::int from pg_publication_tables
+               where tablename = 'TB_MONITORAMENTO_INDIGENA') as tempo_real,
+             (select count(*)::int from storage.buckets) as baldes`);
+    expect(rows[0]).toEqual({ tempo_real: 1, baldes: 2 });
+  });
+
+  it("recusa banco que já tem o Yeendé", async () => {
+    await expect(novo.exec(partes.antes)).rejects.toThrow(/banco vazio/);
+  });
+
+  it("cria as tarefas internas ligadas e as dos robôs desligadas", async () => {
+    // O banco de teste não tem pg_cron; outra extensão presente faz o papel dele.
+    const sql = tarefasDoBancoNovo(lerTarefas(partes.retrato));
+    await novo.exec(sql.replace("extname = 'pg_cron'", "extname = 'plpgsql'"));
+    const { rows } = await novo.query<{ jobname: string; active: boolean }>(
+      `select jobname, active from cron.job order by jobname`,
+    );
+    const ligadas = rows.filter((r) => r.active).map((r) => r.jobname);
+    expect(ligadas).toContain("agsus_paineis_recalcular_relatorios");
+    expect(ligadas.filter((nome) => /robo|envios|alinhar/.test(nome))).toEqual(
+      [],
+    );
+    expect(rows.length).toBeGreaterThan(ligadas.length);
+  });
+
+  it("não leva opção que só existe no PostgreSQL 17", () => {
+    const sql = montarBancoNovo(partes);
+    expect(sql).not.toMatch(/^SET transaction_timeout/m);
+    expect(sql).not.toMatch(/^(GRANT|ALTER DEFAULT).*MAINTAIN/m);
+  });
+});
+
+bloco("copia-anonima", () => {
+  /*
+  A cópia do banco para o ambiente de desenvolvimento da AgSUS: a identidade sai, o
+  resto fica. O teste roda o caminho inteiro em dois bancos em memória, com pessoas
+  inventadas fazendo o papel das reais.
+*/
+  const NOME = "Fulana Beltrana de Teste Sicrano";
+  const CPF = "12345678909";
+  const EMAIL = "fulana.teste@exemplo.test";
+  const EDITAL_DA_COPIA = "00000000-0000-4000-8000-0000000000e1";
+  const ANALISE = "00000000-0000-4000-8000-0000000000a1";
+  const LISTA = "00000000-0000-4000-8000-0000000000b1";
+  const APROVADO = "00000000-0000-4000-8000-0000000000c1";
+  const CONTA = "00000000-0000-4000-8000-0000000000d1";
+
+  let origem: PGlite;
+  let copia: PGlite;
+  let sql: string;
+
+  const leitor = (db: PGlite) =>
+    async function* (consulta: string) {
+      const { rows } = await db.query<{ linha: Record<string, unknown> }>(
+        `select row_to_json(t) as linha from (${consulta}) t`,
+      );
+      for (const { linha } of rows) yield linha;
+    };
+
+  async function gerar(db: PGlite, acessos: string[] = []): Promise<string> {
+    const partes: string[] = [];
+    await gerarCopia({
+      consultar: leitor(db),
+      escrever: async (texto: string) => {
+        partes.push(texto);
+      },
+      acessos,
+    });
+    return partes.join("");
+  }
+
+  async function um<T>(db: PGlite, consulta: string): Promise<T> {
+    const { rows } = await db.query<T>(consulta);
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  }
+
+  beforeAll(async () => {
+    const estrutura = montarBancoNovo(lerPartes());
+    origem = await supabaseVazio();
+    await origem.exec(estrutura);
+    await origem.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM")
+      values ('sede', 'SEDE', 'SEDE', 1);
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO", "ST_SISTEMA", "ST_ADMIN_GLOBAL")
+      values ('master', 'Master', true, true);
+      insert into public."TB_PERFIL_USUARIO" (user_id, email, nome, perfil)
+      values ('${CONTA}', 'analista@exemplo.test', 'Analista Inventado da Silva', 'master');
+      insert into public."TB_CHAVE_AUTOMACAO" ("CO_CHAVE", "NO_CHAVE", "ST_LIGADA", "NU_ORDEM", "DS_MOTIVO")
+      values ('robo_de_inscricoes', 'Inscrições', 'S', 1, 'Ligada na produção.'), ('paineis', 'Painéis', 'S', 2, 'Ligada na produção.');
+      insert into public."TB_CONFIGURACAO" (chave, valor)
+      values ('titulo', 'Yeendé'), ('token_externo', 'nao-pode-sair');
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA", vagas_total, responsavel, observacoes, raw_json)
+      values ('${EDITAL_DA_COPIA}', '10/2026', 'SEDE', 'sede', 7, 'Analista Inventado da Silva',
+              'Ligar para ${NOME}', '{"contato": "${EMAIL}"}');
+      insert into public."TB_ANALISE_CURRICULAR" (id, grupo, unidade, edital, codigo_vaga, candidato, cpf_hash, data_nascimento, chave_natural, "CO_PLANILHA", analise)
+      values ('${ANALISE}', 'SEDE', 'SEDE', '10/2026', '190001', '${NOME.toUpperCase()}', repeat('a', 64),
+              '1984-03-17', '10/2026|190001|${NOME}', 'sede', 'Candidata ${NOME} apresentou laudo.');
+      insert into public."TB_EMPREGARE_CANDIDATO" ("CO_VAGA", "DS_CHAVE_CANDIDATO", "TP_CHAVE", "CO_CANDIDATO_EMPREGARE", "NO_CANDIDATO", "DS_EMAIL", "NU_CPF", "NU_TELEFONE", "DT_NASCIMENTO", "DS_HASH_LINHA", "DS_COLUNA_ORIGINAL")
+      values ('190001', 'cod:998877', 'CODIGO', '998877', '${NOME}', '${EMAIL}', '${CPF}', '61999998888', '1984-03-17', repeat('b', 64),
+              '{"É pessoa com deficiência?": "Não", "Anos de experiência": "4", "Endereço": "Rua Inventada, 10", "CPF": "${CPF}"}');
+      insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por)
+      values ('${LISTA}', '10/2026', 'lista.xlsx', 'x/lista.xlsx', '${CONTA}');
+      insert into public."TB_CANDIDATO_APROVADO" (id, lista_id, codigo_vaga, cargo, nome, modalidade, classificacao, nota, "CO_ANALISE_CURRICULAR", created_by, updated_by)
+      values ('${APROVADO}', '${LISTA}', '190001', 'Analista', '${NOME}', 'Ampla', 1, 87.5, '${ANALISE}', '${CONTA}', '${CONTA}');
+      insert into public."TB_LISTA_CLASSIFICACAO" ("CO_MONITORAMENTO", "TP_LISTA", "DS_HASH", "DS_RESULTADO", "NU_VERSAO_REGRA", "CO_REGRA_CLASSIFICACAO", "CO_USUARIO", "QT_ELEGIVEL", "QT_ELIMINADO", "QT_AVISO", "QT_PENDENCIA")
+      values ('${EDITAL_DA_COPIA}', 'PRELIMINAR', repeat('c', 64),
+              '{"linhas": [{"analise": "${ANALISE}", "nome": "${NOME}", "cpf": "${CPF}", "nota": 87.5, "posicao": 1, "situacao": "EM_VAGA", "obs_livre": "Falar com ${NOME}"}]}',
+              1, gen_random_uuid(), '${CONTA}', 1, 0, 0, 0);
+      insert into public."TB_HORA_NASCIMENTO_CANDIDATO" ("CO_ANALISE_CURRICULAR", "CO_MONITORAMENTO", "HR_NASCIMENTO", "CO_USUARIO_ATUALIZACAO")
+      values ('${ANALISE}', '${EDITAL_DA_COPIA}', '08:30', '${CONTA}');
+      reset session_replication_role;`);
+
+    sql = await gerar(origem, ["Dev@exemplo.test"]);
+    copia = await supabaseVazio();
+    await copia.exec(estrutura);
+    await copia.exec(sql);
+  }, 120_000);
+
+  it("nenhuma identidade, identificador ou segredo de entrada está no arquivo", () => {
+    for (const real of [
+      "Fulana",
+      "FULANA",
+      "Inventado",
+      CPF,
+      EMAIL,
+      "analista@exemplo.test",
+      "61999998888",
+      "998877",
+      "1984-03-17",
+      "Rua Inventada",
+      "laudo",
+      "nao-pode-sair",
+      EDITAL_DA_COPIA,
+      ANALISE,
+      CONTA,
+    ])
+      expect(sql.includes(real), real).toBe(false);
+  });
+
+  it("a mesma pessoa continua ligada em todas as tabelas", async () => {
+    const p = await um<Record<string, string>>(
+      copia,
+      `select a.nome as aprovado, e."NO_CANDIDATO" as inscrita, c.candidato as analise,
+              l."DS_RESULTADO" #>> '{linhas,0,nome}' as classificada,
+              (l."DS_RESULTADO" #>> '{linhas,0,analise}' = c.id::text)::text as ligada,
+              e."NU_CPF" as cpf, l."DS_RESULTADO" #>> '{linhas,0,cpf}' as cpf_da_lista
+         from public."TB_CANDIDATO_APROVADO" a
+         join public."TB_ANALISE_CURRICULAR" c on c.id = a."CO_ANALISE_CURRICULAR"
+         join public."TB_EMPREGARE_CANDIDATO" e on e."CO_VAGA" = a.codigo_vaga
+        cross join public."TB_LISTA_CLASSIFICACAO" l`,
+    );
+    expect(p.inscrita).toBe(p.aprovado);
+    expect(p.classificada).toBe(p.aprovado);
+    expect(p.analise).toBe(p.aprovado?.toUpperCase());
+    expect(p.ligada).toBe("true");
+    expect(p.cpf_da_lista).toBe(p.cpf);
+  });
+
+  it("edital, vaga, nota, posição e resposta fechada seguem os reais", async () => {
+    expect(
+      await um(
+        copia,
+        `select m.edital, m.unidade, m.vagas_total, m.edital_do_aprovado, m.cargo, m.nota::float, m.classificacao, m.ano, m.pcd, m.anos, m.endereco
+           from (select m.edital, m.unidade, m.vagas_total, '10/2026' as edital_do_aprovado, a.cargo, a.nota, a.classificacao,
+                        extract(year from e."DT_NASCIMENTO")::int as ano,
+                        e."DS_COLUNA_ORIGINAL" ->> 'É pessoa com deficiência?' as pcd,
+                        e."DS_COLUNA_ORIGINAL" ->> 'Anos de experiência' as anos,
+                        e."DS_COLUNA_ORIGINAL" ->> 'Endereço' as endereco
+                   from public."TB_MONITORAMENTO_INDIGENA" m, public."TB_CANDIDATO_APROVADO" a, public."TB_EMPREGARE_CANDIDATO" e) m`,
+      ),
+    ).toEqual({
+      edital: "10/2026",
+      unidade: "SEDE",
+      vagas_total: 7,
+      edital_do_aprovado: "10/2026",
+      cargo: "Analista",
+      nota: 87.5,
+      classificacao: 1,
+      ano: 1984,
+      pcd: "Não",
+      anos: "4",
+      endereco: "Texto fictício para demonstração.",
+    });
+  });
+
+  it("robôs ficam desligados e o que não vai fica vazio", async () => {
+    expect(
+      await um(
+        copia,
+        `select (select string_agg("ST_LIGADA", '' order by "NU_ORDEM") from public."TB_CHAVE_AUTOMACAO") as chaves,
+                (select count(*)::int from public."TB_HORA_NASCIMENTO_CANDIDATO") as horas`,
+      ),
+    ).toEqual({ chaves: "NS", horas: 0 });
+  });
+
+  it("quem foi indicado entra como administrador no primeiro login", async () => {
+    await copia.exec(
+      `insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000f1', 'dev@exemplo.test')`,
+    );
+    await copia.exec(
+      `select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000f1', false)`,
+    );
+    expect(await um(copia, `select private.is_master() as ok`)).toEqual({
+      ok: true,
+    });
+  });
+
+  it("cada geração troca por outra pessoa: a chave não se repete", async () => {
+    const nome = (texto: string) => /"NO_CANDIDATO":"([^"]+)"/.exec(texto)?.[1];
+    expect(nome(sql)).toBeTruthy();
+    expect(nome(await gerar(origem))).not.toBe(nome(sql));
+  });
+
+  it("o CPF fictício tem dígito verificador errado", async () => {
+    const { cpf } = await um<{ cpf: string }>(
+      copia,
+      `select "NU_CPF" as cpf from public."TB_EMPREGARE_CANDIDATO"`,
+    );
+    const dv = (base: string) =>
+      (([...base].reduce(
+        (soma, n, i) => soma + Number(n) * (base.length + 1 - i),
+        0,
+      ) *
+        10) %
+        11) %
+      10;
+    expect(cpf).toMatch(/^\d{11}$/);
+    expect(Number(cpf[10])).not.toBe(dv(cpf.slice(0, 10)));
+  });
+
+  it("para se sobrar identidade num campo que fica", async () => {
+    const db = await supabaseVazio();
+    await db.exec(montarBancoNovo(lerPartes()));
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_MONITORAMENTO_INDIGENA" (edital, unidade, "CO_AREA", cargos)
+      values ('11/2026', 'SEDE', 'sede', 'Vaga de ${NOME}');
+      insert into public."TB_CANDIDATO_APROVADO" (lista_id, codigo_vaga, cargo, nome, modalidade, classificacao, nota, created_by, updated_by)
+      values (gen_random_uuid(), '1', 'Analista', '${NOME}', 'Ampla', 1, 80, gen_random_uuid(), gen_random_uuid());`);
+    const falha: unknown = await gerar(db).catch((erro: unknown) => erro);
+    expect(String(falha)).toContain(
+      "public.TB_MONITORAMENTO_INDIGENA.cargos (nome): 1 linha(s)",
+    );
+    expect(String(falha)).not.toContain("Fulana");
+  }, 60_000);
+
+  it("toda tabela do banco tem decisão, e as regras apontam para coluna que existe", async () => {
+    const existentes = new Set<string>();
+    const tabelas = new Set<string>();
+    for await (const c of leitor(origem)(CONSULTA_DAS_COLUNAS)) {
+      tabelas.add(String(c.tabela));
+      existentes.add(`${c.tabela}|${c.nome}`);
+    }
+    expect([...tabelas].filter((t) => !destinoDaTabela(t))).toEqual([]);
+    expect(LEVA.filter((t) => !tabelas.has(t))).toEqual([]);
+    expect(
+      COLUNAS_COM_REGRA.filter(([t, c]) => !existentes.has(`${t}|${c}`)),
+    ).toEqual([]);
+  });
+
+  it("conta com o nome do setor não é pessoa; coordenação com nome de pessoa é", () => {
+    const conferir = (nome: string) => {
+      const a = criarAnonimizador();
+      a.nome(nome);
+      a.linha("public.TB_COORDENACAO", [], { NO_COORDENACAO: nome });
+      return a.vazamento(`Edital da ${nome}`);
+    };
+    expect(conferir("Unidade de Seleção Inventada")).toBeNull();
+    expect(conferir("Gestão da Informação Inventada")).toBeNull();
+    expect(conferir(NOME)).toBe("nome");
+  });
+
+  it("coluna obrigatória que aponta para outra tabela tem a outra tabela na cópia", async () => {
+    const { rows } = await origem.query<{ de: string; para: string }>(`
+      select distinct n.nspname || '.' || t.relname as de, np.nspname || '.' || p.relname as para
+        from pg_constraint c
+        join pg_class t on t.oid = c.conrelid join pg_namespace n on n.oid = t.relnamespace
+        join pg_class p on p.oid = c.confrelid join pg_namespace np on np.oid = p.relnamespace
+        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey) and a.attnotnull
+       where c.contype = 'f' and n.nspname in ('public', 'private')`);
+    expect(rows.length).toBeGreaterThan(50);
+    expect(
+      rows.filter(
+        ({ de, para }) =>
+          LEVA.includes(de) && !LEVA.includes(para) && !/^auth\./.test(para),
+      ),
+    ).toEqual([]);
+  });
+
+  it("a data de nascimento nunca sai igual, nem por sorteio", () => {
+    const colunas = [
+      { nome: "DT_NASCIMENTO", tipo: "date", limite: null, gerada: false },
+    ];
+    const original = "1984-03-17";
+    const iguais = Array.from({ length: 5000 }, () =>
+      criarAnonimizador().linha("public.TB_EMPREGARE_CANDIDATO", colunas, {
+        DT_NASCIMENTO: original,
+      }),
+    ).filter(({ DT_NASCIMENTO: nova }) => nova === original);
+    expect(iguais).toEqual([]);
+  });
+
+  it("o exemplo de CPF no enunciado da pergunta vira zeros; um CPF de verdade para a cópia", () => {
+    const a = criarAnonimizador();
+    const colunas = [
+      {
+        nome: "DS_COLUNA_ORIGINAL",
+        tipo: "jsonb",
+        limite: null,
+        gerada: false,
+      },
+    ];
+    const nova = a.linha("public.TB_EMPREGARE_CANDIDATO", colunas, {
+      DS_COLUNA_ORIGINAL: {
+        "Pergunta 9 - Número do CPF: Ex: 123.456.789-00": "987.654.321-00",
+      },
+    });
+    expect(nova.DS_COLUNA_ORIGINAL).toEqual({
+      "Pergunta 9 - Número do CPF: Ex: 000.000.000-00":
+        "Texto fictício para demonstração.",
+    });
+    expect(a.vazamento(JSON.stringify(nova))).toBeNull();
+    expect(a.vazamento("CPF 987.654.321-00")).toBe("cpf");
+  });
+
+  it("no resultado, modalidade fica, título vira texto e só a pessoa troca de nome", () => {
+    const a = criarAnonimizador();
+    const colunas = [
+      { nome: "DS_RESULTADO", tipo: "jsonb", limite: null, gerada: false },
+    ];
+    const { DS_RESULTADO: r } = a.linha(
+      "public.TB_LISTA_CLASSIFICACAO",
+      colunas,
+      {
+        DS_RESULTADO: {
+          modalidades: [{ nome: "Pessoa com deficiência" }],
+          titulos: [{ nome: "Especialização em Saúde Inventada" }],
+          vagas: [{ listas: { PCD: [{ nome: NOME }] } }],
+        },
+      },
+    );
+    expect(r.modalidades[0].nome).toBe("Pessoa com deficiência");
+    expect(r.titulos[0].nome).toBe("Texto fictício para demonstração.");
+    expect(r.vagas[0].listas.PCD[0].nome).not.toBe(NOME);
+    expect(a.vazamento("Vaga para pessoa com deficiência")).toBeNull();
+    expect(a.vazamento(NOME)).toBe("nome");
+  });
+
+  it("e-mail e CPF de quem nem está no banco também param a cópia", () => {
+    const a = criarAnonimizador();
+    expect(a.vazamento("fale com outra.pessoa@exemplo.test")).toBe("e-mail");
+    expect(a.vazamento("CPF 123.456.789-09")).toBe("cpf");
+    expect(a.vazamento(`fale com ${a.email(EMAIL)}`)).toBeNull();
+  });
+
+  it("e-mail dentro de configuração é trocado, sem perder a configuração", () => {
+    const a = criarAnonimizador();
+    const { valor } = a.linha(
+      "public.TB_CONFIGURACAO",
+      [{ nome: "valor", tipo: "text", limite: null, gerada: false }],
+      { chave: "support_email", valor: `Suporte: ${EMAIL}` },
+    );
+    expect(valor).toMatch(/^Suporte: pessoa\.\w+@exemplo\.invalid$/);
+  });
+
+  it("coluna que ninguém conhece vira texto fictício", () => {
+    expect(tratamentoPeloNome("DS_NOVIDADE")).toBe("texto");
+    expect(tratamentoPeloNome("observacoes")).toBe("texto");
+    expect(tratamentoPeloNome("NO_CANDIDATO")).toBe("nome");
+    expect(tratamentoPeloNome("NU_CPF")).toBe("cpf");
+    const { nome } = criarAnonimizador();
+    expect(nome("")).toBe("");
   });
 });
 
