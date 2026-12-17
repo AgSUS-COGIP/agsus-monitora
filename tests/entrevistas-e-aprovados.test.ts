@@ -76,6 +76,14 @@ import {
   argumentosDaConfiguracao,
   rascunhoDoFormulario,
 } from "../src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
+import {
+  diferencaDoEdital,
+  lerQuadroOficial,
+} from "../src/lib/aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts";
+import type {
+  ModeloDaConvocacao,
+  VagaDoFormulario,
+} from "../src/lib/aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts";
 import { criarEstadoDaListaDeAprovados } from "../src/modulos/aprovados/estado.ts";
 import { vistaDaLista } from "../src/lib/base/ativos-e-historico.ts";
 import {
@@ -2415,6 +2423,224 @@ bloco("lib/convocacao-fila-unica-de-vagas", () => {
       ["A", null],
       ["R", "A"],
     ]);
+  });
+});
+
+bloco("lib/quadro-do-edital-na-convocacao", () => {
+  /*
+    Conferência do edital 97/2025 (17/12/2026): o quadro digitado na etapa 5
+    diferia do oficial do edital sem aviso. Dados fictícios.
+  */
+  const modeloDe = (
+    reservas: readonly (readonly [
+      id: string,
+      rotulo: string,
+      sigla: string,
+      percentual: number,
+    ])[],
+  ) =>
+    normalizarModelo({
+      nome: "Teste",
+      distribuicao: "proporcional",
+      cotaMultipla: "maior_percentual",
+      categorias: [
+        { id: "ampla", rotulo: "Ampla concorrência", sigla: "AC", ampla: true },
+        ...reservas.map(([id, rotulo, sigla, percentual]) => ({
+          id,
+          rotulo,
+          sigla,
+          percentual,
+        })),
+      ],
+    });
+  const modelo = modeloDe([
+    ["pretos_pardos", "Pretos e pardos", "PP", 25],
+    ["indigena", "Indígena", "IND", 3],
+    ["pcd", "Pessoa com deficiência", "PCD", 5],
+  ]);
+  const vaga = (
+    codigo: string,
+    quadro: Record<string, number>,
+    extra: Partial<VagaDoFormulario> = {},
+  ): VagaDoFormulario => ({
+    codigo,
+    cargo: "Enfermeiro",
+    na_lista: true,
+    total: 1,
+    imediatas: Object.values(quadro).reduce((s, n) => s + n, 0),
+    manual: true,
+    quadro,
+    fila: "",
+    ...extra,
+  });
+  const linha = (
+    id: string,
+    total: number,
+    modalidades: Record<string, number | null>,
+  ) => ({
+    id,
+    ordem: 1,
+    cargo: "Enfermeiro",
+    lotacao: "Polo Base Exemplo",
+    vagas_imediatas: total,
+    modalidades,
+    cadastro_reserva: true,
+  });
+  const vinculo = (
+    codigo: string,
+    quadro: string,
+    situacao = "CONFIRMADO",
+  ) => ({
+    vaga: codigo,
+    cargo: "Enfermeiro",
+    quadro,
+    situacao,
+    origem: "AUTOMATICO",
+  });
+  const comparar = (
+    vagas: readonly VagaDoFormulario[],
+    linhas: readonly unknown[],
+    vinculos: readonly unknown[],
+    doModelo: ModeloDaConvocacao = modelo,
+  ) =>
+    diferencaDoEdital(
+      definido(vagas[0]),
+      vagas,
+      doModelo,
+      lerQuadroOficial({ linhas, vinculos }),
+    );
+
+  it("diz os dois valores e o que muda no rascunho", () => {
+    expect(
+      comparar(
+        [vaga("V1", { ampla: 1 })],
+        [linha("q1", 1, { "Ampla Concorrência": null, PcD: 1 })],
+        [vinculo("V1", "q1")],
+      ),
+    ).toEqual({
+      noEdital: "1 PCD",
+      aqui: "1 AC",
+      mudanca: {
+        imediatas: 1,
+        manual: true,
+        quadro: { ampla: 0, pretos_pardos: 0, indigena: 0, pcd: 1 },
+      },
+    });
+  });
+
+  it("casa as siglas do edital com as categorias do modelo e fala pela sigla do modelo", () => {
+    const linhas = [linha("q1", 3, { AC: 2, PCD: 0, PP: 0, PI: 1, PQ: 0 })];
+    expect(
+      comparar([vaga("V1", { ampla: 3 })], linhas, [vinculo("V1", "q1")]),
+    ).toMatchObject({ noEdital: "2 AC + 1 IND", aqui: "3 AC" });
+    expect(
+      comparar([vaga("V1", { ampla: 2, indigena: 1 })], linhas, [
+        vinculo("V1", "q1"),
+      ]),
+    ).toBeNull();
+  });
+
+  it("compara também o quadro derivado do total, e só vira manual se a conta do modelo não chega lá", () => {
+    const derivada = (imediatas: number) => [
+      vaga("V1", {}, { imediatas, manual: false }),
+    ];
+    const linhas = [linha("q1", 4, { AC: 3, PP: 1 })];
+    expect(comparar(derivada(4), linhas, [vinculo("V1", "q1")])).toBeNull();
+    expect(comparar(derivada(0), linhas, [vinculo("V1", "q1")])).toMatchObject({
+      noEdital: "3 AC + 1 PP",
+      aqui: "cadastro de reserva",
+      mudanca: { imediatas: 4, manual: false },
+    });
+  });
+
+  it("edital só com cadastro de reserva avisa quem digitou vaga", () => {
+    expect(
+      comparar(
+        [vaga("V1", { ampla: 1 })],
+        [linha("q1", 0, { AC: 0, PCD: 0 })],
+        [vinculo("V1", "q1")],
+      ),
+    ).toMatchObject({
+      noEdital: "cadastro de reserva",
+      aqui: "1 AC",
+      mudanca: { imediatas: 0, manual: false },
+    });
+  });
+
+  it("sem vínculo confirmado ou sem a divisão por modalidade, não avisa", () => {
+    const vagas = [vaga("V1", { ampla: 1 })];
+    const q = linha("q1", 1, { PCD: 1 });
+    expect(
+      diferencaDoEdital(definido(vagas[0]), vagas, modelo, null),
+    ).toBeNull();
+    expect(comparar(vagas, [q], [])).toBeNull();
+    expect(comparar(vagas, [q], [vinculo("V1", "q1", "AMBIGUO")])).toBeNull();
+    // A linha saiu do quadro.
+    expect(comparar(vagas, [], [vinculo("V1", "q1")])).toBeNull();
+    for (const semDivisao of [
+      linha("q1", 2, {}),
+      linha("q1", 2, { AC: null, PCD: null }),
+      // A divisão não soma o total: falta modalidade que não se leu.
+      linha("q1", 2, { AC: 1, "Outra reserva": 1 }),
+    ])
+      expect(comparar(vagas, [semDivisao], [vinculo("V1", "q1")])).toBeNull();
+    for (const invalido of [null, undefined, "x", { linhas: [null, 1] }])
+      expect(lerQuadroOficial(invalido).vagas.size).toBe(0);
+  });
+
+  it("a vaga na fila de outra não avisa, e a principal responde pela linha das duas", () => {
+    const principal = vaga("V1", { ampla: 2 });
+    const juntada = vaga("V2", {}, { fila: "V1" });
+    const linhas = [
+      linha("q1", 3, { AC: 2, PCD: 1 }),
+      linha("q2", 1, { AC: 1 }),
+    ];
+    const mesma = [vinculo("V1", "q1"), vinculo("V2", "q1")];
+    expect(comparar([juntada, principal], linhas, mesma)).toBeNull();
+    expect(comparar([principal, juntada], linhas, mesma)).toMatchObject({
+      noEdital: "2 AC + 1 PCD",
+    });
+    // Linhas diferentes na mesma fila: qual delas vale não dá para saber.
+    expect(
+      comparar([principal, juntada], linhas, [
+        vinculo("V1", "q1"),
+        vinculo("V2", "q2"),
+      ]),
+    ).toBeNull();
+  });
+
+  it("duas vagas com fila própria na mesma linha do edital não avisam", () => {
+    expect(
+      comparar(
+        [vaga("V1", { ampla: 2 }), vaga("V2", { pcd: 1 })],
+        [linha("q1", 3, { AC: 2, PCD: 1 })],
+        [vinculo("V1", "q1"), vinculo("V2", "q1")],
+      ),
+    ).toBeNull();
+  });
+
+  it("cota do edital que o modelo não tem avisa, mas não oferece usar", () => {
+    expect(
+      comparar(
+        [vaga("V1", { ampla: 1 })],
+        [linha("q1", 1, { AC: 0, TRANS: 1 })],
+        [vinculo("V1", "q1")],
+      ),
+    ).toEqual({ noEdital: "1 TRANS", aqui: "1 AC", mudanca: null });
+  });
+
+  it("cota coletiva do modelo (PPIQ) não é comparada com o edital que separa as modalidades", () => {
+    const coletivo = modeloDe([
+      ["ppiq", "Pretos, pardos, quilombolas e indígenas", "PPIQ", 30],
+    ]);
+    expect(
+      comparar(
+        [vaga("V1", { ampla: 2, ppiq: 1 })],
+        [linha("q1", 3, { AC: 2, PI: 1 })],
+        [vinculo("V1", "q1")],
+        coletivo,
+      ),
+    ).toBeNull();
   });
 });
 

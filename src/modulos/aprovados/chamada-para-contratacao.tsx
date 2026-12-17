@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { resumoDoModelo } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
+import type { QuadroOficial } from "../../lib/aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts";
 import { formatNumberBR } from "../../lib/base/formatters";
 import type {
   ConfiguracoesDaConvocacao,
@@ -95,6 +96,20 @@ export function EditorDaChamada({
   useEffect(() => {
     void estado.garantirCarregado();
   }, [estado]);
+  /* O quadro oficial chega depois e só acrescenta o aviso de diferença às vagas. */
+  const [oficial, setOficial] = useState<{
+    editalId: string;
+    quadro: QuadroOficial | null;
+  } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void estado.lerQuadroDoEdital(editalId).then((quadro) => {
+      if (vivo) setOficial({ editalId, quadro });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [estado, editalId]);
   if (!dados.carregado && dados.erroAoCarregar)
     return (
       <ErroAoCarregar
@@ -113,6 +128,7 @@ export function EditorDaChamada({
       candidatos={dados.candidatos}
       configs={dados.configs}
       modelos={dados.modelos}
+      quadroOficial={oficial?.editalId === editalId ? oficial.quadro : null}
     />
   );
 }

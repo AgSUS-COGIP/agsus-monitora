@@ -129,6 +129,7 @@ import {
   modeloParaSalvar,
   somaDasReservas,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
+import { lerQuadroOficial } from "../../lib/aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts";
 import { PLANILHAS } from "../../lib/base/planilhas.ts";
 import { motivoValido } from "../../lib/aprovados/publicacao-de-aprovados.ts";
 import {
@@ -1985,6 +1986,26 @@ export function criarEstadoDaListaDeAprovados({
 
   // ── Convocação ─────────────────────────────────────────────────────────
 
+  /*
+    O quadro oficial do edital, para a etapa 5 conferir o que foi digitado. Como
+    os anexos, só completa a tela: sem ele (ou sem acesso, 42501: a RPC é de
+    Editais, Cronograma ou Entrevistas) o formulário segue sem a conferência.
+  */
+  async function lerQuadroDoEdital(editalId: string) {
+    if (!supabase || !editalId) return null;
+    try {
+      const { data, error } = await supabase.rpc("obter_quadro_de_vagas", {
+        p_edital: editalId,
+      });
+      if (error) throw error;
+      return lerQuadroOficial(data);
+    } catch (erro) {
+      if (registroDosAprovados(erro).code !== "42501")
+        console.warn("Quadro de vagas do edital indisponível:", erro);
+      return null;
+    }
+  }
+
   /** Devolve o id do modelo salvo, ou `null` se não salvou. */
   async function salvarModelo(modelo: ModeloDaConvocacao) {
     if (!supabase) return null;
@@ -2091,6 +2112,7 @@ export function criarEstadoDaListaDeAprovados({
     definirListaAtiva,
     removerLista,
     baixarArquivoAtual,
+    lerQuadroDoEdital,
     salvarModelo,
     removerModelo,
     salvarConfiguracao,

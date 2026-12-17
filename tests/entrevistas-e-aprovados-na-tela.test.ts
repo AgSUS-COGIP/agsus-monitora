@@ -4735,6 +4735,8 @@ bloco("componentes/lista-de-convocacao", () => {
     vagas?: Record<string, unknown>[];
     proporcionalidade?: boolean;
     comModelo?: boolean;
+    /** A resposta de `obter_quadro_de_vagas`. */
+    quadroDoEdital?: RespostaDoTeste;
   }
 
   const supabaseFalso = ({
@@ -4744,6 +4746,7 @@ bloco("componentes/lista-de-convocacao", () => {
     vagas = [],
     proporcionalidade = true,
     comModelo = true,
+    quadroDoEdital = { data: null, error: null },
   }: OpcoesDoBanco = {}) => {
     const responder = (nome: string): RespostaDoTeste => {
       if (nome === "listar_listas_aprovados")
@@ -4759,6 +4762,7 @@ bloco("componentes/lista-de-convocacao", () => {
           ],
           error: null,
         };
+      if (nome === "obter_quadro_de_vagas") return quadroDoEdital;
       if (nome === "listar_candidatos_aprovados_compacto")
         return { data: compactarCandidatos(candidatos), error: null };
       if (nome === "listar_modelos_convocacao")
@@ -5501,6 +5505,146 @@ bloco("componentes/lista-de-convocacao", () => {
         ].map((campo) => [campo.dataset.convocacaoVagaCota, campo.value]),
       );
       expect(campos).toMatchObject({ ampla: "3", pretos_pardos: "1" });
+    });
+
+    /* O digitado manda na Lista de convocação e a Classificação usa o do edital. */
+    describe("quadro que difere do oficial do edital", () => {
+      const quadroDoEdital = {
+        data: {
+          linhas: [
+            {
+              id: "q1",
+              ordem: 1,
+              cargo: "ENFERMEIRO",
+              vagas_imediatas: 1,
+              modalidades: { "Ampla Concorrência": null, PcD: 1 },
+            },
+            {
+              id: "q2",
+              ordem: 2,
+              cargo: "MÉDICO",
+              vagas_imediatas: 1,
+              modalidades: { "Ampla Concorrência": 1 },
+            },
+          ],
+          vinculos: [
+            { vaga: "VG-001", quadro: "q1", situacao: "CONFIRMADO" },
+            { vaga: "VG-002", quadro: "q2", situacao: "CONFIRMADO" },
+          ],
+        },
+        error: null,
+      };
+      const opcoes = {
+        candidatos: [
+          candidato("A", "Ampla", { codigo_vaga: "VG-001" }),
+          candidato("C", "Ampla", { codigo_vaga: "VG-002", cargo: "MÉDICO" }),
+        ],
+        vagas: [
+          vagaManual("VG-001", { ampla: 1 }),
+          vagaManual("VG-002", { ampla: 1 }),
+        ],
+        quadroDoEdital,
+      };
+      const avisos = () =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            "[data-convocacao-aviso-do-edital]",
+          ),
+        ].map((aviso) => [
+          aviso.closest<HTMLElement>("tr")?.dataset.convocacaoVaga,
+          aviso.querySelector("span")?.textContent?.trim(),
+        ]);
+      const botao = () =>
+        document.querySelector<HTMLButtonElement>(
+          "[data-convocacao-usar-do-edital]",
+        );
+
+      it("avisa só na vaga que difere; usar o do edital muda o rascunho e só Salvar grava", async () => {
+        const toast = vi.fn();
+        const { supabase } = await montar({ ...opcoes, toast });
+        await abrirFormulario();
+        expect(supabase.rpc).toHaveBeenCalledWith("obter_quadro_de_vagas", {
+          p_edital: "7",
+        });
+        expect(avisos()).toEqual([["VG-001", "No edital: 1 PCD. Aqui: 1 AC."]]);
+
+        supabase.rpc.mockClear();
+        await clicar(botao());
+        expect(avisos()).toEqual([]);
+        expect(supabase.rpc).not.toHaveBeenCalled();
+        expect(toast).toHaveBeenCalledWith(
+          "Quadro do edital na vaga VG-001. Falta salvar.",
+        );
+        // O botão sumiu: o foco fica na mesma vaga.
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          "Vagas imediatas da vaga VG-001",
+        );
+
+        await clicar($("convocacaoSalvar"));
+        const [nome, argumentos] = definido(supabase.rpc.mock.calls[0]);
+        expect(nome).toBe("salvar_configuracao_convocacao");
+        expect(argumentos?.p_vagas).toEqual([
+          expect.objectContaining({
+            codigo_vaga: "VG-001",
+            imediatas: 1,
+            manual: true,
+            quadro: expect.objectContaining({ ampla: 0, pcd: 1 }),
+          }),
+          expect.objectContaining({
+            codigo_vaga: "VG-002",
+            quadro: { ampla: 1 },
+          }),
+        ]);
+      });
+
+      it("o aviso acompanha o que se digita e some na vaga que entra na fila de outra", async () => {
+        await montar(opcoes);
+        await abrirFormulario();
+        const cota = (categoria: string) =>
+          document.querySelector<HTMLInputElement>(
+            `[data-convocacao-vaga="VG-001"] [data-convocacao-vaga-cota="${categoria}"]`,
+          );
+        await digitar(cota("ampla"), "2");
+        expect(avisos()).toEqual([["VG-001", "No edital: 1 PCD. Aqui: 2 AC."]]);
+        await digitar(cota("ampla"), "0");
+        await digitar(cota("pcd"), "1");
+        expect(avisos()).toEqual([]);
+        await digitar(cota("pcd"), "3");
+        expect(avisos()).toHaveLength(1);
+        await escolher(
+          document.querySelector<HTMLSelectElement>(
+            '[data-convocacao-vaga="VG-001"] [data-convocacao-fila]',
+          ),
+          "VG-002",
+        );
+        expect(avisos()).toEqual([]);
+      });
+
+      it("quem só lê vê o aviso, sem o botão", async () => {
+        await montar({ ...opcoes, perfil: { perfil: "usuario" } });
+        await abrirFormulario();
+        expect(avisos()).toHaveLength(1);
+        expect(botao()).toBeNull();
+      });
+
+      it("sem acesso ao quadro do edital, o formulário segue sem aviso", async () => {
+        const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+          await montar({
+            ...opcoes,
+            quadroDoEdital: {
+              data: null,
+              error: { code: "42501", message: "Sem permissão" },
+            },
+          });
+          await abrirFormulario();
+          expect($("convocacaoSalvar")).not.toBeNull();
+          expect(avisos()).toEqual([]);
+          expect(aviso).not.toHaveBeenCalled();
+        } finally {
+          aviso.mockRestore();
+        }
+      });
     });
 
     it("tranca o formulário quando o perfil perde a permissão", async () => {
