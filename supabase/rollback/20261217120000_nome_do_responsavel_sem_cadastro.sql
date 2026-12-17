@@ -11,6 +11,14 @@ begin;
 
 set local lock_timeout = '3s';
 
+do $$
+begin
+  if to_regprocedure('private."FC_NOME_PROPRIO"(text)') is null then
+    raise exception 'A migration 20261217120000 não está aplicada: nada a desfazer.' using errcode = '55000';
+  end if;
+end;
+$$;
+
 create or replace function private."FC_NOME_DO_RESPONSAVEL"(p_texto text, p_grupo text DEFAULT NULL::text) RETURNS text
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
