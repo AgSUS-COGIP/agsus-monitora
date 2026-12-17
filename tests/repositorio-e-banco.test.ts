@@ -3721,7 +3721,7 @@ bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
 
 bloco("nome-do-responsavel-sem-cadastro", () => {
   /*
-    A migration 20261217120000 num Postgres de verdade (PGlite): a mesma pessoa escrita de dois
+    A migration 20261217120000 (aplicada em 17/12/2026) num Postgres de verdade (PGlite): a mesma pessoa escrita de dois
     jeitos na planilha vira um nome só, tenha ou não cadastro. Pessoas inventadas.
   */
   const ARQUIVO = "20261217120000_nome_do_responsavel_sem_cadastro.sql";
