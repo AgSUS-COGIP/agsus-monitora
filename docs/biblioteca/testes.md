@@ -1,7 +1,7 @@
 ---
 tipo: regra
 area: testes
-atualizado: 2026-11-25
+atualizado: 2026-12-16
 ---
 
 # Testes
@@ -143,6 +143,11 @@ ficam no artefato `relatorio-do-playwright` do workflow `build-and-smoke.yml`
 - Não leia `public/data/*.json` inteiro no teste; use um recorte fixo.
 - Regra que existe em TypeScript e em Python: caso dourado compartilhado em
   `tests/fixtures/<assunto>/`, lido pelos dois ([[python-e-jobs]]).
+- **Espere a condição, não o tempo.** Nada de `setTimeout` fixo à espera da tela: `vi.waitFor` com
+  a condição, ou relógio simulado (`vi.useFakeTimers({ toFake: ["requestAnimationFrame", …] })` para
+  animação). `esperar()` só deixa correr as promessas; o primeiro `import()` de um módulo passa pelo
+  processo do Vitest e demora com a suíte em paralelo. Tela que baixa módulo sob demanda: importe-o
+  antes, no corpo do bloco (modelo: `modulos/visao-geral`).
 - Dados fictícios sempre ([[dados-pessoais]]).
 
 ## Relacionadas

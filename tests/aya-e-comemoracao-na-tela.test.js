@@ -2218,6 +2218,7 @@ bloco("modulos/aya", async () => {
   afterEach(async () => {
     await act(async () => controlador?.desmontar());
     raiz?.remove();
+    vi.useRealTimers();
   });
 
   describe("abrir e fechar", () => {
@@ -2561,6 +2562,15 @@ bloco("modulos/aya", async () => {
     }
 
     it("fechada mostra só o rosto; aberta, o painel mostra a arara inteira, maior", async () => {
+      // Os quadros de animação são do relógio simulado: a entrada leva dois.
+      vi.useFakeTimers({
+        toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+      });
+      const doisQuadros = () =>
+        act(async () => {
+          vi.advanceTimersToNextFrame();
+          vi.advanceTimersToNextFrame();
+        });
       await montar();
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("rosto");
       expect(mascoteDoBotao().getAttribute("width")).toBe("56");
@@ -2572,15 +2582,12 @@ bloco("modulos/aya", async () => {
       // No painel, a arara ilustrada (3D), inteira.
       const doPainel = $(".aya-avatar .mascote--ilustrada");
       expect(doPainel.style.getPropertyValue("--mascote-tamanho")).toBe("88px");
-      await act(async () => {
-        await new Promise((resolver) => setTimeout(resolver, 80));
-      });
+      expect(doPainel.getAttribute("data-enquadramento")).toBe("rosto");
+      await doisQuadros();
       expect(doPainel.getAttribute("data-enquadramento")).toBe("corpo");
       await clicar(botao("Fechar a Aya"));
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("corpo");
-      await act(async () => {
-        await new Promise((resolver) => setTimeout(resolver, 80));
-      });
+      await doisQuadros();
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("rosto");
     });
 
@@ -3147,6 +3154,17 @@ bloco("modulos/mascote", async () => {
       expect(quadro()).toBe("rosto");
       await avancar(100);
       expect(quadro()).toBe("corpo");
+    });
+
+    it("desmontada antes do primeiro quadro, não pede mais nenhum", async () => {
+      const pedirQuadro = vi.spyOn(window, "requestAnimationFrame");
+      await montar({ tamanho: 88, enquadramentoInicial: "rosto" });
+      expect(pedirQuadro).toHaveBeenCalled();
+      await act(async () => raiz.unmount());
+      pedirQuadro.mockClear();
+      await avancar(100);
+      expect(pedirQuadro).not.toHaveBeenCalled();
+      pedirQuadro.mockRestore();
     });
 
     it("com movimento reduzido, a troca é direta (sem a entrada pelo outro)", async () => {
