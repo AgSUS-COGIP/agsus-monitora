@@ -6504,7 +6504,7 @@ bloco("modulos/visao-geral", async () => {
       armazenamento,
       baixar,
       aberta,
-      agora: () => new Date(2026, 9, 1, 9, 30).getTime(),
+      agora: () => Date.parse("2026-10-01T08:30:00-03:00"),
     });
     secao = document.createElement("section");
     secao.id = "page-dashboard";
@@ -6519,7 +6519,7 @@ bloco("modulos/visao-geral", async () => {
         obterPerfil: () => perfilDaTela || (comPerfil ? perfil : null),
         supabase,
         comemoracoesLigadas: () => comemoracoes,
-        agora: () => new Date(2026, 9, 1, 9, 30),
+        agora: () => new Date("2026-10-01T08:30:00-03:00"),
         ...(carregadorDeMunicipios ? { carregadorDeMunicipios } : {}),
       });
     });
@@ -6606,7 +6606,7 @@ bloco("modulos/visao-geral", async () => {
       // O rótulo antigo (imediatas + CR) não vale para Contratadas.
       expect(kpi("contratadas").textContent).toContain("Contratadas");
       expect(secao.querySelector(".status-discreto").textContent).toBe(
-        "Atualizado às 09:30",
+        "Atualizado às 08:30",
       );
     });
 
