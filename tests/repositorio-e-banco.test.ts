@@ -3718,3 +3718,120 @@ bloco("lista-de-aprovados-sem-remontar-na-leitura", () => {
     expect(await conteudo(db)).toBe(respostaDeHoje);
   });
 });
+
+bloco("nome-do-responsavel-sem-cadastro", () => {
+  /*
+    A migration 20261217120000 (aplicada em 17/12/2026) num Postgres de verdade (PGlite): a mesma pessoa escrita de dois
+    jeitos na planilha vira um nome só, tenha ou não cadastro. Pessoas inventadas.
+  */
+  const ARQUIVO = "20261217120000_nome_do_responsavel_sem_cadastro.sql";
+  const sql = (pasta: string) =>
+    readFileSync(`supabase/${pasta}/${ARQUIVO}`, "utf8").replace(/\r\n/g, "\n");
+
+  const bancoDeAntes = moldeDeBanco(async () => {
+    const db = new PGlite();
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role;
+      create schema private;
+      create table public."TB_AREA" ("CO_AREA" text primary key, "NO_GRUPO_PLANILHA" text);
+      insert into public."TB_AREA" values ('saude-indigena', 'Saúde Indígena'), ('projetos', 'Projetos');
+      create table public."TB_PERFIL_USUARIO" (id uuid primary key, nome text not null, ativo boolean not null default true);
+      insert into public."TB_PERFIL_USUARIO" values
+        ('00000000-0000-4000-8000-000000000001', 'Beltrana Inventada dos Santos Souza', true),
+        ('00000000-0000-4000-8000-000000000002', 'Ciclana Moura Dias', true),
+        ('00000000-0000-4000-8000-000000000003', 'Ciclana Alves Dias', true),
+        ('00000000-0000-4000-8000-000000000004', 'Fulano Fictício Rocha', false);
+      ${readFileSync("tests/fixtures/banco-antes-do-nome-do-responsavel.sql", "utf8")}
+      alter table public."TB_APELIDO_RESPONSAVEL" alter column "CO_APELIDO_RESPONSAVEL" add generated always as identity;
+      insert into public."TB_APELIDO_RESPONSAVEL" ("DS_APELIDO", "CO_PERFIL_USUARIO", "CO_AREA")
+      values ('Bel', '00000000-0000-4000-8000-000000000001', 'saude-indigena');`);
+    return db;
+  });
+
+  const nomear = async (db: PGlite, nome: string, grupo = "Saúde Indígena") =>
+    (
+      await db.query<{ n: string | null }>(
+        `select private."FC_NOME_DO_RESPONSAVEL"($1, $2) as n`,
+        [nome, grupo],
+      )
+    ).rows[0]!.n;
+
+  async function comMigration() {
+    const db = await bancoDeAntes();
+    await db.exec(sql("migrations"));
+    await db.exec(`
+      insert into public."TB_APELIDO_RESPONSAVEL" ("DS_APELIDO", "NO_RESPONSAVEL", "CO_AREA") values
+        ('ZÉLIA T.', 'Zélia Teste', 'saude-indigena'),
+        ('RECURSOS XPTO', 'Recurso XPTO', 'saude-indigena');`);
+    return db;
+  }
+
+  it("antes, a mesma pessoa tinha um nome por grafia", async () => {
+    const db = await bancoDeAntes();
+    expect(await nomear(db, "BELTRANA  SOUZA")).toBe("BELTRANA  SOUZA");
+    expect(await nomear(db, "ZELIA TESTE")).toBe("ZELIA TESTE");
+  });
+
+  it.each([
+    ["apelido de quem tem cadastro", "BEL", "Beltrana Souza"],
+    [
+      "nome completo do cadastro",
+      "BELTRANA INVENTADA DOS SANTOS SOUZA",
+      "Beltrana Souza",
+    ],
+    ["nome e sobrenome do cadastro", "BELTRANA  SOUZA", "Beltrana Souza"],
+    ["apelido de quem não tem cadastro", "Zelia T.", "Zélia Teste"],
+    ["equipe com sigla", "RECURSOS XPTO", "Recurso XPTO"],
+    [
+      "sem cadastro, em maiúsculas",
+      "MARIA DAS DORES E SILVA",
+      "Maria das Dores e Silva",
+    ],
+    ["sem cadastro, em minúsculas", "joão teste", "João Teste"],
+    ["iniciais soltas", "JOSÉ TESTE S S F", "José Teste S S F"],
+    ["já escrito com capricho", "João Victor de Teste", "João Victor de Teste"],
+    ["sigla no meio de texto misto", "Equipe UGP", "Equipe UGP"],
+    ["perfil inativo não decide", "FULANO ROCHA", "Fulano Rocha"],
+    ["duas pessoas de mesmo nome e sobrenome", "CICLANA DIAS", "Ciclana Dias"],
+  ])("%s: %s → %s", async (_caso, antes, depois) => {
+    const db = await comMigration();
+    expect(await nomear(db, antes)).toBe(depois);
+    // Passar de novo não muda: recompor duas vezes é inofensivo.
+    expect(await nomear(db, depois)).toBe(depois);
+  });
+
+  it("o apelido de uma área não vale na outra, e vazio continua vazio", async () => {
+    const db = await comMigration();
+    expect(await nomear(db, "Bel", "Projetos")).toBe("Bel");
+    expect(await nomear(db, "")).toBe("");
+  });
+
+  it("o apelido aponta para um perfil ou para um nome, nunca os dois nem nenhum", async () => {
+    const db = await comMigration();
+    for (const destino of [
+      "'00000000-0000-4000-8000-000000000001', 'Outro Nome'",
+      "null, null",
+      "null, '  '",
+    ])
+      await expect(
+        db.exec(
+          `insert into public."TB_APELIDO_RESPONSAVEL" ("DS_APELIDO", "CO_PERFIL_USUARIO", "NO_RESPONSAVEL") values ('x', ${destino})`,
+        ),
+      ).rejects.toThrow("CK_APELIDORESPONSAVEL_DESTINO");
+  });
+
+  it("o rollback devolve a função e a tabela de antes", async () => {
+    const db = await comMigration();
+    await db.exec(sql("rollback"));
+    expect(await nomear(db, "BEL")).toBe("Beltrana Souza");
+    expect(await nomear(db, "MARIA TESTE")).toBe("MARIA TESTE");
+    await expect(
+      db.exec(
+        `insert into public."TB_APELIDO_RESPONSAVEL" ("DS_APELIDO") values ('y')`,
+      ),
+    ).rejects.toThrow("CO_PERFIL_USUARIO");
+    // E a migration pode voltar: a guarda reconhece o corpo de antes.
+    await db.exec(sql("migrations"));
+    expect(await nomear(db, "MARIA TESTE")).toBe("Maria Teste");
+  });
+});

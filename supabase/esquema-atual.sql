@@ -10257,23 +10257,31 @@ begin
     from public."TB_AREA" a
    where private."FC_NOME_NORMALIZADO"(a."NO_GRUPO_PLANILHA") = private."FC_NOME_NORMALIZADO"(p_grupo)
    limit 1;
-  -- 1. apelido ativo (o da área vence o geral).
-  select p.nome into v_nome
+  -- 1. apelido ativo (o da área vence o geral): o perfil ou, sem cadastro, o nome escrito.
+  select coalesce(private."FC_NOME_E_SOBRENOME"(p.nome), btrim(ap."NO_RESPONSAVEL")) into v_nome
     from public."TB_APELIDO_RESPONSAVEL" ap
-    join public."TB_PERFIL_USUARIO" p on p.id = ap."CO_PERFIL_USUARIO"
+    left join public."TB_PERFIL_USUARIO" p on p.id = ap."CO_PERFIL_USUARIO"
    where ap."DS_APELIDO_NORMALIZADO" = v_norm
      and ap."ST_ATIVO" = 'S'
      and (ap."CO_AREA" is null or ap."CO_AREA" = v_area)
    order by ap."CO_AREA" is null
    limit 1;
-  -- 2. nome completo idêntico ao de um (e só um) perfil ativo.
-  if v_nome is null then
-    select case when count(*) = 1 then min(p.nome) end into v_nome
-      from public."TB_PERFIL_USUARIO" p
-     where p.ativo and private."FC_NOME_NORMALIZADO"(p.nome) = v_norm;
+  if v_nome is not null then
+    return v_nome;
   end if;
-  -- 3. sem cadastro: o texto original.
-  return coalesce(private."FC_NOME_E_SOBRENOME"(v_nome), p_texto);
+  -- 2. nome completo idêntico ao de um (e só um) perfil ativo.
+  select case when count(*) = 1 then private."FC_NOME_E_SOBRENOME"(min(p.nome)) end into v_nome
+    from public."TB_PERFIL_USUARIO" p
+   where p.ativo and private."FC_NOME_NORMALIZADO"(p.nome) = v_norm;
+  -- 3. nome e sobrenome de um (e só um) perfil ativo, com outra caixa, acento ou espaço.
+  if v_nome is null then
+    select case when count(*) = 1 then private."FC_NOME_E_SOBRENOME"(min(p.nome)) end into v_nome
+      from public."TB_PERFIL_USUARIO" p
+     where p.ativo
+       and private."FC_NOME_NORMALIZADO"(private."FC_NOME_E_SOBRENOME"(p.nome)) = v_norm;
+  end if;
+  -- 4. sem cadastro: o texto da planilha, sem TUDO EM MAIÚSCULAS.
+  return coalesce(v_nome, private."FC_NOME_PROPRIO"(p_texto));
 end;
 $$;
 
@@ -10281,7 +10289,7 @@ $$;
 -- Name: FUNCTION "FC_NOME_DO_RESPONSAVEL"(p_texto text, p_grupo text); Type: COMMENT; Schema: private; Owner: -
 --
 
-COMMENT ON FUNCTION private."FC_NOME_DO_RESPONSAVEL"(p_texto text, p_grupo text) IS 'Responsável pela análise como o painel mostra: apelido de TB_APELIDO_RESPONSAVEL (da área do grupo ou geral) → nome e sobrenome do perfil; senão nome completo de um perfil ativo → nome e sobrenome; senão o texto original (nunca apaga). Desde 20261016120000.';
+COMMENT ON FUNCTION private."FC_NOME_DO_RESPONSAVEL"(p_texto text, p_grupo text) IS 'Responsável pela análise como o painel mostra: apelido de TB_APELIDO_RESPONSAVEL (da área do grupo ou geral) → nome e sobrenome do perfil ou o nome escrito; senão o perfil ativo de mesmo nome completo ou de mesmo nome e sobrenome; senão o texto da planilha por FC_NOME_PROPRIO (nunca apaga). Desde 20261217120000.';
 
 --
 -- Name: FC_NOME_DO_USUARIO(uuid); Type: FUNCTION; Schema: private; Owner: -
@@ -10352,6 +10360,33 @@ $$;
 --
 
 COMMENT ON FUNCTION private."FC_NOME_NORMALIZADO"(p_texto text) IS 'Chave de comparação de nomes de pessoa: minúsculas, sem acento, espaços colapsados; nulo se vazio. Desde 20261016120000.';
+
+--
+-- Name: FC_NOME_PROPRIO(text); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private."FC_NOME_PROPRIO"(p_texto text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO ''
+    AS $$
+  with t as (select btrim(regexp_replace(p_texto, '\s+', ' ', 'g')) as nome)
+  select case
+           -- Já tem maiúsculas e minúsculas: alguém escreveu assim de propósito.
+           when t.nome <> upper(t.nome) and t.nome <> lower(t.nome) then t.nome
+           else (select string_agg(
+                          case when u.i > 1 and lower(u.x) in ('de', 'da', 'do', 'dos', 'das', 'e')
+                               then lower(u.x) else initcap(lower(u.x)) end,
+                          ' ' order by u.i)
+                   from unnest(string_to_array(t.nome, ' ')) with ordinality as u(x, i))
+         end
+    from t;
+$$;
+
+--
+-- Name: FUNCTION "FC_NOME_PROPRIO"(p_texto text); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private."FC_NOME_PROPRIO"(p_texto text) IS 'Nome todo em maiúsculas ou em minúsculas com a inicial maiúscula e as partículas minúsculas; os outros só perdem espaço sobrando. Desde 20261217120000.';
 
 --
 -- Name: FC_NOME_USUARIO(uuid); Type: FUNCTION; Schema: private; Owner: -
@@ -51722,13 +51757,15 @@ CREATE TABLE public."TB_APELIDO_RESPONSAVEL" (
     "CO_APELIDO_RESPONSAVEL" bigint NOT NULL,
     "DS_APELIDO" character varying(120) NOT NULL,
     "DS_APELIDO_NORMALIZADO" character varying(120) GENERATED ALWAYS AS (private."FC_NOME_NORMALIZADO"(("DS_APELIDO")::text)) STORED,
-    "CO_PERFIL_USUARIO" uuid NOT NULL,
+    "CO_PERFIL_USUARIO" uuid,
     "CO_AREA" text,
     "ST_ATIVO" character varying(1) DEFAULT 'S'::character varying NOT NULL,
     "DT_CRIACAO" timestamp with time zone DEFAULT now() NOT NULL,
     "CO_USUARIO_CRIACAO" uuid,
     "DT_ATUALIZACAO" timestamp with time zone DEFAULT now() NOT NULL,
     "CO_USUARIO_ATUALIZACAO" uuid,
+    "NO_RESPONSAVEL" character varying(120),
+    CONSTRAINT "CK_APELIDORESPONSAVEL_DESTINO" CHECK ((("CO_PERFIL_USUARIO" IS NULL) <> (NULLIF(btrim(("NO_RESPONSAVEL")::text), ''::text) IS NULL))),
     CONSTRAINT "CK_APELIDORESPONSAVEL_DSAPELIDO" CHECK ((private."FC_NOME_NORMALIZADO"(("DS_APELIDO")::text) IS NOT NULL)),
     CONSTRAINT "CK_APELIDORESPONSAVEL_STATIVO" CHECK ((("ST_ATIVO")::text = ANY ((ARRAY['S'::character varying, 'N'::character varying])::text[])))
 );
@@ -51761,7 +51798,7 @@ COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."DS_APELIDO_NORMALIZADO" IS 'D
 -- Name: COLUMN "TB_APELIDO_RESPONSAVEL"."CO_PERFIL_USUARIO"; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."CO_PERFIL_USUARIO" IS 'Perfil do cadastro (TB_PERFIL_USUARIO.id) cujo nome e sobrenome substitui o apelido.';
+COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."CO_PERFIL_USUARIO" IS 'Perfil do cadastro (TB_PERFIL_USUARIO.id) cujo nome e sobrenome substitui o apelido; nulo quando há NO_RESPONSAVEL.';
 
 --
 -- Name: COLUMN "TB_APELIDO_RESPONSAVEL"."CO_AREA"; Type: COMMENT; Schema: public; Owner: -
@@ -51798,6 +51835,18 @@ COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."DT_ATUALIZACAO" IS 'Última a
 --
 
 COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."CO_USUARIO_ATUALIZACAO" IS 'Quem alterou por último (auth.users.id).';
+
+--
+-- Name: COLUMN "TB_APELIDO_RESPONSAVEL"."NO_RESPONSAVEL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public."TB_APELIDO_RESPONSAVEL"."NO_RESPONSAVEL" IS 'Nome que substitui o apelido quando a pessoa ou equipe não tem perfil; nulo quando há CO_PERFIL_USUARIO.';
+
+--
+-- Name: CONSTRAINT "CK_APELIDORESPONSAVEL_DESTINO" ON "TB_APELIDO_RESPONSAVEL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT "CK_APELIDORESPONSAVEL_DESTINO" ON public."TB_APELIDO_RESPONSAVEL" IS 'O apelido aponta para um perfil ou para um nome escrito, nunca os dois nem nenhum.';
 
 --
 -- Name: TB_APELIDO_RESPONSAVEL_CO_APELIDO_RESPONSAVEL_seq; Type: SEQUENCE; Schema: public; Owner: -
@@ -79051,6 +79100,12 @@ REVOKE ALL ON FUNCTION private."FC_NOME_E_SOBRENOME"(p_nome text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION private."FC_NOME_NORMALIZADO"(p_texto text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION "FC_NOME_PROPRIO"(p_texto text); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private."FC_NOME_PROPRIO"(p_texto text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION "FC_NOME_USUARIO"(p_usuario uuid); Type: ACL; Schema: private; Owner: -
