@@ -285,8 +285,6 @@ export const CAMPOS_DAS_SECOES: Readonly<
     }),
     texto("filter_title", "Título dos filtros", "Título"),
     texto("filter_subtitle", "Subtítulo dos filtros", "Subtítulo"),
-    texto("filter_toggle_show", "Texto para mostrar filtros", "Mostrar"),
-    texto("filter_toggle_hide", "Texto para ocultar filtros", "Ocultar"),
     texto(
       "kpi_vagas_label",
       "Rótulo do KPI vagas imediatas",

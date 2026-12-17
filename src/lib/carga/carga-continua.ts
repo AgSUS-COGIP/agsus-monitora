@@ -14,6 +14,12 @@
 
 export const ITENS_POR_VEZ = 50;
 
+/*
+  No celular cada linha vira um cartão de uns 400px e a tabela perde a caixa
+  que rola: 50 de uma vez eram mais de 20 telas até o fim da página.
+*/
+export const CARTOES_POR_VEZ = 10;
+
 export interface RecorteDosGrupos<G> {
   grupos: G[];
   /** Itens desenhados (soma dos itens dos grupos recortados). */

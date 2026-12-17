@@ -9,6 +9,7 @@ import {
   StrictMode,
   createElement as h,
   useSyncExternalStore,
+  useRef,
   useState,
   type ChangeEvent,
 } from "react";
@@ -21,6 +22,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
+import { usarLugarDaAya } from "../src/modulos/aya/ceder-lugar.ts";
 import {
   avisar,
   mostrarCarregamento,
@@ -339,6 +341,7 @@ import {
   type PropriedadesDaTabelaDaLista,
   TabelaInfinita,
   type PropriedadesDaTabelaInfinita,
+  type PropriedadesDoPainelDeFiltros,
   usarListaNoServidor,
   type BuscarPagina,
   type PaginaDoServidor,
@@ -363,6 +366,7 @@ import {
   Secao,
   Segmentado,
   textoDoRecorte,
+  Tela,
   TopoDoPainel,
 } from "../src/ui/index.ts";
 import path, { join } from "node:path";
@@ -12361,6 +12365,170 @@ bloco("ui/tabela-com-erro", () => {
   });
 });
 
+bloco("ui/tabela-no-celular", () => {
+  /*
+  No celular cada linha vira um cartão na própria página: em 16/12/2026 as 50
+  da primeira leva deixavam a Visão geral com 27 telas de altura.
+*/
+  const LARGURA = window.innerWidth;
+  let raiz: Root | null = null;
+  const mudarLargura = (largura: number) => {
+    Object.defineProperty(window, "innerWidth", {
+      value: largura,
+      configurable: true,
+      writable: true,
+    });
+    window.dispatchEvent(new Event("resize"));
+  };
+  afterEach(async () => {
+    await act(async () => raiz?.unmount());
+    raiz = null;
+    document.body.innerHTML = "";
+    mudarLargura(LARGURA);
+  });
+  const linhas = () => document.querySelectorAll("tbody tr").length;
+  const mais = () =>
+    document.querySelector<HTMLElement>('[data-acao="carregar-mais"]');
+  const itens = Array.from({ length: 120 }, (_, i) => `Item ${i + 1}`);
+  const todos = (lista: readonly string[]) => lista;
+
+  async function montar(aoMostrar?: (visiveis: readonly string[]) => void) {
+    document.body.innerHTML = `<div id="raiz"></div>`;
+    await act(async () => {
+      raiz = createRoot(definido(document.getElementById("raiz")));
+      raiz.render(
+        h(TabelaInfinita<string>, {
+          idDoTitulo: "t",
+          titulo: "Lista",
+          carregado: true,
+          itens,
+          filtrarPelaBusca: todos,
+          colunas: [{ rotulo: "Nome" }],
+          linha: (item) => h("tr", { key: item }, h("td", null, item)),
+          informacao: (quantos) => `${quantos}`,
+          total: itens.length,
+          vazio: "Nada.",
+          aoMostrar,
+        }),
+      );
+    });
+  }
+
+  it("mostra 10 por vez e mais 10 a cada toque em Carregar mais", async () => {
+    mudarLargura(375);
+    const aoMostrar = vi.fn<(visiveis: readonly string[]) => void>();
+    await montar(aoMostrar);
+    expect(linhas()).toBe(10);
+    expect(mais()?.textContent).toContain("Carregar mais 10");
+    // A "página" da seleção em lote é o que está à vista.
+    expect(aoMostrar.mock.lastCall?.[0]).toHaveLength(10);
+    await clicar(mais());
+    expect(linhas()).toBe(20);
+  });
+
+  it("no computador continua de 50 em 50, e girar a tela acompanha", async () => {
+    await montar();
+    expect(linhas()).toBe(50);
+    expect(mais()?.textContent).toContain("Carregar mais 50");
+    await act(async () => mudarLargura(375));
+    expect(linhas()).toBe(10);
+  });
+});
+
+bloco("modulos/aya/ceder-lugar", () => {
+  /* A leitura da página: recua quando a rolagem para; volta só na conferência seguinte. */
+  let raiz: Root | null = null;
+  let embaixo: Element[] = [];
+  const original = Object.getOwnPropertyDescriptor(
+    document,
+    "elementsFromPoint",
+  );
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "elementsFromPoint", {
+      value: () => embaixo,
+      configurable: true,
+    });
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+    document.body.innerHTML = `<button id="salvar">Salvar</button><div id="raiz"></div>`;
+    embaixo = [];
+  });
+  afterEach(async () => {
+    await act(async () => raiz?.unmount());
+    raiz = null;
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+    if (original)
+      Object.defineProperty(document, "elementsFromPoint", original);
+    else Reflect.deleteProperty(document, "elementsFromPoint");
+    Reflect.deleteProperty(document.documentElement, "clientWidth");
+  });
+
+  function Arara({ ativo }: { ativo: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const recuo = usarLugarDaAya(window, ref, ativo);
+    return h("div", {
+      id: "arara",
+      "data-recuo": recuo ? `${recuo.lado} ${recuo.dx}` : "",
+      ref: (no: HTMLDivElement | null) => {
+        ref.current = no;
+        if (!no) return;
+        for (const [nome, valor] of Object.entries({
+          offsetLeft: 920,
+          offsetTop: 600,
+          offsetWidth: 56,
+          offsetHeight: 56,
+        }))
+          Object.defineProperty(no, nome, { value: valor, configurable: true });
+      },
+    });
+  }
+  const desenhar = (ativo: boolean) =>
+    act(async () => {
+      raiz ??= createRoot(definido(document.getElementById("raiz")));
+      raiz.render(h(Arara, { ativo }));
+    });
+  const passar = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const recuo = () => document.getElementById("arara")?.dataset.recuo;
+
+  it("recua com um botão embaixo e volta quando o lugar fica livre", async () => {
+    const salvar = definido(document.getElementById("salvar"));
+    salvar.getBoundingClientRect = () =>
+      ({ left: 860, top: 610, width: 110, height: 32 }) as DOMRect;
+    await desenhar(true);
+    await passar(200);
+    expect(recuo()).toBe("");
+
+    embaixo = [salvar];
+    window.dispatchEvent(new Event("scroll"));
+    await passar(200);
+    expect(recuo()).toBe("direita 52");
+
+    embaixo = [];
+    window.dispatchEvent(new Event("scroll"));
+    await passar(160);
+    expect(recuo()).toBe("direita 52");
+    await passar(1000);
+    expect(recuo()).toBe("");
+  });
+
+  it("com o painel aberto ou arrastada, não confere", async () => {
+    const salvar = definido(document.getElementById("salvar"));
+    salvar.getBoundingClientRect = () =>
+      ({ left: 860, top: 610, width: 110, height: 32 }) as DOMRect;
+    embaixo = [salvar];
+    await desenhar(false);
+    await passar(2000);
+    expect(recuo()).toBe("");
+  });
+});
+
 bloco("ui/tabela-no-servidor", () => {
   /*
   TabelaInfinita com o banco (usarListaNoServidor): 50 linhas por vez, "N de
@@ -12698,44 +12866,105 @@ bloco("ui/ui", () => {
   });
 
   describe("PainelDeFiltros e chips", () => {
-    it("recolhe e expande o corpo, avisa quem pediu, e resume os filtros", async () => {
+    const botao = () => definido($<HTMLElement>('[data-acao="filtros"]'));
+    const limpar = () => $<HTMLButtonElement>('[data-acao="limpar-filtros"]');
+    const naTela = (
+      propriedades: Partial<PropriedadesDoPainelDeFiltros>,
+      ...filhos: ReactNode[]
+    ) =>
+      h(
+        Tela,
+        { className: "t-tela" },
+        h(TopoDoPainel, { status: "", aoAtualizar: () => {} }),
+        h(PainelDeFiltros, { idDoTitulo: "t", ...propriedades }, ...filhos),
+      );
+
+    it("o botão Filtros abre e fecha o painel, avisa quem pediu e diz quantos estão ativos", async () => {
       const aoRecolher = vi.fn();
       await montarNoApp(
-        h(
-          PainelDeFiltros,
-          { idDoTitulo: "t", quantos: 2, aoRecolher },
+        naTela(
+          { quantos: 2, aoRecolher, tour: "passo" },
           h("div", { className: "campos" }, "campos"),
         ),
       );
-      expect($("section.ui-filtros")?.getAttribute("aria-labelledby")).toBe(
-        "t",
-      );
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "2 filtros adicionais",
-      );
-      expect($(".ui-filtros-corpo .campos")?.textContent).toBe("campos");
-      // Nasce recolhido: os campos ficam no corpo, escondido até abrir.
-      const recolher = definido(
-        $<HTMLElement>('[data-acao="recolher-filtros"]'),
-      );
-      expect(recolher.getAttribute("aria-expanded")).toBe("false");
-      expect($(".ui-filtros-corpo")?.hidden).toBe(true);
-      await clicar(recolher);
-      expect($(".ui-filtros-corpo")?.hidden).toBe(false);
+      const painel = definido($<HTMLElement>("section.ui-filtros"));
+      expect(painel.getAttribute("aria-labelledby")).toBe("t");
+      expect(painel.querySelector(".campos")?.textContent).toBe("campos");
+      expect(botao().textContent?.trim()).toBe("Filtros (2)");
+      expect(botao().dataset.tour).toBe("passo");
+      expect(botao().getAttribute("aria-controls")).toBe(painel.id);
+      // Nasce fechado: a tela abre com os dados, e os campos ficam no painel.
+      expect(botao().getAttribute("aria-expanded")).toBe("false");
+      expect(painel.hidden).toBe(true);
+      await clicar(botao());
+      expect(painel.hidden).toBe(false);
+      expect(botao().getAttribute("aria-expanded")).toBe("true");
       expect(aoRecolher).toHaveBeenLastCalledWith(false);
-      await clicar(recolher);
-      expect(recolher.getAttribute("aria-expanded")).toBe("false");
+      await clicar(botao());
+      expect(painel.hidden).toBe(true);
       expect(aoRecolher).toHaveBeenLastCalledWith(true);
     });
 
-    it("sem filtro ativo, Limpar tudo fica desativado", async () => {
-      await montarNoApp(h(PainelDeFiltros, { idDoTitulo: "t", quantos: 0 }));
+    it("o botão fica no topo, entre a data e o Atualizar, e o painel fora dele", async () => {
+      await montarNoApp(naTela({ quantos: 1 }));
+      const acoes = definido($(".ui-topo .ui-topo-acoes"));
+      expect(acoes.contains(botao())).toBe(true);
+      expect($(".ui-topo section.ui-filtros")).toBeNull();
+      const ordem = [
+        ...acoes.querySelectorAll(
+          '.status-discreto, [data-acao="filtros"], [data-acao="atualizar"]',
+        ),
+      ].map((e) => e.getAttribute("data-acao") || "data");
+      expect(ordem).toEqual(["data", "filtros", "atualizar"]);
+    });
+
+    it("sem o topo, o botão fica no lugar do painel", async () => {
+      await montarNoApp(h(PainelDeFiltros, { idDoTitulo: "t" }));
+      expect(botao().closest(".ui-filtros-acoes")).not.toBeNull();
+      expect(botao().textContent?.trim()).toBe("Filtros");
+    });
+
+    it("o painel de uma aba fechada não deixa botão no topo", async () => {
+      await montarNoApp(naTela({ quantos: 3, ativo: false }));
+      expect($('[data-acao="filtros"]')).toBeNull();
+      await redesenhar(naTela({ quantos: 3, ativo: true }));
+      expect(botao().textContent?.trim()).toBe("Filtros (3)");
+    });
+
+    it("fechado e com filtro, o Limpar fica no topo e devolve o foco ao Filtros", async () => {
+      const aoLimpar = vi.fn();
+      await montarNoApp(naTela({ quantos: 1, aoLimpar }));
+      expect(limpar()?.closest(".ui-topo")).not.toBeNull();
+      await clicar(limpar());
+      expect(aoLimpar).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(botao());
+      await redesenhar(naTela({ quantos: 0, aoLimpar }));
+      expect(limpar()).toBeNull();
+    });
+
+    it("aberto, o Limpar tudo fica no painel, desativado quando não há o que limpar", async () => {
+      await montarNoApp(naTela({ quantos: 0 }));
+      expect(limpar()).toBeNull();
+      await clicar(botao());
+      expect(limpar()?.closest("section.ui-filtros")).not.toBeNull();
+      expect(limpar()?.disabled).toBe(true);
+      await redesenhar(naTela({ quantos: 0, podeLimpar: true }));
+      expect(limpar()?.disabled).toBe(false);
+      await redesenhar(naTela({ quantos: 1 }));
       expect(
-        $<HTMLButtonElement>('[data-acao="limpar-filtros"]')?.disabled,
-      ).toBe(true);
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "nenhum filtro adicional",
-      );
+        document.querySelectorAll('[data-acao="limpar-filtros"]'),
+      ).toHaveLength(1);
+      expect(limpar()?.disabled).toBe(false);
+    });
+
+    it("a contagem é anunciada ao leitor de tela quando muda", async () => {
+      await montarNoApp(naTela({ quantos: 0 }));
+      const aviso = () => $(".ui-topo-filtros [aria-live]")?.textContent;
+      expect(aviso()).toBe("");
+      await redesenhar(naTela({ quantos: 1 }));
+      expect(aviso()).toBe("1 filtro ativo");
+      await redesenhar(naTela({ quantos: 2 }));
+      expect(aviso()).toBe("2 filtros ativos");
     });
 
     it("não recolhível: só o título e os filhos, sem ações", async () => {
@@ -12746,9 +12975,10 @@ bloco("ui/ui", () => {
           h("p", { id: "filho" }, "x"),
         ),
       );
-      expect($("section")?.className).toBe("ui-card ui-filtros extra");
-      expect($('[data-acao="recolher-filtros"]')).toBeNull();
-      expect($(".ui-filtros-corpo")).toBeNull();
+      const painel = $<HTMLElement>("section");
+      expect(painel?.className).toBe("ui-card ui-filtros extra");
+      expect(painel?.hidden).toBe(false);
+      expect($("button")).toBeNull();
       expect($("section > #filho")).not.toBeNull();
     });
 
@@ -13316,18 +13546,14 @@ bloco("ui/ui", () => {
       expect(painel.querySelector("h2.ui-titulo")?.textContent).toBe(
         "Refinar resultados",
       );
-      expect($(".ui-filtros-resumo.tem-filtros")?.textContent).toContain(
-        "1 filtro adicional",
-      );
-      // Nasce recolhido; abre para mexer nos filtros e recolhe de novo.
-      expect(painel.classList.contains("is-recolhido")).toBe(true);
-      await clicar($('[data-acao="recolher-filtros"]'));
-      expect($(".ui-filtros-corpo")?.hidden).toBe(false);
+      // Nasce fechado; abre para mexer nos filtros e fecha de novo.
+      expect(painel.hidden).toBe(true);
+      await clicar($('[data-acao="filtros"]'));
+      expect(painel.hidden).toBe(false);
       await clicar($(".ui-chips .ui-chip"));
       expect(aoTirar).toHaveBeenCalledTimes(1);
-      await clicar($('[data-acao="recolher-filtros"]'));
-      expect(painel.classList.contains("is-recolhido")).toBe(true);
-      expect($(".ui-filtros-corpo")?.hidden).toBe(true);
+      await clicar($('[data-acao="filtros"]'));
+      expect(painel.hidden).toBe(true);
       await clicar($('[data-acao="limpar-filtros"]'));
       expect(aoLimpar).toHaveBeenCalledTimes(1);
       expect(idsDoPainelDeAnalises()).toEqual([]);
@@ -13534,22 +13760,16 @@ bloco("ui/ui", () => {
       expect(aoAlternar).toHaveBeenCalled();
     });
 
-    it("PainelDeFiltros: o resumo começa pelo escopo e o Limpar segue `podeLimpar`", async () => {
+    it("PainelDeFiltros: o escopo que já vem ligado aparece ao lado do botão", async () => {
       await montarNoApp(
         h(PainelDeFiltros, {
           idDoTitulo: "f",
           quantos: 0,
-          escopo: "Inativo",
-          podeLimpar: true,
-          aoLimpar: vi.fn(),
+          escopo: "Sem as concluídas",
         }),
       );
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "Inativo · nenhum filtro adicional",
-      );
-      expect(
-        $<HTMLButtonElement>('[data-acao="limpar-filtros"]')?.disabled,
-      ).toBe(false);
+      expect($(".ui-filtros-resumo")?.textContent).toBe("Sem as concluídas");
+      expect($('[data-acao="filtros"]')?.textContent?.trim()).toBe("Filtros");
     });
 
     it("TabelaInfinita: busca controlada pela tela e Carregar mais", async () => {

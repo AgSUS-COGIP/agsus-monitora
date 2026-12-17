@@ -13,7 +13,7 @@ import type { MapaDoPainel } from "../mapa-saude-indigena/tipos-do-painel.ts";
 import { useEffect, useMemo, useState } from "react";
 import { usarTemaEscuro } from "../../app/tema.ts";
 import { podeEditarCoordenadas } from "../../lib/acessos/access-roles.ts";
-import { aplicarCoordenada } from "../../lib/mapas/coordenadas-dos-projetos.ts";
+import { aplicarCoordenada } from "../../lib/mapas/aplicar-coordenada.ts";
 import { enquadramentoDoRecorte } from "../../lib/mapas/enquadramento-do-brasil.ts";
 import { OPACIDADE_DA_BOLHA } from "../../lib/mapas/mapa-render.ts";
 import {

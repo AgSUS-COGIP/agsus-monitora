@@ -190,6 +190,6 @@ casaisNacionais, lidoEm }` (a lista de DSEIs do mapa e as CASAIs nacionais, loca
 - [[ci-e-qualidade]] — o check obrigatório do PR
 - [[banco-e-migrations]] — aplicar e registrar a migration na ordem certa
 - [[comandos-e-ambiente]] — os comandos e conferir o build de produção na máquina
-- [[servidor-web]] — o servidor em container, sem as rotas `/api`
+- [[servidor-web]] — o servidor em container, com as mesmas rotas `/api`
 - [[seguranca]] — chaves, origem e cabeçalhos
 - [[modulo-editais]] — quem usa os anexos do edital

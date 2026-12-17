@@ -1,144 +1,174 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useContext, useId, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { createPortal } from "react-dom";
 import { classes } from "./classes.ts";
+import { VagaDosFiltrosNoTopo } from "./tela.tsx";
 
 /*
-  "Refinar resultados": os filtros de uma tela, num card
-  (`.ui-card.ui-filtros`). Os campos vêm como filhos. Recolhível (o padrão):
-  resumo de quantos filtros estão ativos, "Ocultar/Mostrar filtros" e "Limpar
-  tudo". `recolhivel={false}`: só o título e os filhos. `escopo` abre o
-  resumo ("Ativo · 2 filtros adicionais"; o padrão é "Todos"); `podeLimpar`
-  liga o "Limpar tudo" quando há o que limpar além dos filtros contados (o
-  padrão é `quantos`). `titulo`, `subtitulo`, `rotuloMostrar` e
-  `rotuloOcultar` trocam os textos (a Visão geral os lê de Configurações ›
-  Página inicial).
+  Os filtros de uma tela: o botão "Filtros (n)" no topo (`n` = filtros
+  ativos), que abre e fecha o painel "Refinar resultados"
+  (`.ui-card.ui-filtros`) logo abaixo. Fechado, o painel não ocupa lugar; com
+  filtro ativo, o topo mostra também o "Limpar". O botão vai para a vaga do
+  topo (Tela + TopoDoPainel); sem ela, fica no lugar do painel.
+
+  `escopo`: o recorte que já vem ligado e não conta como filtro ("Sem as
+  concluídas"), discreto ao lado do botão. `podeLimpar` liga o "Limpar tudo"
+  do painel quando há o que limpar além dos filtros contados. `ativo={false}`:
+  o painel é de uma aba fechada, e o botão sai do topo. `recolhivel={false}`:
+  só o painel (a Visão geral tem o botão no cabeçalho dela). `titulo` e
+  `subtitulo` trocam os textos.
 */
 export interface PropriedadesDoPainelDeFiltros {
   idDoTitulo: string;
   className?: string;
   recolhivel?: boolean;
+  ativo?: boolean;
   quantos?: number;
   escopo?: string;
-  podeLimpar?: boolean | number;
+  podeLimpar?: boolean;
   aoLimpar?: () => void;
   aoRecolher?: (recolhido: boolean) => void;
   titulo?: string;
   subtitulo?: string;
-  rotuloMostrar?: string;
-  rotuloOcultar?: string;
+  /** O passo do tour: fica no botão, que está sempre à vista. */
   tour?: string;
   children?: ReactNode;
+}
+
+export interface PropriedadesDoBotaoDeFiltros {
+  quantos: number;
+  aberto: boolean;
+  aoAlternar: () => void;
+  /** O id do painel que ele abre. */
+  painel: string;
+  tour?: string;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/** O botão "Filtros (n)" do topo das telas. */
+export function BotaoDeFiltros({
+  quantos,
+  aberto,
+  aoAlternar,
+  painel,
+  tour,
+  ref,
+}: PropriedadesDoBotaoDeFiltros) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="btn secondary"
+      data-acao="filtros"
+      data-tour={tour}
+      aria-expanded={aberto}
+      aria-controls={painel}
+      onClick={aoAlternar}
+    >
+      <i className="fa-solid fa-filter" aria-hidden="true" /> Filtros
+      {quantos ? ` (${quantos})` : ""}
+    </button>
+  );
 }
 
 export function PainelDeFiltros({
   idDoTitulo,
   className,
   recolhivel = true,
+  ativo = true,
   quantos = 0,
-  escopo = "Todos",
-  podeLimpar,
+  escopo,
+  podeLimpar = quantos > 0,
   aoLimpar,
   aoRecolher,
-  titulo: textoDoTitulo = "Refinar resultados",
+  titulo = "Refinar resultados",
   subtitulo,
-  rotuloMostrar = "Mostrar filtros",
-  rotuloOcultar = "Ocultar filtros",
   tour,
   children,
 }: PropriedadesDoPainelDeFiltros) {
-  // Nasce recolhido (pedido de 02/10): a tela abre com os dados; os filtros
-  // aparecem no botão. Quem tem filtro ativo vê o resumo ao lado.
-  const [recolhido, setRecolhido] = useState(true);
-  const titulo = (
-    <div>
-      <h2 className="ui-titulo" id={idDoTitulo}>
-        {textoDoTitulo}
-      </h2>
-      {subtitulo ? <p className="ui-filtros-subtitulo">{subtitulo}</p> : null}
-    </div>
-  );
+  // Nasce fechado (pedido de 02/10): a tela abre com os dados.
+  const [aberto, setAberto] = useState(!recolhivel);
+  const vaga = useContext(VagaDosFiltrosNoTopo);
+  const botao = useRef<HTMLButtonElement>(null);
+  const painel = useId();
 
-  if (!recolhivel)
-    return (
-      <section
-        className={classes("ui-card ui-filtros", className)}
-        aria-labelledby={idDoTitulo}
-        data-tour={tour}
-      >
-        <div className="ui-filtros-topo">{titulo}</div>
-        {children}
-      </section>
-    );
-
-  const alternar = () => {
-    const novo = !recolhido;
-    setRecolhido(novo);
-    aoRecolher?.(novo);
-  };
+  const noTopo =
+    recolhivel && ativo ? (
+      <>
+        {escopo ? <span className="ui-filtros-resumo">{escopo}</span> : null}
+        {/* A contagem muda longe do foco (indicador, gráfico): o leitor de tela avisa. */}
+        <span className="sr-only" aria-live="polite">
+          {quantos
+            ? `${quantos} ${quantos === 1 ? "filtro ativo" : "filtros ativos"}`
+            : ""}
+        </span>
+        <BotaoDeFiltros
+          ref={botao}
+          quantos={quantos}
+          aberto={aberto}
+          painel={painel}
+          tour={tour}
+          aoAlternar={() => {
+            setAberto(!aberto);
+            aoRecolher?.(aberto);
+          }}
+        />
+        {!aberto && quantos ? (
+          <button
+            type="button"
+            className="btn ghost"
+            data-acao="limpar-filtros"
+            title="Limpar filtros"
+            onClick={() => {
+              // O botão some ao limpar: o foco fica no "Filtros".
+              botao.current?.focus();
+              aoLimpar?.();
+            }}
+          >
+            <i className="fa-solid fa-xmark" aria-hidden="true" /> Limpar
+          </button>
+        ) : null}
+      </>
+    ) : null;
 
   return (
-    <section
-      className={classes(
-        "ui-card ui-filtros",
-        className,
-        recolhido && "is-recolhido",
-      )}
-      aria-labelledby={idDoTitulo}
-      data-tour={tour}
-    >
-      <div className="ui-filtros-topo">
-        {titulo}
-        <div className="ui-filtros-acoes">
-          <span
-            className={classes("ui-filtros-resumo", quantos && "tem-filtros")}
-            aria-live="polite"
-          >
-            <i
-              className={`fa-solid ${quantos ? "fa-filter-circle-check" : "fa-layer-group"}`}
-              aria-hidden="true"
-            />
-            <span>
-              {escopo} ·{" "}
-              {quantos
-                ? `${quantos} ${quantos === 1 ? "filtro adicional" : "filtros adicionais"}`
-                : "nenhum filtro adicional"}
-            </span>
-          </span>
-          <button
-            type="button"
-            className="btn secondary small"
-            data-acao="recolher-filtros"
-            aria-expanded={!recolhido}
-            title={
-              recolhido
-                ? "Mostrar os filtros da visualização"
-                : "Ocultar os filtros da visualização"
-            }
-            onClick={alternar}
-          >
-            <i
-              className={`fa-solid ${recolhido ? "fa-filter" : "fa-chevron-up"}`}
-              aria-hidden="true"
-            />
-            <span>{recolhido ? rotuloMostrar : rotuloOcultar}</span>
-          </button>
-          <button
-            type="button"
-            className="btn secondary small"
-            data-acao="limpar-filtros"
-            disabled={!(podeLimpar ?? quantos)}
-            title="Limpar filtros"
-            onClick={aoLimpar}
-          >
-            Limpar tudo
-          </button>
+    <>
+      {vaga?.elemento ? (
+        createPortal(noTopo, vaga.elemento)
+      ) : noTopo ? (
+        <div className="ui-filtros-acoes">{noTopo}</div>
+      ) : null}
+      <section
+        id={painel}
+        className={classes("ui-card ui-filtros", className)}
+        aria-labelledby={idDoTitulo}
+        hidden={!aberto}
+      >
+        <div className="ui-filtros-topo">
+          <div>
+            <h2 className="ui-titulo" id={idDoTitulo}>
+              {titulo}
+            </h2>
+            {subtitulo ? (
+              <p className="ui-filtros-subtitulo">{subtitulo}</p>
+            ) : null}
+          </div>
+          {recolhivel && aberto ? (
+            <button
+              type="button"
+              className="btn secondary small"
+              data-acao="limpar-filtros"
+              disabled={!podeLimpar}
+              title="Limpar filtros"
+              onClick={aoLimpar}
+            >
+              Limpar tudo
+            </button>
+          ) : null}
         </div>
-      </div>
-
-      <div className="ui-filtros-corpo" hidden={recolhido}>
         {children}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 

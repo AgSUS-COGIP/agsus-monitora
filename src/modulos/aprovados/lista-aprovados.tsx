@@ -26,13 +26,14 @@ import {
 import { CHAVE_DO_CABECALHO } from "../../lib/base/cabecalho-dos-documentos.ts";
 import { estadoDasConfiguracoes } from "../configuracoes/estado.ts";
 import { PLANILHAS } from "../../lib/base/planilhas.ts";
-import { formatarDataHora } from "../../lib/cronograma/cronograma-do-edital.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import {
   AtivosEHistorico,
   classes,
   ContagemDaAba,
   ErroAoCarregar,
+  Tela,
   TopoDoPainel,
   usarNavegacaoDaLista,
   type PropriedadesDaNavegacaoDaFicha,
@@ -96,8 +97,8 @@ import "./carta-de-convocacao/carta.css";
   rótulo)` pelo registro das telas (botão de listas da tabela).
 
   Padrão das telas de src/modulos/: topo com as duas visões (abas com o visual
-  do controle segmentado), a data da carga e Atualizar; KPIs compactos;
-  filtros recolhíveis; skeleton antes da primeira carga e, se ela falha, um
+  do controle segmentado), a data da carga, Filtros e Atualizar; KPIs
+  compactos; skeleton antes da primeira carga e, se ela falha, um
   aviso com "Tentar novamente".
 
   Os dados (candidatos, listas, configuração de convocação) e as ações vivem em
@@ -146,9 +147,7 @@ function textoDoStatus({
   if (!carregado) return "Carregando dados…";
   if (acao) return "Atualizando…";
   if (copiaDe) return rotuloDaCopia(copiaDe);
-  return carregadoEm
-    ? `Atualizado em ${formatarDataHora(carregadoEm)}`
-    : "Base carregada";
+  return textoDaAtualizacao({ em: carregadoEm }) || "Base carregada";
 }
 
 /*
@@ -565,7 +564,7 @@ export function ListaAprovados({
   );
 
   return (
-    <div className="ui-tela aprovados-tela">
+    <Tela className="aprovados-tela">
       <TopoDoPainel
         tour="aprovados-topo"
         visoes={
@@ -780,7 +779,7 @@ export function ListaAprovados({
           aoFechar={() => setExportar(false)}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

@@ -14,6 +14,8 @@ nomenclatura: [[banco-e-migrations]].
   histórico do Git, não arquivo daqui.
 - `esquema-atual.sql` — **retrato do schema de produção, só leitura, NÃO aplicar** (3,6 MB: use
   grep). Regere com `npm run db:esquema` depois de cada migration aplicada e commite junto.
+- `banco-novo/` — o que falta ao retrato para levantar um Supabase **vazio** (`npm run
+  db:banco-novo`; [[ambiente-da-agsus]]). Nunca na produção.
 - `rollback/` e `ensaios/` — desfazer e ensaiar (`begin; … rollback;`) cada migration, mesmo nome.
 - `tests/` — testes SQL de RPCs (não gravam). `.temp/` — estado local da CLI; ignore.
 - Não recriar `migrations-historicas/`, `descartadas/` nem `correcoes/`

@@ -56,7 +56,12 @@ import {
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
 import { tituloDaVaga } from "../../lib/aprovados/vaga-e-cargo.ts";
 import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
+import { emGaveta } from "../../componentes/barra-lateral/usar-ambiente.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
+import {
+  CARTOES_POR_VEZ,
+  ITENS_POR_VEZ,
+} from "../../lib/carga/carga-continua.ts";
 import {
   EnviosDeConvocacao,
   ENVIO_DE_CONVOCACAO_LIGADO,
@@ -482,7 +487,10 @@ export function AbaConvocacao({
   const [envios, setEnvios] = useState<"preparar" | "historico" | null>(null);
   const podeEmitir = canChangeCandidateStatus(perfil);
   const [pagina, setPagina] = useState(1);
-  const [tamanho, setTamanho] = useState(50);
+  // No celular cada linha é um cartão: a página começa menor (a pessoa pode aumentar).
+  const [tamanho, setTamanho] = useState(() =>
+    emGaveta() ? CARTOES_POR_VEZ : ITENS_POR_VEZ,
+  );
   const tabela = useRef<HTMLDivElement>(null);
 
   const opcoesEditais: { value: string; label: string }[] = useMemo(
@@ -698,6 +706,45 @@ export function AbaConvocacao({
         podeClassificacao={canViewClassificacao(perfil)}
         editalPedido={editalPedido}
       />
+      <PainelDeFiltros
+        ativo={ativa && visaoDaCentral !== "entrevista"}
+        tour="aprovados-convocacao-filtros"
+        idDoTitulo="convocacaoFiltrosTitulo"
+        className="approved-filters convocacao-filters"
+        quantos={quantos}
+        aoLimpar={limparFiltros}
+      >
+        <div className="ui-grade-de-campos">
+          <Campo rotulo="Edital" idDoControle="convocacaoFilterEdital">
+            <MultiSelectBusca
+              id="convocacaoFilterEdital"
+              placeholder="Todos os editais"
+              opcoes={opcoesEditais}
+              selecionados={editais}
+              aoMudar={(valores) => mudarFiltro("editalId", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Cargo" idDoControle="convocacaoFilterCargo">
+            <MultiSelectBusca
+              id="convocacaoFilterCargo"
+              placeholder="Todos os cargos"
+              opcoes={opcoesCargos}
+              selecionados={cargos}
+              aoMudar={(valores) => mudarFiltro("cargo", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Situação" idDoControle="convocacaoFilterStatus">
+            <MultiSelectBusca
+              id="convocacaoFilterStatus"
+              placeholder="Todas as situações"
+              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
+              selecionados={filtros.status}
+              aoMudar={(valores) => mudarFiltro("status", valores)}
+            />
+          </Campo>
+        </div>
+      </PainelDeFiltros>
+
       <GradeDeKpis
         tour="aprovados-convocacao-kpis"
         className="approved-kpis"
@@ -784,44 +831,6 @@ export function AbaConvocacao({
           resumo.reserva,
         )}
       </GradeDeKpis>
-
-      <PainelDeFiltros
-        tour="aprovados-convocacao-filtros"
-        idDoTitulo="convocacaoFiltrosTitulo"
-        className="approved-filters convocacao-filters"
-        quantos={quantos}
-        aoLimpar={limparFiltros}
-      >
-        <div className="ui-grade-de-campos">
-          <Campo rotulo="Edital" idDoControle="convocacaoFilterEdital">
-            <MultiSelectBusca
-              id="convocacaoFilterEdital"
-              placeholder="Todos os editais"
-              opcoes={opcoesEditais}
-              selecionados={editais}
-              aoMudar={(valores) => mudarFiltro("editalId", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Cargo" idDoControle="convocacaoFilterCargo">
-            <MultiSelectBusca
-              id="convocacaoFilterCargo"
-              placeholder="Todos os cargos"
-              opcoes={opcoesCargos}
-              selecionados={cargos}
-              aoMudar={(valores) => mudarFiltro("cargo", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Situação" idDoControle="convocacaoFilterStatus">
-            <MultiSelectBusca
-              id="convocacaoFilterStatus"
-              placeholder="Todas as situações"
-              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
-              selecionados={filtros.status}
-              aoMudar={(valores) => mudarFiltro("status", valores)}
-            />
-          </Campo>
-        </div>
-      </PainelDeFiltros>
 
       <div
         className="convocacao-acoes"

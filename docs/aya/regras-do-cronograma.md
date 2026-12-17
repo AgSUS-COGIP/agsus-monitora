@@ -21,7 +21,7 @@ A tela Cronograma (view `calendario`), o calendário dos cronogramas dos editais
 ## Filtros do Cronograma
 
 **perguntas:** filtros do cronograma | ocultar concluidas | etapas concluidas sumiram | limpar filtros do cronograma | por que nao vejo etapas passadas
-**resposta:** Os filtros ficam recolhidos em "Refinar resultados" (o botão "Mostrar filtros" abre): busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.
+**resposta:** O botão Filtros, no topo, abre os filtros e mostra quantos estão ativos: busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.
 **fonte:** src/modulos/cronograma/calendario-editais.tsx; src/lib/cronograma/calendario-editais.ts
 **abrir:** calendario
 

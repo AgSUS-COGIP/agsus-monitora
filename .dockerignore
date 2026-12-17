@@ -3,6 +3,7 @@
 .env.*
 node_modules
 dist
+dist-api
 .cache
 test-results
 playwright-report
@@ -24,3 +25,6 @@ apps-script
 prototipos
 docs
 !docs/aya
+
+# Dados e estruturas geradas, nunca na imagem
+copia-anonima

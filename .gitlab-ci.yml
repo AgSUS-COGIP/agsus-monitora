@@ -1,0 +1,291 @@
+# GitLab da AgSUS: conferência do código e robôs. O GitHub Actions (.github/workflows/) continua
+# valendo lá; aqui é a mesma rotina, com as mesmas variáveis e os mesmos scripts.
+#
+# ROBÔS DESLIGADOS. Um robô só roda com as duas condições juntas:
+#   1. ROBOS_LIGADOS = sim, nas variáveis de CI/CD do projeto (não existe de fábrica);
+#   2. o pedido traz ROBO = nome do robô (gatilho do banco, agenda do GitLab ou "Run pipeline").
+# Nunca ligue aqui um robô que ainda roda no GitHub: os dois leriam a Empregare ao mesmo tempo.
+# Como ligar, um por um: docs/biblioteca/ambiente-da-agsus.md.
+#
+# Segredos (Settings > CI/CD > Variables, mascarados e protegidos), nunca no arquivo:
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, EMPREGARE_EMAIL, EMPREGARE_SENHA,
+#   GOOGLE_SERVICE_ACCOUNT_JSON, CONVOCACOES_SMTP_*.
+stages: [conferir, robo, depois]
+
+workflow:
+  rules:
+    - if: $ROBO
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+variables:
+  GIT_DEPTH: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  MODO: normal
+  DISPARADO_POR: ""
+
+conferir:
+  stage: conferir
+  image: node:24-bookworm
+  timeout: 20 minutes
+  rules:
+    - if: $ROBO
+      when: never
+    - when: on_success
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run typecheck
+    - npm run check:rpc-contract
+    - npm run build:api
+    - npx vite build
+
+# ── Peças dos robôs ─────────────────────────────────────────────────────────
+.python:
+  stage: robo
+  image: python:3.12-bookworm
+  timeout: 20 minutes
+
+# A imagem completa do Node traz o python3, que registra a execução.
+.node:
+  stage: robo
+  image: node:24-bookworm
+  timeout: 10 minutes
+
+.chrome:
+  extends: .python
+  timeout: 2 hours
+  before_script:
+    - apt-get update -qq
+    - curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+    - apt-get install -y -qq --no-install-recommends /tmp/chrome.deb
+    - google-chrome --version
+    - pip install -r scripts/robo-empregare/requirements.txt
+
+# Falha ao registrar não segura o robô (como no GitHub).
+.registrar: &registrar |
+  PYTHONPATH=python ATOR_GITHUB="$GITLAB_USER_LOGIN" python3 -m monitora.disparo_externo "$ROBO.yml" || echo "Execução não registrada."
+
+# ── Robôs ───────────────────────────────────────────────────────────────────
+sincronizar-selecao:
+  extends: .node
+  resource_group: sincronizar-selecao
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "sincronizar-selecao"
+  script:
+    - *registrar
+    - |
+      case "$MODO" in
+        seco)   node scripts/sincronizar-selecao.mjs --seco ;;
+        forcar) node scripts/sincronizar-selecao.mjs --forcar ;;
+        *)      node scripts/sincronizar-selecao.mjs ;;
+      esac
+
+sincronizar-entrevistas:
+  extends: .node
+  resource_group: sincronizar-entrevistas
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "sincronizar-entrevistas"
+  script:
+    - *registrar
+    - |
+      case "$MODO" in
+        seco)   node scripts/sincronizar-entrevistas.mjs --seco ;;
+        forcar) node scripts/sincronizar-entrevistas.mjs --forcar ;;
+        *)      node scripts/sincronizar-entrevistas.mjs ;;
+      esac
+
+robo-empregare:
+  extends: .chrome
+  resource_group: empregare
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "robo-empregare"
+  variables:
+    EDITAIS: ""
+    VAGAS: ""
+    LIMITE: "60"
+    ANEXOS: "false"
+    CANDIDATOS: ""
+    SECO: "false"
+    FORCAR_CONGELADO: ""
+  # carga=sim chega ao próximo como variável.
+  artifacts:
+    expire_in: 1 day
+    reports:
+      dotenv: robo.env
+  script:
+    - *registrar
+    - |
+      args=(--editais "$EDITAIS" --vagas "$VAGAS" --limite "$LIMITE")
+      case "$MODO" in
+        seco)   args+=(--seco) ;;
+        fumaca) args+=(--fumaca) ;;
+        forcar) args+=(--forcar) ;;
+        sondar) args+=(--sondar) ;;
+        anexos)
+          args+=(--so-anexos --candidatos "$CANDIDATOS")
+          if [ "$SECO" = "true" ]; then args+=(--seco); fi
+          ANEXOS=nao ;;
+      esac
+      if [ "$ANEXOS" = "true" ]; then args+=(--anexos); fi
+      touch robo.env
+      GITHUB_OUTPUT="$PWD/robo.env" python scripts/robo-empregare/robo_empregare.py "${args[@]}"
+
+# Depois de uma carga nova, pré-classifica os editais carregados.
+pre-classificacao-apos-robo:
+  extends: .python
+  resource_group: pre-classificacao
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "robo-empregare"
+  stage: depois
+  needs:
+    - job: robo-empregare
+      artifacts: true
+  variables:
+    EDITAIS: ""
+    FORCAR_CONGELADO: ""
+  script:
+    - |
+      if [ "$carga" != "sim" ] || { [ "$MODO" != "normal" ] && [ "$MODO" != "forcar" ]; }; then
+        echo "Sem carga nova: nada a pré-classificar."
+        exit 0
+      fi
+      export GITHUB_OUTPUT="$PWD/chave.env" PYTHONPATH=python
+      touch "$GITHUB_OUTPUT"
+      python -m monitora.chave_da_automacao pre_classificacao || true
+      if grep -qx "ligada=false" "$GITHUB_OUTPUT"; then
+        echo "Pré-classificação automática desligada na chave."
+        exit 0
+      fi
+      DISPARADO_POR=robo MODO=normal python scripts/pre_classificacao/pre_classificacao.py --apos-robo
+
+pre-classificacao:
+  extends: .python
+  resource_group: pre-classificacao
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "pre-classificacao"
+  variables:
+    EDITAIS: ""
+    FORCAR_CONGELADO: ""
+  script:
+    - *registrar
+    - python scripts/pre_classificacao/pre_classificacao.py
+
+# Lê documentos com OCR: pesado. Combine a capacidade do servidor antes de ligar.
+leitura-de-arquivos:
+  extends: .chrome
+  resource_group: leitura-de-arquivos
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "leitura-de-arquivos"
+  variables:
+    EDITAIS: ""
+    LIMITE: "300"
+    FORCAR: nao
+    SO_RELIDOS: nao
+    ORCAMENTO_MINUTOS: "90"
+  script:
+    - *registrar
+    - apt-get install -y -qq --no-install-recommends tesseract-ocr tesseract-ocr-por
+    - |
+      args=()
+      case "$MODO" in
+        seco)   args+=(--seco) ;;
+        sondar) args+=(--sondar) ;;
+      esac
+      python scripts/robo-empregare/leitura_de_arquivos.py "${args[@]}"
+
+classificacao:
+  extends: .python
+  resource_group: classificacao
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "classificacao"
+  variables:
+    LISTAS: ""
+  script:
+    - *registrar
+    - |
+      if [ "$MODO" = "calculo" ]; then
+        python scripts/classificacao/classificacao.py --calculo
+      elif [ "$MODO" = "desempate" ] && [ -n "$LISTAS" ]; then
+        python scripts/classificacao/classificacao.py --desempate --lista "$LISTAS"
+      else
+        python scripts/classificacao/classificacao.py --desempate
+      fi
+
+casamento-da-lista:
+  extends: .python
+  resource_group: casamento-da-lista
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "casamento-da-lista"
+  variables:
+    PEDIDO: ""
+  script:
+    - if [ "$MODO" = "seco" ]; then python scripts/aprovados/casamento_da_lista.py --seco; else python scripts/aprovados/casamento_da_lista.py; fi
+
+contratacao-dos-aprovados:
+  extends: .python
+  resource_group: contratacao-dos-aprovados
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "contratacao-dos-aprovados"
+  script:
+    - |
+      falhou=0
+      extra=()
+      if [ "$MODO" = "seco" ]; then extra=(--seco); fi
+      python scripts/aprovados/contratacao.py "${extra[@]}" || falhou=1
+      python scripts/aprovados/pendencias.py "${extra[@]}" || falhou=1
+      exit "$falhou"
+
+conferencias:
+  extends: .python
+  resource_group: conferencias
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "conferencias"
+  script:
+    - *registrar
+    - |
+      falhou=0
+      extra=()
+      if [ "$MODO" = "seco" ]; then extra=(--seco); fi
+      python scripts/aprovados/contratacao.py "${extra[@]}" || falhou=1
+      python scripts/aprovados/pendencias.py "${extra[@]}" || falhou=1
+      python scripts/conferencias/conferencias.py "${extra[@]}" || falhou=1
+      exit "$falhou"
+
+pacotes-dos-paineis:
+  extends: .python
+  resource_group: pacotes-dos-paineis
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $ROBO == "pacotes-dos-paineis"
+  variables:
+    CACHES: ""
+  script:
+    - if [ "$MODO" = "seco" ]; then python scripts/paineis/pacotes.py --seco; else python scripts/paineis/pacotes.py; fi
+
+# E-mail de verdade: exige também EMAILS_LIGADOS = sim. Nunca com a cópia anônima.
+envios-de-convocacao:
+  extends: .python
+  resource_group: envios-de-convocacao
+  rules:
+    - if: $ROBOS_LIGADOS == "sim" && $EMAILS_LIGADOS == "sim" && $ROBO == "envios-de-convocacao"
+  variables:
+    LIMITE: "20"
+  script:
+    - |
+      if [ "$MODO" = "diagnostico" ]; then
+        python scripts/processar_envios_convocacao.py --diagnostico
+      else
+        python scripts/processar_envios_convocacao.py --limite "$LIMITE"
+      fi
+
+# Confere o site publicado: peça com ROBO = fumaca-do-site e SITE = endereço.
+fumaca-do-site:
+  stage: robo
+  image: node:24-bookworm
+  timeout: 15 minutes
+  rules:
+    - if: $ROBO == "fumaca-do-site" && $SITE
+  script:
+    - npm ci --no-audit --no-fund
+    - npx playwright install --with-deps chromium
+    - SITE_URL="$SITE" VERSAO_ESPERADA="$CI_COMMIT_SHA" npm run test:publicado

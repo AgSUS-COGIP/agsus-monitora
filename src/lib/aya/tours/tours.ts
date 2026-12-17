@@ -155,7 +155,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         [t("cronograma-filtros"), "#page-calendario .cal-filtros"],
         "Filtros",
-        "Recorte por unidade ou edital, pesquise e esconda as concluídas.",
+        "O botão Filtros abre a busca, Unidade, Edital e Ocultar concluídas.",
       ),
       passo(
         [t("cronograma-grade"), "#calGrade"],
@@ -180,13 +180,13 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
     passos: Object.freeze([
       passo(
         t("analises-topo"),
-        "Conferido e atualizar",
-        "Quando a carga conferiu os dados e quando algo mudou; Atualizar relê e Exportar baixa o CSV.",
+        "Data e atualizar",
+        "Quando os dados foram atualizados e quando algo mudou; Atualizar relê e Exportar baixa o CSV.",
       ),
       passo(
         [t("analises-filtros"), "[aria-labelledby='analisesFiltrosTitulo']"],
         "Filtros",
-        "Situação do processo (Ativo, Inativo, Todos), filtros, período e busca recortam a tela.",
+        "O botão Filtros abre a situação do processo (Ativo, Inativo, Todos), os campos, o período e a busca.",
       ),
       passo(
         [t("analises-kpis"), "#page-analises .analises-kpis"],
@@ -233,7 +233,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         [t("recursos-filtros"), "[aria-labelledby='recursosFiltrosTitulo']"],
         "Filtros",
-        "Recorte por edital, origem, analista, situação ou pendência, ou busque pelo candidato.",
+        "O botão Filtros abre edital, origem, analista, situação, pendência e a busca pelo candidato.",
       ),
       passo(
         [t("recursos-kpis"), "#page-recursos .recursos-kpis"],
@@ -284,7 +284,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
           "[aria-labelledby='analiseRecursosFiltrosTitulo']",
         ],
         "Filtros",
-        "Recorte por edital, origem, analista, situação ou pendência, ou busque pelo candidato.",
+        "O botão Filtros abre edital, origem, analista, situação, pendência e a busca pelo candidato.",
       ),
       passo(
         [
@@ -308,7 +308,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         t("entrevistas-filtros"),
         "Filtros",
-        "Recorte por edital, vaga, parecer, comparecimento e andamento.",
+        "O botão Filtros abre edital, vaga, parecer, comparecimento, andamento e a busca.",
       ),
       passo(
         [t("entrevistas-kpis"), "#page-entrevistas .entrevistas-kpis"],
@@ -641,7 +641,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         t("aprovados-filtros"),
         "Filtros",
-        "Escolha o edital e os demais filtros.",
+        "O botão Filtros abre edital, cargo, modalidade e situação.",
       ),
       passo(
         t("aprovados-sub-judice"),
@@ -685,7 +685,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         t("aprovados-convocacao-filtros"),
         "Filtros",
-        "Escolha o edital e a vaga.",
+        "O botão Filtros abre edital, cargo e situação.",
       ),
       passo(
         t("aprovados-convocacao-acoes"),
@@ -728,7 +728,7 @@ export const TOURS: Readonly<Record<string, TourDaTela>> = Object.freeze({
       passo(
         [t("selecao-filtros"), "[aria-labelledby='selecaoFiltrosTitulo']"],
         "Filtros",
-        "Unidade, edital, cargo e vaga, com várias escolhas em cada um.",
+        "O botão Filtros abre unidade, edital, cargo e vaga, com várias escolhas em cada um.",
       ),
       passo(
         [t("selecao-kpis"), "#page-selecao .selecao-kpis"],

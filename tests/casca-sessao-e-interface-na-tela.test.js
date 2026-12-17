@@ -7243,8 +7243,6 @@ bloco("modulos/configuracoes-inicio-acesso-aparencia", () => {
         auth_access_greeting: "Saudação da tela de acesso",
         filter_title: "Título dos filtros",
         filter_subtitle: "Subtítulo dos filtros",
-        filter_toggle_show: "Texto para mostrar filtros",
-        filter_toggle_hide: "Texto para ocultar filtros",
         kpi_vagas_label: "Rótulo do KPI vagas imediatas",
         kpi_contratadas_label: "Rótulo do KPI contratadas",
         kpi_em_selecao_label: "Rótulo do KPI em seleção",

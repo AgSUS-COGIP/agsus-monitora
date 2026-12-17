@@ -27,12 +27,17 @@ import {
   pendenciasPrioritarias,
 } from "../../lib/recursos/recursos-dos-candidatos.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
-import { Aviso, EstadoVazio, usarNavegacaoDaLista } from "../../ui/index.ts";
+import {
+  Aviso,
+  EstadoVazio,
+  Tela,
+  usarNavegacaoDaLista,
+} from "../../ui/index.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { irParaTela } from "../../app/ir-para-tela.ts";
 import { criarEstadoDosRecursos } from "./estado.ts";
 import { FormularioDoRecurso } from "./formulario.tsx";
 import { GavetaDoRecurso } from "./gaveta.tsx";
-import { dataHora } from "./partes.ts";
 import {
   Filtros,
   filtrosAtivos,
@@ -123,7 +128,7 @@ function textoDoStatus(
     .filter((data): data is string | number | Date => data !== undefined)
     .sort()
     .at(-1);
-  return `Atualizado em ${dataHora(ultima || e.carregadoEm)}`;
+  return textoDaAtualizacao({ em: e.carregadoEm, mudancaEm: ultima });
 }
 
 /*
@@ -231,7 +236,7 @@ function TelaDaArea({
   };
 
   return (
-    <div className="ui-tela recursos-tela">
+    <Tela className="recursos-tela">
       <Topo
         status={textoDoStatus(e, recursos)}
         aoAtualizar={recarregar}
@@ -381,7 +386,7 @@ function TelaDaArea({
         />
       ) : null}
       {analise && e.modelosAbertos ? <PainelDeModelos estado={estado} /> : null}
-    </div>
+    </Tela>
   );
 }
 

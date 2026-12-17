@@ -3403,7 +3403,7 @@ bloco("entrevistas-do-painel", () => {
     it("só a planilha: a hora da última carga", () => {
       const dados = normalizarPayload(PAYLOAD);
       expect(textoDasFontesDoPainel(dados, agora)).toBe(
-        "Planilha conferida em 29/09, 10:30",
+        "Atualizado em 29/09, 10:30",
       );
     });
     it("com entrevistas do sistema: também a hora do pacote, que elas acompanham", () => {
@@ -3416,7 +3416,7 @@ bloco("entrevistas-do-painel", () => {
         ],
       });
       expect(textoDasFontesDoPainel(dados, agora)).toBe(
-        "Planilha conferida em 29/09, 10:30 · sistema às 14:00",
+        "Atualizado às 14:00 · planilha em 29/09, 10:30",
       );
       expect(dados.entrevistas.at(-1).origem).toBe("sistema");
     });

@@ -84,6 +84,10 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://teste.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: chave-publicavel-de-teste
+          # Mais apertado que o da Vercel (1000): lá o endereço e a chave de
+          # verdade são maiores e entram no pacote de entrada. Sem a folga, o CI
+          # passa no limite e a publicação falha (17/12/2026).
+          BUNDLE_MAX_ENTRY_JS_RAW_KB: "998"
         run: npm run build
 
       - name: Ler versão do Playwright

@@ -24,6 +24,9 @@ import {
   escolher,
   esperar,
   teclar,
+  abrirFiltros,
+  filtrosDaTela,
+  filtrosNoTopo,
 } from "./componentes/interacoes.ts";
 import { RelatorioResumoPorCargo } from "../src/modulos/paineis-de-dados/resumo-por-cargo.tsx";
 import { criarListaAprovados } from "../src/modulos/aprovados/lista-aprovados.tsx";
@@ -1741,7 +1744,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedHeadActions").classList.contains("hidden")).toBe(true);
       expect(
         achar("#page-approved [data-status-da-carga]").textContent,
-      ).toMatch(/^Atualizado em /);
+      ).toMatch(/^Atualizado às \d{2}:\d{2}$/);
     });
 
     /* O tipo escolhido na Central de convocações ("contratacao" ou "entrevista"). */
@@ -1992,14 +1995,38 @@ bloco("componentes/lista-aprovados", () => {
         $("approvedFiltrosTitulo").closest<HTMLElement>(".ui-filtros"),
       );
       expect(painel.classList.contains("approved-filters")).toBe(true);
-      expect(achar(".ui-filtros-corpo", painel).hidden).toBe(true);
-      await clicar(achar('[data-acao="recolher-filtros"]', painel));
-      expect(achar(".ui-filtros-corpo", painel).hidden).toBe(false);
+      expect(painel.hidden).toBe(true);
+      await clicar(achar('.ui-topo [data-acao="filtros"]'));
+      expect(painel.hidden).toBe(false);
       await clicar(opcaoDoFiltro("approvedFilterCargo", "Médico"));
       expect(nomes()).toEqual(["Bruno Lima"]);
       await clicar(achar('[data-acao="limpar-filtros"]', painel));
       expect(nomes()).toHaveLength(3);
     });
+    it("cada aba tem os seus filtros no mesmo botão do topo, sem faltar nenhum", async () => {
+      await montar();
+      const pagina = achar("#page-approved");
+      expect(filtrosDaTela(pagina).rotulos).toEqual([
+        "Edital",
+        "Cargo",
+        "Modalidade",
+        "Situação",
+      ]);
+      await clicar($("approvedTabConvocacao"));
+      expect(filtrosNoTopo(pagina)).toBe("Filtros");
+      expect(
+        pagina.querySelectorAll('.ui-topo [data-acao="filtros"]'),
+      ).toHaveLength(1);
+      expect(filtrosDaTela(pagina).rotulos).toEqual([
+        "Edital",
+        "Cargo",
+        "Situação",
+      ]);
+      await abrirFiltros(pagina);
+      await clicar(opcaoDoFiltro("convocacaoFilterCargo", "Médico"));
+      expect(filtrosNoTopo(pagina)).toBe("Filtros (1)");
+    });
+
     it("filtra pela localidade do cargo e o Cargo passa a oferecer só os dela", async () => {
       // Sem localidade no texto do cargo, o filtro não aparece.
       await montar();
@@ -2118,6 +2145,28 @@ bloco("componentes/lista-aprovados", () => {
       expect(alvo("desistente").getAttribute("aria-pressed")).toBe("false");
     });
 
+    it("no celular, a Convocação começa com 10 por página e dá para aumentar", async () => {
+      // Com 50 cartões, a aba tinha 42 telas de altura (16/12/2026).
+      const largura = window.innerWidth;
+      window.innerWidth = 375;
+      try {
+        const muitos = Array.from({ length: 30 }, () =>
+          candidato({ cargo: "Enfermeiro" }),
+        );
+        await montar({ supabase: supabaseFalso({ candidatos: muitos }) });
+        await clicar($("approvedTabConvocacao"));
+        const porPagina = document.querySelector<HTMLSelectElement>(
+          "#convocacaoPageSize",
+        );
+        expect(porPagina?.value).toBe("10");
+        expect($("convocacaoPaginacaoInfo").textContent).toBe(
+          "Mostrando 1–10 de 30 linhas",
+        );
+      } finally {
+        window.innerWidth = largura;
+      }
+    });
+
     it("rolagem contínua da TabelaInfinita: 50 por vez, sem paginação", async () => {
       const muitos = Array.from({ length: 120 }, (_, indice) =>
         candidato({ cargo: indice < 60 ? "Enfermeiro" : "Médico" }),
@@ -2181,6 +2230,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedRows").textContent).toBe(
         "Nenhum resultado para os filtros aplicados.",
       );
+      await clicar(achar('.ui-topo [data-acao="filtros"]'));
       await clicar(
         achar(
           '[data-acao="limpar-filtros"]',
@@ -4484,6 +4534,23 @@ bloco("componentes/lista-aprovados", () => {
       expect(
         acharTodos("[data-approved-tab]").map((b) => b.dataset.approvedTab),
       ).toEqual(["aprovados", "convocacao", "pendencias"]);
+    });
+
+    it("tem os mesmos filtros da aba Aprovados, abertos pelo botão", async () => {
+      await montar();
+      await abrirResumo();
+      const resumo = achar("#relatoriosResumoPorCargo");
+      expect(
+        acharTodos(".ui-filtros .ui-campo > label", resumo).map(
+          (rotulo) => rotulo.textContent,
+        ),
+      ).toEqual(["Edital", "Cargo", "Modalidade", "Situação"]);
+      const painel = achar(".ui-filtros", resumo);
+      expect(painel.hidden).toBe(true);
+      const botao = achar('[data-acao="filtros"]', resumo);
+      expect(botao.textContent?.trim()).toBe("Filtros");
+      await clicar(botao);
+      expect(painel.hidden).toBe(false);
     });
 
     it("conta a lista vigente ativa por vaga e modalidade, com reserva pela fila e total geral", async () => {

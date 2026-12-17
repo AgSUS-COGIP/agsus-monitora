@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 dist/
+dist-api/
 .npm-cache/
 
 # Artefatos das corridas do Playwright
@@ -21,3 +22,9 @@ playwright-report/
 # Estado local da CLI do Supabase (contem string de conexao)
 supabase/.temp/
 .cache/
+
+# SQL montado para um Supabase novo (npm run db:banco-novo)
+supabase/banco-novo/estrutura-completa.sql
+
+# Cópia anônima do banco (scripts/gerar-copia-anonima.mjs)
+/copia-anonima/
