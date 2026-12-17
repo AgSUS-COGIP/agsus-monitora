@@ -112,6 +112,7 @@ import {
   posicaoNaJanela,
 } from "../../lib/aya/borda-da-aya.ts";
 import type { BordaDaAya, PosicaoDaAya } from "../../lib/aya/borda-da-aya.ts";
+import { usarLugarDaAya } from "./ceder-lugar.ts";
 import type { AcaoDaAya, SugestaoDaAya } from "../../lib/aya/aya-paginas.ts";
 import type { PassoDoTour } from "../../lib/aya/aya-tours.ts";
 import type { FonteOficial } from "../../lib/aya/busca-da-aya.ts";
@@ -712,6 +713,8 @@ function usarArraste(
   /* O canto de cima à esquerda de agora (escondida, o translate não conta). */
   function origem(elemento: Element): { left: number; top: number } {
     if (posicao) return { left: posicao.left, top: posicao.top };
+    if (elemento instanceof HTMLElement && "cede" in elemento.dataset)
+      return { left: elemento.offsetLeft, top: elemento.offsetTop };
     const caixa = elemento.getBoundingClientRect();
     return { left: caixa.left, top: caixa.top };
   }
@@ -918,6 +921,11 @@ export function Aya({
   const { posicao, arrastando, manipuladores, consumirCliqueDoArraste } =
     usarArraste(janela, refArara);
   const borda = arrastando ? null : posicao?.borda || null;
+  const recuo = usarLugarDaAya(
+    janela,
+    refArara,
+    !aberta && !arrastando && !borda,
+  );
 
   /* ---------- Tour da tela e trilhas ---------- */
 
@@ -1329,14 +1337,17 @@ export function Aya({
   const semPergunta = !mensagens.some((m) => m.papel === "user");
   // A arara do painel acompanha a resposta: pensa enquanto busca, fala enquanto o texto aparece.
   const estadoDoPainel = ocupada ? "pensando" : revelando ? "falando" : null;
-  const estiloDaArara = posicao
-    ? {
-        left: `${posicao.left}px`,
-        top: `${posicao.top}px`,
-        right: "auto",
-        bottom: "auto",
-      }
-    : undefined;
+  const estiloDaArara = {
+    ...(posicao
+      ? {
+          left: `${posicao.left}px`,
+          top: `${posicao.top}px`,
+          right: "auto",
+          bottom: "auto",
+        }
+      : null),
+    ...(recuo ? { "--aya-recuo": `${recuo.dx}px` } : null),
+  } as CSSProperties;
 
   return (
     <div className="aya" data-aberta={aberta ? "sim" : "nao"}>
@@ -1346,7 +1357,8 @@ export function Aya({
           type="button"
           className="aya-arara"
           style={estiloDaArara}
-          data-borda={borda || undefined}
+          data-borda={borda || recuo?.lado}
+          data-cede={recuo ? "" : undefined}
           aria-label="Abrir a Aya, assistente do Yeendé"
           aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
           title={

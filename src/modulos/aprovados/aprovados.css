@@ -5,6 +5,15 @@
   (ui.css). Só tokens: o tema escuro vem deles.
 */
 
+/* O vão entre os blocos de cada aba é o da tela (.ui-tela), um só. */
+.aprovados-tela > .approved-tabpanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.aprovados-tela > .approved-tabpanel > * {
+  margin-block: 0;
+}
 /* As tabelas das duas abas, no card da TabelaInfinita (.ui-tabela-rolagem). */
 .ui-tabela-rolagem table.approved-table {
   min-width: 920px;

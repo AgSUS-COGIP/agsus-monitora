@@ -282,7 +282,7 @@ export const IconeDePdf = ({ tamanho = 22 }: { tamanho?: number }) => (
   candidatos, controles de página são ruído. `pagina` é o resultado de
   `paginateApprovedCandidates`.
 */
-const TAMANHOS_DE_PAGINA = [25, 50, 100, 200];
+const TAMANHOS_DE_PAGINA = [10, 25, 50, 100, 200];
 
 export function Paginacao({
   prefixo,

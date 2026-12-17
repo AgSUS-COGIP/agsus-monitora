@@ -9,6 +9,7 @@ import {
   StrictMode,
   createElement as h,
   useSyncExternalStore,
+  useRef,
   useState,
   type ChangeEvent,
 } from "react";
@@ -21,6 +22,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
+import { usarLugarDaAya } from "../src/modulos/aya/ceder-lugar.ts";
 import {
   avisar,
   mostrarCarregamento,
@@ -12358,6 +12360,170 @@ bloco("ui/tabela-com-erro", () => {
       );
       expect($("[data-tabela-contagem]")?.textContent).toBe("Carregando…");
     });
+  });
+});
+
+bloco("ui/tabela-no-celular", () => {
+  /*
+  No celular cada linha vira um cartão na própria página: em 16/12/2026 as 50
+  da primeira leva deixavam a Visão geral com 27 telas de altura.
+*/
+  const LARGURA = window.innerWidth;
+  let raiz: Root | null = null;
+  const mudarLargura = (largura: number) => {
+    Object.defineProperty(window, "innerWidth", {
+      value: largura,
+      configurable: true,
+      writable: true,
+    });
+    window.dispatchEvent(new Event("resize"));
+  };
+  afterEach(async () => {
+    await act(async () => raiz?.unmount());
+    raiz = null;
+    document.body.innerHTML = "";
+    mudarLargura(LARGURA);
+  });
+  const linhas = () => document.querySelectorAll("tbody tr").length;
+  const mais = () =>
+    document.querySelector<HTMLElement>('[data-acao="carregar-mais"]');
+  const itens = Array.from({ length: 120 }, (_, i) => `Item ${i + 1}`);
+  const todos = (lista: readonly string[]) => lista;
+
+  async function montar(aoMostrar?: (visiveis: readonly string[]) => void) {
+    document.body.innerHTML = `<div id="raiz"></div>`;
+    await act(async () => {
+      raiz = createRoot(definido(document.getElementById("raiz")));
+      raiz.render(
+        h(TabelaInfinita<string>, {
+          idDoTitulo: "t",
+          titulo: "Lista",
+          carregado: true,
+          itens,
+          filtrarPelaBusca: todos,
+          colunas: [{ rotulo: "Nome" }],
+          linha: (item) => h("tr", { key: item }, h("td", null, item)),
+          informacao: (quantos) => `${quantos}`,
+          total: itens.length,
+          vazio: "Nada.",
+          aoMostrar,
+        }),
+      );
+    });
+  }
+
+  it("mostra 10 por vez e mais 10 a cada toque em Carregar mais", async () => {
+    mudarLargura(375);
+    const aoMostrar = vi.fn<(visiveis: readonly string[]) => void>();
+    await montar(aoMostrar);
+    expect(linhas()).toBe(10);
+    expect(mais()?.textContent).toContain("Carregar mais 10");
+    // A "página" da seleção em lote é o que está à vista.
+    expect(aoMostrar.mock.lastCall?.[0]).toHaveLength(10);
+    await clicar(mais());
+    expect(linhas()).toBe(20);
+  });
+
+  it("no computador continua de 50 em 50, e girar a tela acompanha", async () => {
+    await montar();
+    expect(linhas()).toBe(50);
+    expect(mais()?.textContent).toContain("Carregar mais 50");
+    await act(async () => mudarLargura(375));
+    expect(linhas()).toBe(10);
+  });
+});
+
+bloco("modulos/aya/ceder-lugar", () => {
+  /* A leitura da página: recua quando a rolagem para; volta só na conferência seguinte. */
+  let raiz: Root | null = null;
+  let embaixo: Element[] = [];
+  const original = Object.getOwnPropertyDescriptor(
+    document,
+    "elementsFromPoint",
+  );
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "elementsFromPoint", {
+      value: () => embaixo,
+      configurable: true,
+    });
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+    document.body.innerHTML = `<button id="salvar">Salvar</button><div id="raiz"></div>`;
+    embaixo = [];
+  });
+  afterEach(async () => {
+    await act(async () => raiz?.unmount());
+    raiz = null;
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+    if (original)
+      Object.defineProperty(document, "elementsFromPoint", original);
+    else Reflect.deleteProperty(document, "elementsFromPoint");
+    Reflect.deleteProperty(document.documentElement, "clientWidth");
+  });
+
+  function Arara({ ativo }: { ativo: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const recuo = usarLugarDaAya(window, ref, ativo);
+    return h("div", {
+      id: "arara",
+      "data-recuo": recuo ? `${recuo.lado} ${recuo.dx}` : "",
+      ref: (no: HTMLDivElement | null) => {
+        ref.current = no;
+        if (!no) return;
+        for (const [nome, valor] of Object.entries({
+          offsetLeft: 920,
+          offsetTop: 600,
+          offsetWidth: 56,
+          offsetHeight: 56,
+        }))
+          Object.defineProperty(no, nome, { value: valor, configurable: true });
+      },
+    });
+  }
+  const desenhar = (ativo: boolean) =>
+    act(async () => {
+      raiz ??= createRoot(definido(document.getElementById("raiz")));
+      raiz.render(h(Arara, { ativo }));
+    });
+  const passar = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const recuo = () => document.getElementById("arara")?.dataset.recuo;
+
+  it("recua com um botão embaixo e volta quando o lugar fica livre", async () => {
+    const salvar = definido(document.getElementById("salvar"));
+    salvar.getBoundingClientRect = () =>
+      ({ left: 860, top: 610, width: 110, height: 32 }) as DOMRect;
+    await desenhar(true);
+    await passar(200);
+    expect(recuo()).toBe("");
+
+    embaixo = [salvar];
+    window.dispatchEvent(new Event("scroll"));
+    await passar(200);
+    expect(recuo()).toBe("direita 52");
+
+    embaixo = [];
+    window.dispatchEvent(new Event("scroll"));
+    await passar(160);
+    expect(recuo()).toBe("direita 52");
+    await passar(1000);
+    expect(recuo()).toBe("");
+  });
+
+  it("com o painel aberto ou arrastada, não confere", async () => {
+    const salvar = definido(document.getElementById("salvar"));
+    salvar.getBoundingClientRect = () =>
+      ({ left: 860, top: 610, width: 110, height: 32 }) as DOMRect;
+    embaixo = [salvar];
+    await desenhar(false);
+    await passar(2000);
+    expect(recuo()).toBe("");
   });
 });
 
