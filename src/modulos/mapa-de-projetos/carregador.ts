@@ -21,7 +21,7 @@ import type {
   `corrigirCoordenada(lugar, latitude, longitude)`: o editor de coordenadas
   gravou a posição de um lugar; o cache passa a ter a nova (sem novo pedido).
 */
-import { aplicarCoordenada } from "../../lib/mapas/coordenadas-dos-projetos.ts";
+import { aplicarCoordenada } from "../../lib/mapas/aplicar-coordenada.ts";
 import { exigirSessao } from "../../lib/sessao/sessao";
 import { municipiosDaResposta } from "../../lib/visao-geral/visao-geral-da-area.ts";
 

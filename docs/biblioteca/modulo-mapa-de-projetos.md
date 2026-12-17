@@ -21,7 +21,8 @@ Indígena** ([[modulo-mapa-saude-indigena]]) e usa as mesmas peças: muda o que 
   lugares das vagas, as regras de `src/lib/mapas/coordenadas-dos-projetos.ts` e as RPCs
   `*_coordenada_mapa_projetos` (migration `20261002190000`).
 - `carregador.ts` — RPC `listar_municipios_das_vagas_da_area`, um pedido por área, cache de 5 min,
-  e a escolha da lista (sobrevive à troca de área).
+  e a escolha da lista (sobrevive à troca de área). Vai no pacote de entrada (a Visão geral o usa):
+  importe dele só `src/lib/mapas/aplicar-coordenada.ts`, nunca as regras do editor.
 - `mapa-de-projetos.css` — cores dos projetos (`--series-1…6`), filtro e grupos; o resto é `.mapa-si-*`.
 
 ## Regras comuns aos dois mapas (e onde estão)
