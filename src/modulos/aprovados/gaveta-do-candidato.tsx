@@ -141,6 +141,9 @@ export function GavetaDoCandidato({
           <GradeDeKv rotulo="Dados do candidato na lista">
             <Kv rotulo="Cargo">{candidato.cargo}</Kv>
             <Kv rotulo="Código da vaga">{candidato.codigo_vaga}</Kv>
+            <Kv rotulo="Código do candidato">
+              {texto(candidato.codigo_candidato)}
+            </Kv>
             <Kv rotulo="Modalidade">
               {modalidadeSemAspas(candidato.modalidade)}
             </Kv>

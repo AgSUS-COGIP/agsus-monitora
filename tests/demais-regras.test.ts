@@ -1188,6 +1188,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     "Nota",
     "Candidato",
     "Modalidade",
+    "Código do Candidato",
   ];
   const valores = [
     "VG-01",
@@ -1196,6 +1197,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     "87,50",
     "Ana & José",
     "Ampla concorrência",
+    "998877",
   ];
   type Linha = readonly unknown[];
 
@@ -1215,6 +1217,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     nota: 87.5,
     nome: "Ana & José",
     modalidade: "Ampla concorrência",
+    codigo_candidato: "998877",
   };
   const arquivo = (arquivos: readonly ArquivoDoZip[]) =>
     new File([zipSemCompressao(arquivos)], "aprovados.xlsx");
@@ -1254,6 +1257,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         "nota",
         "nome",
         "modalidade",
+        "codigo_candidato",
       ]);
       // Um cabeçalho extra não pode resolver uma propriedade herdada do objeto de aliases.
       expect(normalizeApprovedHeaders(["CONSTRUCTOR"])).toEqual([
@@ -1273,7 +1277,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     );
     it("segue o relacionamento para outra folha e lê strings compartilhadas", async () => {
       const todos = [...cabecalhos, ...valores];
-      const xml = `<worksheet><sheetData>${[0, 1].map((n) => `<row>${Array.from({ length: 6 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${n + 1}" t="s"><v>${n * 6 + i}</v></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
+      const xml = `<worksheet><sheetData>${[0, 1].map((n) => `<row>${Array.from({ length: 7 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${n + 1}" t="s"><v>${n * 7 + i}</v></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
       const f = arquivo([
         {
           nome: "xl/workbook.xml",
@@ -1298,13 +1302,20 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
       segunda[3] = "0";
       segunda[4] = "Bia";
       segunda[2] = "2";
+      segunda[6] = "998878";
       expect(
         await readApprovedWorkbook(
           planilha([cabecalhos, valores, [], segunda]),
         ),
       ).toEqual([
         esperado,
-        { ...esperado, classificacao: 2, nota: 0, nome: "Bia" },
+        {
+          ...esperado,
+          classificacao: 2,
+          nota: 0,
+          nome: "Bia",
+          codigo_candidato: "998878",
+        },
       ]);
     });
     it("célula e linha vazias com formatação (`<c …/>`, `<row …/>`) não engolem as vizinhas", async () => {
@@ -1336,7 +1347,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     it("recusa colunas ausentes e arquivo sem candidatos", async () => {
       await expect(
         readApprovedWorkbook(planilha([cabecalhos.slice(0, -1), valores])),
-      ).rejects.toThrow(/Colunas obrigatórias ausentes: modalidade/);
+      ).rejects.toThrow(/Colunas obrigatórias ausentes: codigo_candidato/);
       await expect(
         readApprovedWorkbook(planilha([cabecalhos])),
       ).rejects.toThrow(/Nenhum candidato válido/);
@@ -1377,7 +1388,11 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
       const lida = await readApprovedWorkbook(
         planilha([
           cabecalhos,
-          [...valores.slice(0, 5), '"Ampla concorrência", "Pretos e pardos"'],
+          [
+            ...valores.slice(0, 5),
+            '"Ampla concorrência", "Pretos e pardos"',
+            "998877",
+          ],
         ]),
       );
       expect(lida[0]?.modalidade).toBe("Ampla concorrência; Pretos e pardos");
@@ -1401,6 +1416,40 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         "183828.5",
       ]);
     });
+    it("codigo_candidato é obrigatório, tem apelidos e perde o .0; em branco ou CPF é recusado", async () => {
+      expect(
+        normalizeApprovedHeaders(["Código do Candidato", "Código"]),
+      ).toEqual(["codigo_candidato", "codigo_vaga"]);
+      expect(
+        await readApprovedWorkbook(
+          planilha([cabecalhos, [...valores.slice(0, 6), "998877.0"]]),
+        ),
+      ).toEqual([esperado]);
+      await expect(
+        readApprovedWorkbook(
+          planilha([cabecalhos, valores, [...valores.slice(0, 6), " "]]),
+        ),
+      ).rejects.toThrow(
+        /^Linha 3: campos obrigatórios vazios: codigo_candidato/,
+      );
+      const r = validateApprovedRows([
+        { ...esperado, codigo_candidato: "000.000.000-00" },
+      ]);
+      expect(r.errors[0]).toMatch(/codigo_candidato deve ter/);
+    });
+    it("o código só repete em outra vaga ou modalidade", () => {
+      const linha = { ...esperado, codigo_candidato: "10" };
+      const r = validateApprovedRows([
+        linha,
+        { ...linha, codigo_vaga: "VG-02" },
+        { ...linha, modalidade: "PCD" },
+        linha,
+      ]);
+      expect(r.rows).toHaveLength(3);
+      expect(r.errors).toEqual([
+        "Linha 5: codigo_candidato repetido na mesma vaga e modalidade (linha 2).",
+      ]);
+    });
     /*
     O Excel não grava linha vazia: `<row r="7">` logo depois de `<row r="3">`.
     O erro contava as linhas pela posição no XML e mandava a pessoa corrigir
@@ -1420,7 +1469,10 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
           folhaNumerada([
             [1, cabecalhos],
             [2, valores],
-            [3, [...valores.slice(0, 2), "2", ...valores.slice(3)]],
+            [
+              3,
+              [...valores.slice(0, 2), "2", ...valores.slice(3, 6), "998878"],
+            ],
             [7, [...valores.slice(0, 2), "3", "abc", ...valores.slice(4)]],
           ]),
         ),
@@ -1432,11 +1484,25 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         folhaNumerada([
           [3, cabecalhos],
           [4, valores],
-          [6, [...valores.slice(0, 2), "2", nota, ...valores.slice(4)]],
+          [
+            6,
+            [
+              ...valores.slice(0, 2),
+              "2",
+              nota,
+              ...valores.slice(4, 6),
+              "998878",
+            ],
+          ],
         ]);
       expect(await readApprovedWorkbook(xlsx("70"))).toEqual([
         esperado,
-        { ...esperado, classificacao: 2, nota: 70 },
+        {
+          ...esperado,
+          classificacao: 2,
+          nota: 70,
+          codigo_candidato: "998878",
+        },
       ]);
       await expect(readApprovedWorkbook(xlsx("abc"))).rejects.toThrow(
         /^Linha 6: nota deve ser numérica/,
