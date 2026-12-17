@@ -26,6 +26,7 @@ const UUID =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const RESPOSTA_CURTA =
   /^(sim|n[ãa]o|s|n|não se aplica|ampla( concorrência)?|pcd|\d{1,3}([.,]\d{1,2})?)$/i;
+const FORMATO_DE_CPF = /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g;
 /* Chaves da automação que só cuidam do próprio banco: seguem como estão. */
 const CHAVES_SEM_ROBO = new Set(["paineis", "manutencao", "kpis_do_edital"]);
 /* No JSON, `nome` é de pessoa, menos dentro destas listas. */
@@ -133,7 +134,12 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     if (!ano) return null;
     const r = resumo("nascimento", String(original));
     const mes = String((r[0] % 12) + 1).padStart(2, "0");
-    return `${ano}-${mes}-${String((r[1] % 28) + 1).padStart(2, "0")}`;
+    const data = (dia) => `${ano}-${mes}-${String(dia + 1).padStart(2, "0")}`;
+    const dia = r[1] % 28;
+    // O sorteio pode cair na data verdadeira: aí vale o dia seguinte.
+    return String(original).startsWith(data(dia))
+      ? data((dia + 1) % 28)
+      : data(dia);
   }
 
   function uuid(original) {
@@ -151,9 +157,16 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   }
 
   const trocarUuids = (texto) => texto.replace(UUID, uuid);
-  /** Texto que fica: só identificador e e-mail são trocados dentro dele. */
+  /**
+   * Texto que fica: só identificador, e-mail e CPF com pontuação são trocados dentro dele. O
+   * CPF vira zeros: é o exemplo no enunciado de uma pergunta ("Ex: …").
+   */
   const manterTexto = (texto) =>
-    trocarUuids(texto).replace(ENDERECO_DE_EMAIL, (e) => email(e));
+    trocarUuids(texto)
+      .replace(ENDERECO_DE_EMAIL, (e) => email(e))
+      .replace(FORMATO_DE_CPF, (c) =>
+        /\D/.test(c) ? c.replace(/\d/g, "0") : c,
+      );
 
   /** Regra ou modelo do sistema: fica igual, menos os identificadores. */
   function config(valor) {
@@ -161,7 +174,7 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     if (Array.isArray(valor)) return valor.map(config);
     if (valor && typeof valor === "object")
       return Object.fromEntries(
-        Object.entries(valor).map(([k, v]) => [trocarUuids(k), config(v)]),
+        Object.entries(valor).map(([k, v]) => [manterTexto(k), config(v)]),
       );
     return valor;
   }
@@ -173,7 +186,7 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     if (valor && typeof valor === "object")
       return Object.fromEntries(
         Object.entries(valor).map(([k, v]) => [
-          trocarUuids(k),
+          manterTexto(k),
           json(v, k, v && typeof v === "object" ? "" : lista),
         ]),
       );
@@ -198,7 +211,8 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   function resposta(valor) {
     if (!valor || typeof valor !== "object" || Array.isArray(valor)) return {};
     return Object.fromEntries(
-      Object.entries(valor).map(([pergunta, r]) => {
+      Object.entries(valor).map(([chave, r]) => {
+        const pergunta = manterTexto(chave);
         if (r === null || typeof r === "boolean") return [pergunta, r];
         const texto = String(r).trim();
         return [
@@ -282,12 +296,12 @@ export function criarAnonimizador(chave = randomBytes(32)) {
    * Devolve o tipo do que achou (nunca o valor) ou null.
    */
   function vazamento(textoDaLinha) {
-    for (const achado of textoDaLinha.matchAll(
-      /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g,
-    ))
+    for (const [achado] of textoDaLinha.matchAll(FORMATO_DE_CPF)) {
+      const numero = digitos(achado);
+      if (/^0+$/.test(numero)) continue;
       // O CPF fictício sai só com dígitos: um com pontuação é sempre de verdade.
-      if (/\D/.test(achado[0]) || vistos.cpfs.has(digitos(achado[0])))
-        return "cpf";
+      if (achado !== numero || vistos.cpfs.has(numero)) return "cpf";
+    }
     for (const achado of textoDaLinha.matchAll(ENDERECO_DE_EMAIL))
       if (!achado[0].endsWith("@exemplo.invalid")) return "e-mail";
     return temNomeReal(textoDaLinha) ? "nome" : null;

@@ -4088,6 +4088,42 @@ bloco("copia-anonima", () => {
     expect(conferir(NOME)).toBe("nome");
   });
 
+  it("a data de nascimento nunca sai igual, nem por sorteio", () => {
+    const colunas = [
+      { nome: "DT_NASCIMENTO", tipo: "date", limite: null, gerada: false },
+    ];
+    const original = "1984-03-17";
+    const iguais = Array.from({ length: 5000 }, () =>
+      criarAnonimizador().linha("public.TB_EMPREGARE_CANDIDATO", colunas, {
+        DT_NASCIMENTO: original,
+      }),
+    ).filter(({ DT_NASCIMENTO: nova }) => nova === original);
+    expect(iguais).toEqual([]);
+  });
+
+  it("o exemplo de CPF no enunciado da pergunta vira zeros; um CPF de verdade para a cópia", () => {
+    const a = criarAnonimizador();
+    const colunas = [
+      {
+        nome: "DS_COLUNA_ORIGINAL",
+        tipo: "jsonb",
+        limite: null,
+        gerada: false,
+      },
+    ];
+    const nova = a.linha("public.TB_EMPREGARE_CANDIDATO", colunas, {
+      DS_COLUNA_ORIGINAL: {
+        "Pergunta 9 - Número do CPF: Ex: 123.456.789-00": "987.654.321-00",
+      },
+    });
+    expect(nova.DS_COLUNA_ORIGINAL).toEqual({
+      "Pergunta 9 - Número do CPF: Ex: 000.000.000-00":
+        "Texto fictício para demonstração.",
+    });
+    expect(a.vazamento(JSON.stringify(nova))).toBeNull();
+    expect(a.vazamento("CPF 987.654.321-00")).toBe("cpf");
+  });
+
   it("no resultado, modalidade fica, título vira texto e só a pessoa troca de nome", () => {
     const a = criarAnonimizador();
     const colunas = [
