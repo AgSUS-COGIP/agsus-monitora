@@ -285,7 +285,7 @@ import { criarEstadoDaSaude } from "../src/componentes/saude-das-cargas/estado.t
 import vm from "node:vm";
 import {
   quandoFoi,
-  textoDaConferencia,
+  textoDaAtualizacao,
 } from "../src/lib/conferencias/texto-da-conferencia.ts";
 import { NOVIDADES, novidadesVisiveis } from "../src/lib/base/novidades.ts";
 import {
@@ -7165,15 +7165,47 @@ bloco("saude-das-cargas", () => {
       ).toBeNull();
     });
 
-    it("robô da Empregare sem prazo: só roda quando alguém pede, nunca fica atrasado", () => {
-      const domingo = new Date("2026-10-04T15:00:00Z");
-      const umMesAntes = new Date("2026-09-02T09:40:00Z").toISOString();
-      const s = comRobo(
-        [{ inicio: umMesAntes, fim: umMesAntes, situacao: "CONCLUIDA" }],
-        domingo,
+    it("robô da Empregare: atrasado com mais de 7 dias sem uma carga que trouxe candidatos", () => {
+      const hoje = new Date("2026-12-14T15:00:00Z");
+      const dias = (n) => new Date(hoje.getTime() - n * 864e5).toISOString();
+      const carga = (n, linhas, situacao = "CONCLUIDA") => ({
+        inicio: dias(n),
+        fim: dias(n),
+        situacao,
+        linhas,
+      });
+      const robo = (execucoes) =>
+        normalizarSaude({ ...PAYLOAD, empregare: execucoes }, hoje)
+          .grupos.find((g) => g.id === "robos")
+          .cargas.find((c) => c.id === "empregare");
+
+      // Seis dias atrás, com candidatos: em dia.
+      expect(robo([carga(6, 7726)])).toMatchObject({
+        situacao: "em_dia",
+        prazoMin: 7 * 24 * 60,
+      });
+      // Oito dias: atrasado (de 15/10 a 14/12/2026 a tela dizia "em dia").
+      expect(robo([carga(8, 7726)]).situacao).toBe("atrasada");
+      // A execução sem linhas (Só anexos) termina bem, mas não renova o prazo:
+      // conta a de 60 dias atrás, que trouxe os candidatos.
+      const semLinhas = robo([carga(55, 0), carga(60, 7726)]);
+      expect(semLinhas.situacao).toBe("atrasada");
+      expect(semLinhas.idadeMin).toBe(60 * 24 * 60);
+      // Só execuções sem linhas entre as últimas: atrasado.
+      expect(robo([carga(1, 0)]).situacao).toBe("atrasada");
+      // Falha e nunca rodou continuam como antes.
+      expect(robo([carga(1, 0, "FALHOU"), carga(2, 50)]).situacao).toBe(
+        "falhou",
       );
-      const robo = visaoSimples(s).linhas.find((l) => l.id === "empregare");
-      expect(robo.situacao).toBe("em_dia");
+      expect(robo([]).situacao).toBe("nunca");
+      // Na visão simples, a linha vai para a atenção e explica o prazo.
+      const linha = visaoSimples(
+        normalizarSaude({ ...PAYLOAD, empregare: [carga(60, 7726)] }, hoje),
+      ).linhas.find((l) => l.id === "empregare");
+      expect(linha.situacao).toBe("atrasada");
+      expect(linha.explicacao).toContain(
+        "mais de 7 dias sem trazer candidatos",
+      );
     });
   });
 
@@ -7769,10 +7801,10 @@ bloco("service-worker-policy", () => {
 });
 
 bloco("texto-da-conferencia", () => {
-  /* A hora no topo das telas de carga: conferência (a carga rodou) e mudança (o dado mudou). */
+  /* A data no topo das telas: a leitura ou conferência e a mudança do dado. */
   const agora = new Date("2026-10-05T12:55:00Z"); // 09:55 em Brasília
 
-  describe("texto da conferência", () => {
+  describe("texto da atualização, um formato só", () => {
     it("hoje mostra só a hora; outro dia, dia e hora (Brasília)", () => {
       expect(quandoFoi("2026-10-05T12:32:00Z", agora)).toBe("às 09:32");
       expect(quandoFoi("2026-10-04T16:05:00Z", agora)).toBe("em 04/10, 13:05");
@@ -7782,32 +7814,39 @@ bloco("texto-da-conferencia", () => {
 
     it("conferido hoje e mudança antes: os dois, a carga não parou", () => {
       expect(
-        textoDaConferencia({
-          conferidoEm: "2026-10-05T12:32:00Z",
+        textoDaAtualizacao({
+          em: "2026-10-05T12:32:00Z",
           mudancaEm: "2026-10-04T16:05:00Z",
           agora,
         }),
-      ).toBe("Conferido às 09:32 · última mudança em 04/10, 13:05");
+      ).toBe("Atualizado às 09:32 · última mudança em 04/10, 13:05");
     });
 
     it("só um dos dois, ou nenhum", () => {
+      expect(textoDaAtualizacao({ em: "2026-10-04T16:43:00Z", agora })).toBe(
+        "Atualizado em 04/10, 13:43",
+      );
       expect(
-        textoDaConferencia({ conferidoEm: "2026-10-04T16:43:00Z", agora }),
-      ).toBe("Conferido em 04/10, 13:43");
-      expect(
-        textoDaConferencia({ mudancaEm: "2026-10-05T12:00:00Z", agora }),
+        textoDaAtualizacao({ mudancaEm: "2026-10-05T12:00:00Z", agora }),
       ).toBe("Atualizado às 09:00");
-      expect(textoDaConferencia({ agora })).toBeNull();
+      expect(textoDaAtualizacao({ agora })).toBeNull();
     });
 
-    it("mudança depois da conferência (dado novo ainda não conferido): só a conferência", () => {
+    it("mudança depois da conferência (dado novo ainda não conferido) ou no mesmo minuto: só a conferência", () => {
       expect(
-        textoDaConferencia({
-          conferidoEm: "2026-10-05T12:00:00Z",
+        textoDaAtualizacao({
+          em: "2026-10-05T12:00:00Z",
           mudancaEm: "2026-10-05T12:30:00Z",
           agora,
         }),
-      ).toBe("Conferido às 09:00");
+      ).toBe("Atualizado às 09:00");
+      expect(
+        textoDaAtualizacao({
+          em: "2026-10-05T12:00:30Z",
+          mudancaEm: "2026-10-05T12:00:00Z",
+          agora,
+        }),
+      ).toBe("Atualizado às 09:00");
     });
   });
 });

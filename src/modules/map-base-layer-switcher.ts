@@ -1,3 +1,4 @@
+import { cantoDoControle } from "../lib/mapas/controles-fora-do-mapa.ts";
 import { envolverFabricaDoLeaflet } from "../lib/mapas/fabrica-do-leaflet.ts";
 import {
   azulejoDoRecuo,
@@ -403,7 +404,9 @@ function enhanceMap(L: LeafletDoSeletor, mapa: MapaComSeletor): MapaPronto {
 function addSwitcherControl(L: LeafletDoSeletor, map: MapaPronto) {
   if (map.__agsusBaseLayerControl) return;
 
-  const control = L.control({ position: "topleft" });
+  const control = L.control({
+    position: cantoDoControle(map, "topleft"),
+  });
   control.onAdd = () => {
     const container = L.DomUtil.create(
       "div",
@@ -692,7 +695,7 @@ function dispatchFallback(map: MapaComSeletor) {
   "Mapa DSEIs" e os outros no "Mapa"; o "Mapa DSEIs" guardado vale só onde o
   mapa o oferece.
 */
-function readStoredMode(aceitaSimples = false): ModoDoFundo {
+export function readStoredMode(aceitaSimples = false): ModoDoFundo {
   const padrao = aceitaSimples ? MODO_SIMPLES : MODE_MAP;
   try {
     const guardado = localStorage.getItem(STORAGE_KEY);

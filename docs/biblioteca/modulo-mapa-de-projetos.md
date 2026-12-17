@@ -21,7 +21,8 @@ Indígena** ([[modulo-mapa-saude-indigena]]) e usa as mesmas peças: muda o que 
   lugares das vagas, as regras de `src/lib/mapas/coordenadas-dos-projetos.ts` e as RPCs
   `*_coordenada_mapa_projetos` (migration `20261002190000`).
 - `carregador.ts` — RPC `listar_municipios_das_vagas_da_area`, um pedido por área, cache de 5 min,
-  e a escolha da lista (sobrevive à troca de área).
+  e a escolha da lista (sobrevive à troca de área). Vai no pacote de entrada (a Visão geral o usa):
+  importe dele só `src/lib/mapas/aplicar-coordenada.ts`, nunca as regras do editor.
 - `mapa-de-projetos.css` — cores dos projetos (`--series-1…6`), filtro e grupos; o resto é `.mapa-si-*`.
 
 ## Regras comuns aos dois mapas (e onde estão)
@@ -43,7 +44,7 @@ Indígena** ([[modulo-mapa-saude-indigena]]) e usa as mesmas peças: muda o que 
 - Bolhas no mesmo pixel: leque com traço até o ponto real (`criarLeque`, `leaflet.ts`).
 - Dica e popup: `ligarDicaEPopup`, `manterDicasDentroDoMapa`/`opcoesDoPopup`
   (`src/lib/mapas/dica-dentro-do-mapa.ts`).
-- Legenda: `LegendaFlutuante` (começa recolhida, `legenda.tsx`).
+- Legenda: `LegendaDoMapa` (faixa embaixo do mapa, `legenda.tsx`).
 - Lista lateral: total, esqueleto, vazio em uma linha; id `<mapa>-painel-lateral` (`ListaDoMapa`).
 - Filtros da Visão geral: as linhas recortadas e `temRecorte` da página.
 - Celular e tema escuro: o CSS `.mapa-si-*` (`mapa-saude-indigena.css`).

@@ -126,6 +126,7 @@ function mapaDasVagas(valor: unknown): ConfiguracaoDaConvocacao["vagas"] {
         imediatas: Number(vaga.imediatas) || 0,
         manual: vaga.manual === true,
         quadro: quadroDaConfiguracao(vaga.quadro),
+        fila: text(vaga.fila),
       },
     ]),
   );
@@ -157,26 +158,39 @@ export function modeloDoEdital(
   A regra de precedência num sítio só:
 
     quadro manual da vaga  >  derivado do total da vaga  >  derivado do padrão
+
+  A vaga que entra na fila de outra (lista dividida por modalidade) segue a
+  principal: é ela que diz as imediatas e o quadro da fila única. Quem conta as
+  vagas de cada vaga (a Classificação) passa `seguirFila: false`.
 */
 export function configuracaoDaVaga(
   configs: ConfiguracoesDaConvocacao | null | undefined,
   modelos: ModelosDaConvocacao | null | undefined,
   editalId: unknown,
   codigoVaga: unknown,
+  { seguirFila = true }: { seguirFila?: boolean } = {},
 ): {
   proporcionalidade: boolean;
   quadro: Record<string, number>;
   modelo: ModeloDaConvocacao;
+  fila: string;
 } {
   const config = configs?.get(String(editalId));
   const modelo = modeloDoEdital(configs, modelos, editalId);
   if (!config)
-    return { proporcionalidade: true, quadro: quadroVazio(modelo), modelo };
-  const vaga = config.vagas.get(text(codigoVaga));
+    return {
+      proporcionalidade: true,
+      quadro: quadroVazio(modelo),
+      modelo,
+      fila: "",
+    };
+  const propria = config.vagas.get(text(codigoVaga));
+  const fila = propria?.fila || "";
+  const vaga = fila && seguirFila ? config.vagas.get(fila) : propria;
   const quadro = vaga?.manual
     ? normalizarQuadro(vaga.quadro, modelo)
     : derivarQuadro(vaga ? vaga.imediatas : config.padraoImediata, modelo);
-  return { proporcionalidade: config.proporcionalidade, quadro, modelo };
+  return { proporcionalidade: config.proporcionalidade, quadro, modelo, fila };
 }
 
 // ── Formulário do edital ─────────────────────────────────────────────────
@@ -250,6 +264,7 @@ export function rascunhoDoFormulario(
           : (config?.padraoImediata ?? 0),
         manual: guardada?.manual === true,
         quadro: { ...(guardada?.quadro || {}) },
+        fila: guardada?.fila || "",
       };
     }),
   };
@@ -278,6 +293,7 @@ export function argumentosDaConfiguracao(formulario: FormularioDaConvocacao) {
       imediatas: vaga.imediatas,
       manual: vaga.manual,
       quadro: vaga.quadro || {},
+      fila: vaga.fila || null,
     })),
   };
 }

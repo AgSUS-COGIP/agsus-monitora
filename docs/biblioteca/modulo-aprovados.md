@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-25
+atualizado: 2026-12-17
 ---
 
 # Módulo: Lista de aprovados
@@ -26,14 +26,18 @@ lista importada e a data, e "Ver nota e classificação na Classificação").
 
 **Ativos e Histórico** (19/11/2026, abas Aprovados e Resumo por cargo): a lista de trabalho
 (**Ativos**, o padrão) tem os candidatos de lista ativa; a lista inativa e a de edital cancelado ou
-desativado (pelo status das linhas do monitoramento) ficam no **Histórico**, a um clique. O edital
+desativado (pelo status das linhas do monitoramento) ficam no **Histórico**, a um clique. Desde
+09/12/2026, "Cancelar edital" (Editais, [[modulo-editais]]) retira a lista vigente: ela deixa de
+vir do banco e não aparece nem no Histórico (fica guardada; desfazer o cancelamento a devolve), e o
+banco recusa lista nova para edital cancelado (importar ou publicar dá "Edital cancelado"). O edital
 **concluído** fica nos Ativos: é a lista dele que está em convocação (com a regra de Editais, em
 23/11/2026 os 85 editais foram para o Histórico e os Ativos ficaram vazios) (`AtivosEHistorico`, com a
 contagem de editais por situação; a vista volta no F5). O filtro de Edital, os indicadores, a
 contagem e a exportação partem da vista; trocar de vista recomeça os filtros. Um pedido de filtro
-(faixa das etapas, Visão geral) de um edital do Histórico abre o Histórico nele. A Convocação, o
-sub judice e os modais seguem com a área inteira. Regra: `src/lib/aprovados/ativos-e-historico-dos-aprovados.ts`.
-Na aba Aprovados, o controle diz **Listas ativas N · Inativas N · Todas N** (contagem de listas,
+(faixa das etapas, Visão geral) de um edital do Histórico abre o Histórico nele. Desde 15/12/2026 a aba Convocação segue o mesmo recorte
+(antes misturava as listas inativas e deixava marcá-las para convocar); o sub judice e os modais
+seguem com a área inteira. Regra: `src/lib/aprovados/ativos-e-historico-dos-aprovados.ts`.
+Nas abas Aprovados e Convocação, o controle diz **Listas ativas N · Inativas N · Todas N** (contagem de listas,
 como "Ativo / Inativo / Todos" do painel de Análises); Todas junta as duas. O recorte vai para o
 endereço (`?listas=inativas`, `?listas=todas`; sem o parâmetro, as ativas) e o link abre nele.
 A aba e o tipo da Central de convocações também (`?aba=convocacao&tipo=entrevista`; o padrão,
@@ -89,8 +93,9 @@ central-de-convocacoes.tsx  bloco Convocações no topo da aba Convocação (#58
                             agenda dos convocados do edital, só leitura (`AgendaDoEdital`, a mesma
                             do passo 4 de Preparar; sem agenda, estado vazio), com "Editar na
                             Classificação › Agenda" só para quem vê a Classificação
-aba-convocacao.tsx          KPIs (A convocar, Convocados…), escolha para a carta, "Escolher os a
-                            convocar", Exportar CSV, uma tabela por vaga
+aba-convocacao.tsx          KPIs (os da aba Aprovados no recorte da aba, que filtram a Situação,
+                            mais Cadastro de reserva; desde 15/12/2026), escolha para a carta,
+                            "Escolher os a convocar", Exportar CSV, uma tabela por vaga
 partes.tsx                  selo de status, nome que abre a gaveta, ações, paginação, CampoEditavel
 modais.tsx                  status (Convocado pede a data), anexos, sub judice
 status-em-lote.tsx          "Mudar status" da seleção da aba Aprovados (status em lote)
@@ -104,6 +109,10 @@ formulario-de-convocacao.tsx, editor-de-modelo.tsx, previa-da-convocacao.tsx  co
                             convocação (modelo de reserva de vagas)
 carta-de-convocacao/        estado.ts (modelos, versão, inativar, emitir SEI/DOCX/PDF registrando
                             uma vez por carta), modal-da-carta.tsx, modelos-da-carta.tsx, carta.css
+documentos/                 lista de aprovados e lista de convocados para o SEI e a publicação:
+                            modal-do-documento.tsx (na janela "Como fica no SEI" da Classificação,
+                            classificacao/janela-do-documento.tsx) e estado.ts (registro no banco →
+                            Copiar para o SEI, DOCX ou PDF)
 pendencias/                 aba Pendências (migration 20261026190000; detecção em
                             scripts/aprovados/pendencias.py; regras em src/lib/aprovados/pendencias-do-edital.ts)
 exportacao/                 "Exportar" da aba Aprovados: modal-da-exportacao.tsx, exportar.ts
@@ -140,6 +149,16 @@ e por quê (`src/lib/aprovados/status-em-lote-dos-aprovados.ts`); o banco repete
 filtro usam `statusEfetivo`, a Convocação usa `statusNaFila`. Regra versão 2 (16/11/2026,
 migration `20261116170000`): quando a convocação não decide, vale a única linha com a admissão
 conciliada com o RH (motivo `ADMISSAO_NO_RH`); só fica ambíguo se nenhuma ou mais de uma tiver.
+
+## Código do candidato
+
+Desde 17/12/2026 (migration `20261217200000`) a linha guarda o código na Empregare
+(`TB_CANDIDATO_APROVADO."CO_CANDIDATO_EMPREGARE"`), que aparece na gaveta. Vem da coluna
+`codigo_candidato` do XLSX, **obrigatória** como as outras (a trava é da tela: em branco, a planilha é recusada), ou, na lista publicada da Classificação, da análise (`id_origem`); quem casa
+numa troca mantém o que tinha. Na planilha, repetir só vale em outra vaga ou modalidade. No casamento
+(forma `CODIGO`), vale antes do nome e só com o mesmo nome; código e nome em desacordo não casam e,
+com status ou homônimo, vão para a revisão. As listas de antes ficam sem código até a carga do legado.
+É a chave do futuro robô dos dados dos aprovados.
 
 ## Exportar a lista (issue #583)
 
@@ -217,11 +236,73 @@ Campos: {NOME}, {CPF} (sempre mascarado; a lista não guarda CPF, sai em branco 
 {CARGO}, {VAGA}, {LOTACAO} / {LOTAÇÃO/UNIDADE}, {UNIDADE}, {EDITAL}, {POSICAO}, {MODALIDADE},
 {DATA_LIMITE}, {LOCAL}, {DOCUMENTOS} (sozinho na linha vira lista), {CONTATO} e {DATA}.
 
+## Lista de aprovados e de convocados para o SEI
+
+Pedido da coordenação (12/2026), para os comunicados no SEI e as publicações. "Lista para o SEI"
+(aba Aprovados) e "Lista de convocados" (aba Convocação, ao lado da carta), só para Editor em
+Aprovados. O documento é um `DocumentoOficial` da Classificação, montado por
+`src/lib/aprovados/documentos/documentos-para-publicacao.ts` e saído pelos mesmos geradores
+(`htmlParaSei`, `textoParaSei`, `paginaDaPrevia`, `gerarDocxOficial`):
+
+- **Aprovados**: um bloco por vaga ("VAGA cód - CARGO - N VAGAS (1 AC, 1 PP)"), a Classificação
+  Geral (uma pessoa por nome na vaga; a modalidade só se alguém concorre a cota) e uma tabela por
+  cota com gente. A situação (vagas imediatas ou cadastro reserva) é a da ordem de convocação com
+  status e contratação zerados: o resultado publicado, não o de hoje.
+- **Convocados**: os escolhidos na Convocação ou os convocados num período (data da convocação),
+  em uma tabela (Nº, nome, vaga, modalidade, classificação, data limite), na **ordem de
+  convocação** da aba (`ordemDeConvocacao`, com a lista vigente do edital; vagas juntadas numa
+  fila saem juntas), e não na da classificação geral (corrigido em 15/12/2026); ou, na escolha
+  "Ordem da lista", **na ordem em que foram chamados** (`ordenarPelaChamada`: dia da convocação,
+  hora da carta e, no empate, a fila; 15/12/2026), ou **organizada à mão** (`ordem-na-mao.tsx`:
+  posição, setas ou arrastar; vale só para a janela). Quando todos têm a mesma data e nenhum
+  horário os diferencia, a janela avisa (`chamadasTemOrdem`). A data limite parte do prazo do modelo da carta.
+- Sub judice com "*" e a nota abaixo da tabela.
+- Painel com as abas Dados, Textos e Colunas, como na Classificação. A aba Colunas é o mesmo
+  `colunas-do-documento.tsx`, e as regras ficam em `src/lib/classificacao/colunas-do-documento.ts`,
+  com as chaves APROVADOS e CONVOCADOS: Classificação e Nome são obrigatórias e a Modalidade só
+  sai na Classificação Geral de vaga com cota.
+- **Salvar no edital** (Editor em Aprovados): os campos (edital, processo, unidade, autoridade,
+  local), os textos e as colunas ficam na regra de classificação do edital, onde a Classificação
+  guarda os dela, como versão nova com motivo automático. Os textos e as colunas vão nas chaves
+  APROVADOS e CONVOCADOS; os campos são comuns às publicações do edital. A janela abre com o que
+  está salvo (`obter_documento_aprovados`) e grava com `salvar_documento_aprovados` (migration
+  `20261214160000`), e o botão fica desligado se o edital não tem regra. A data não se salva: cada
+  emissão tem a sua. PT409 se a regra mudou: a janela lê a versão nova e põe por cima só o que se
+  mudou nela (`juntarComOSalvo`, 16/12/2026; antes o rascunho inteiro revertia o do colega). Parte
+  que os dois mudaram fica com o valor salvo, e o aviso deixa usar o desta janela. Se a versão nova
+  não carrega, salvar e as saídas param até "Recarregar".
+
+Registro antes de cada saída: `registrar_documento_aprovados` (migration `20261214120000`) grava em
+`TL_EXPORTACAO_APROVADO` (conteúdo APROVADOS ou CONVOCADOS; formato SEI, DOCX ou PDF), confere que
+os candidatos são da lista vigente do edital (na de aprovados, a lista inteira) e diz se o edital é
+de treinamento (o documento leva a marca).
+
 ## Convocação e contratos (tudo em TypeScript)
 
 - Configuração: `src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts`, `aprovados/carta-de-convocacao/configuracao-de-convocacao.ts`; tipos em
   `aprovados/carta-de-convocacao/tipos-da-configuracao-de-convocacao.ts` (reusados pela Classificação). Precedência: quadro manual
   da vaga > total da vaga > padrão do edital; resposta malformada avisa e preserva os mapas.
+- Fila única (lista dividida por modalidade, 15/12/2026, migration `20261215120000`):
+  `TB_VAGA_IMEDIATA."CO_VAGA_FILA"` diz a vaga principal em cuja fila a vaga entra (coluna "Fila"
+  da etapa 5; um nível só, conferido em `salvar_configuracao_convocacao`). `configuracaoDaVaga`
+  devolve `fila` e o quadro da principal; `montarListaDeConvocacao` agrupa pela principal e junta
+  quem está nas duas listas (mesmo nome e mesma nota: uma linha, modalidades somadas, a linha com
+  status). A Classificação conta por vaga (`seguirFila: false`). Os filtros de cargo da aba
+  Convocação e do Resumo por cargo recortam depois da fila, não antes.
+- Cadastro de reserva (16/12/2026): depois das vagas imediatas, a intercalada (`proporcional`; 97/2025
+  e 05/2026) segue os percentuais contando a cota das imediatas (`reservaProporcional`, item 5.2.4.1
+  do 97/2025); MGI e AgSUS seguem a própria série; posições publicadas (FCC) ainda repetem o quadro
+  imediato. O status não muda os números da ordem.
+- Quem já foi contratado (16/12/2026): "Contratado em outra lista" só tira da fila o repetido no mesmo
+  edital (`repetidosNoEdital`: matrícula ou nome de uma linha Contratado/Migração); quem é de
+  outro edital continua na fila, com "em outro edital" no selo.
+- "Contratado em outro edital" (migration `20261216150000`) é o status próprio de quem já trabalha na
+  AgSUS por outro edital: não conta nos contratados, fica na fila, não trava a linha
+  (`statusDePassagem`, como o Convocado), entra no lote com a matrícula que houver e a carta o marca
+  como Convocado. A migration não troca ninguém: a equipe separa as linhas antigas.
+- Vaga de quem saiu (`repassarVagas`): vai para quem já foi chamado da reserva e,
+  sem ele, para o mais bem classificado que a disputa, não para o
+  próximo da ordem (05/2026, 5.9); a numeração não muda.
 - Convocação: `aprovados/tipos-da-lista-de-convocacao.ts`, `tipos-da-aba-de-convocacao.ts`. Sub judice sem
   código só se associa ao cargo com uma única vaga desse cargo no próprio edital.
 - Aprovados: `aprovados/tipos-das-regras-de-aprovados.ts`, `tipos-da-aba-de-aprovados.ts`; campo editável não
@@ -252,6 +333,9 @@ convocação, anexos, convocações e pendências; erro por parte em `erros.<par
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-da-lista-de-aprovados`), `tests/entrevistas-e-aprovados.test.ts` (bloco `exportacao-de-aprovados-no-banco`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resumo-por-cargo-e-status`), `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/exportacao-do-resumo-por-cargo`),
 `tests/entrevistas-e-aprovados.test.ts` (bloco `lib/resultado-final-na-lista`),
+`tests/entrevistas-e-aprovados.test.ts` (blocos `lib/aprovados/documentos-para-publicacao` e
+`documentos-de-aprovados-no-banco`), `tests/entrevistas-e-aprovados-na-tela.test.ts` (bloco
+`componentes/convocado-e-carta`, H8),
 `tests/editais-cargas-e-paineis.test.ts` (bloco `exportacao-do-resumo-migration`),
 `tests/entrevistas-e-aprovados.test.js` (bloco `lista-convocacao-rules`), `tests/entrevistas-e-aprovados.test.js` (bloco `lista-aprovados-filtros-multiplos`),
 `tests/tipos/modais-dos-aprovados.tsx`.

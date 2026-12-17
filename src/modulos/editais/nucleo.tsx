@@ -24,7 +24,7 @@ import {
   semTreinamento,
 } from "../../lib/editais/edital-de-treinamento.ts";
 import { SeloDeTreinamento } from "../../componentes/selo-de-treinamento.tsx";
-import { formatarDataHora } from "../../lib/cronograma/cronograma-do-edital.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import {
   alertaDoTipo,
   filtrarEditais,
@@ -49,6 +49,7 @@ import {
   usarAtivosEHistorico,
 } from "../../ui/index.ts";
 import {
+  acaoDeCancelamentoNaLinha,
   acaoDeReativarNaLinha,
   editalDoHistorico,
   situacaoDoEdital,
@@ -79,7 +80,6 @@ import type {
 import { importarComRecarga } from "../../lib/carga/importar-com-recarga.ts";
 import { BlocosEsqueleto } from "../../ui/index.ts";
 import { etapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
-import type { EtapaDasRegras } from "../../lib/regras-do-edital/regras-do-edital.ts";
 import type { ClienteDasRegras } from "../regras-do-edital/regras-do-edital.tsx";
 import type { EstadoDosAprovados } from "../aprovados/tipos-do-estado.ts";
 
@@ -105,7 +105,7 @@ const EncerradosDoCronograma = lazy(
   ),
 );
 const RegrasDoEdital = lazy(
-  importarComRecarga(() => import("../regras-do-edital/regras-do-edital.tsx")),
+  importarComRecarga(() => import("../regras-do-edital/pelo-endereco.tsx")),
 );
 /*
   "Lista de aprovados" de um edital: o modal é da tela da Lista de aprovados
@@ -221,7 +221,7 @@ function textoDoStatus(nucleo: EstadoDoNucleo, carregado: boolean) {
       ? "Alertas indisponíveis"
       : "Carregando dados…";
   if (nucleo.atualizandoResumo) return "Atualizando…";
-  return `Atualizado em ${formatarDataHora(nucleo.carregadoEm)}`;
+  return textoDaAtualizacao({ em: nucleo.carregadoEm });
 }
 
 function LinhaDoEdital({
@@ -243,6 +243,8 @@ function LinhaDoEdital({
   const podeReiniciar = isAdminGlobal(perfil) && ehEditalDeTreinamento(linha);
   // Concluído ou cancelado (Histórico): o modal reativa ou explica por que não.
   const podeReativar = podeEditar && acaoDeReativarNaLinha(linha) !== null;
+  // Cancelar (ativo) ou desfazer o cancelamento (cancelado): quem edita editais.
+  const cancelamento = podeEditar ? acaoDeCancelamentoNaLinha(linha) : null;
   const navegacao = usarNavegacao();
   const [confirmando, setConfirmando] = useState(false);
   const salvando = useSyncExternalStore(
@@ -291,7 +293,7 @@ function LinhaDoEdital({
           {linha.status || "-"}
         </Selo>
       </td>
-      <td>
+      <td data-cartao="inteiro">
         {linha.etapa}
         {alerta ? (
           <div
@@ -425,6 +427,29 @@ function LinhaDoEdital({
                       },
                     ]
                   : []),
+                ...(cancelamento
+                  ? [
+                      {
+                        id: "cancelamento",
+                        rotulo:
+                          cancelamento === "desfazer"
+                            ? "Desfazer cancelamento"
+                            : "Cancelar edital",
+                        icone:
+                          cancelamento === "desfazer"
+                            ? "fa-rotate-left"
+                            : "fa-ban",
+                        desabilitado: salvando,
+                        dados: {
+                          "data-acao":
+                            cancelamento === "desfazer"
+                              ? "desfazer-cancelamento"
+                              : "cancelar-edital",
+                        },
+                        aoEscolher: () => estado.abrirCancelamento(linha.id),
+                      },
+                    ]
+                  : []),
                 ...(podeReiniciar
                   ? [
                       {
@@ -456,6 +481,15 @@ const ReativarEdital = lazy(
   importarComRecarga(() =>
     import("./reativar-edital.tsx").then((modulo) => ({
       default: modulo.ReativarEdital,
+    })),
+  ),
+);
+
+/* Cancelar edital e desfazer o cancelamento: o modal só baixa no clique. */
+const CancelarEdital = lazy(
+  importarComRecarga(() =>
+    import("./cancelar-edital.tsx").then((modulo) => ({
+      default: modulo.CancelarEdital,
     })),
   ),
 );
@@ -497,6 +531,17 @@ function ModalAberto({
       </Suspense>
     );
   }
+  if (modal?.tipo === "cancelar")
+    return (
+      <Suspense fallback={null}>
+        <CancelarEdital
+          key={modal.abertura}
+          estado={estado}
+          linha={linhas.find((l) => String(l.id) === modal.id) ?? null}
+          agora={agora}
+        />
+      </Suspense>
+    );
   if (modal?.tipo === "edital")
     return (
       <Suspense fallback={null}>
@@ -620,25 +665,25 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
   }, [regras, fecharModal]);
 
   if (regras) {
-    const { edital: id } = regras;
-    const etapa = etapaDasRegras(regras.etapa);
-    const linha = linhas.find((l) => String(l.id) === id);
-    const noResumo = doResumo.resumo.find((r) => String(r.id ?? "") === id);
-    const titulo =
-      String(noResumo?.edital ?? "").trim() ||
-      [linha?.edital, linha?.unidade].filter(Boolean).join(" · ");
+    const tituloDe = (id: string) => {
+      const linha = linhas.find((l) => String(l.id) === id);
+      const noResumo = doResumo.resumo.find((r) => String(r.id ?? "") === id);
+      return (
+        String(noResumo?.edital ?? "").trim() ||
+        [linha?.edital, linha?.unidade].filter(Boolean).join(" · ")
+      );
+    };
     return (
       <Suspense fallback={<BlocosEsqueleto quantos={3} />}>
         <RegrasDoEdital
-          key={id}
-          editalId={id}
-          titulo={titulo}
-          etapa={etapa}
+          pedido={regras.edital}
+          editais={linhas}
+          carregado={carregado}
+          tituloDe={tituloDe}
+          etapa={etapaDasRegras(regras.etapa)}
           supabase={estado.clienteDasRegras() as ClienteDasRegras | null}
           toast={estado.toast}
-          aoMudarEtapa={(nova: EtapaDasRegras) =>
-            navegacao.abrirRegrasDoEdital(id, nova)
-          }
+          aoMudarEtapa={navegacao.abrirRegrasDoEdital}
           aoVoltar={navegacao.fecharRegrasDoEdital}
           aprovados={lojaDosAprovados}
         />
@@ -738,7 +783,7 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
           />
         }
         colunas={colunas}
-        classeDaTabela="editais-tabela"
+        classeDaTabela="editais-tabela cartao-compacto"
         linha={({ linha, item }) => (
           <LinhaDoEdital
             key={linha.id}

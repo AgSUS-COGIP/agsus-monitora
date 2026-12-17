@@ -6,6 +6,7 @@ export interface CandidatoDaConvocacao {
   classificacao?: unknown;
   modalidade?: unknown;
   status?: unknown;
+  matricula?: unknown;
   codigo_vaga?: unknown;
   cargo?: unknown;
   edital_id?: unknown;
@@ -25,8 +26,10 @@ export interface LinhaDaConvocacao<
   imediata: boolean;
   reservas: string[];
   reservasEfetivas: string[];
-  /** Saiu da fila (Desistente, Documentação Rejeitada, Contratado em outra lista): fica no lugar, sem vaga. */
+  /** Saiu da fila (Desistente, Documentação Rejeitada, repetido no edital): fica no lugar, sem vaga. */
   saiu?: boolean;
+  /** "Contratado em outra lista" sem outra linha contratada no edital: é de outro edital e continua na fila. */
+  contratadoEmOutroEdital?: boolean;
   /** A vaga imediata que a linha herdou de quem saiu. */
   noLugarDe?: { nome: string; posicao: number } | null;
 }
@@ -43,9 +46,12 @@ export interface EntradaDaConvocacao<T extends CandidatoDaConvocacao> {
   quadro?: Record<string, unknown> | null;
   modelo?: ModeloDaConvocacao | null;
   proporcionalidade?: boolean;
+  repetidos?: ReadonlySet<string>;
 }
 export interface ConfiguracaoDaVagaParaChamada {
   proporcionalidade?: boolean;
+  /** Código da vaga principal quando esta entra na fila dela (lista dividida por modalidade). */
+  fila?: string;
   quadro?: Record<string, unknown> | null;
   modelo?: ModeloDaConvocacao | null;
 }

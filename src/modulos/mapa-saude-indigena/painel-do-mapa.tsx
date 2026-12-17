@@ -26,8 +26,8 @@ import { usarUltimo } from "./usar-ultimo.ts";
   - `TopoDoMapa`: título, contagem e os controles "Coordenadas" (só com
     `modo`, o mapa de Projetos, para quem pode editar), "Brasil" e o que o
     pai passar (Tela cheia, que some no modo de edição).
-  - `MolduraDoMapa`: o contêiner do Leaflet (ou o aviso sem conexão) e a
-    legenda flutuante por cima.
+  - `MolduraDoMapa`: a faixa dos botões, o contêiner do Leaflet (ou o aviso
+    sem conexão) e a legenda embaixo, nada por cima do desenho.
   - `ListaDoMapa`: a lista lateral ("Territórios por vagas", "Municípios por
     vagas"), com o total, o esqueleto enquanto carrega e o vazio.
   - `propsDoEditor`: o que o editor de coordenadas recebe do modo de edição.
@@ -153,6 +153,12 @@ export function TopoDoMapa({
   );
 }
 
+/*
+  A faixa acima do mapa, com os botões do Leaflet que não podem tapar o
+  desenho (controles-fora-do-mapa.ts). O conteúdo é do Leaflet, como o do mapa.
+*/
+export const FaixaDosControles = () => <div className="mapa-si-faixa" />;
+
 export function MolduraDoMapa({
   L,
   refDoMapa,
@@ -168,6 +174,7 @@ export function MolduraDoMapa({
 }) {
   return (
     <div className="mapa-si-moldura">
+      {L ? <FaixaDosControles /> : null}
       {L ? (
         <div
           ref={refDoMapa}

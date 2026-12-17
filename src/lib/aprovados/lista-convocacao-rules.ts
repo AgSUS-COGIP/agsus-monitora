@@ -56,12 +56,14 @@ import type {
 
     - A ORDEM É FIXA (27/11/2026). O cálculo corre com todos, como se ninguém
       tivesse saído: a numeração não muda quando o status muda. Desistente,
-      Documentação Rejeitada e Contratado em outra lista (a pessoa foi
-      contratada pela outra linha do edital, ampla ou cota; migration
+      Documentação Rejeitada e o repetido no edital (a pessoa foi contratada
+      pela outra linha do MESMO edital, ampla ou cota; migration
       20261024120000) ficam na sua linha, com o seu número, marcados `saiu`, e
-      não ocupam vaga. A vaga imediata de quem saiu vai para o primeiro do
-      cadastro de reserva, na ordem, que disputa a mesma vaga: a reserva dela,
-      a cascata do modelo e, no fim, a ampla (`repassarVagas`). Quem herda fica
+      não ocupam vaga. A vaga imediata de quem saiu vai para o mais bem
+      classificado do cadastro de reserva que disputa a mesma vaga: a reserva
+      dela, a cascata do modelo e, no fim, a ampla (`repassarVagas`). É pela
+      classificação, e não pela ordem de chamada (05/2026, 5.9): a posição de
+      cota vem antes na ordem sem ser a próxima da ampla. Quem herda fica
       no seu número, com `noLugarDe`. Antes, quem saía ia para o fim, sem
       número, e a fila se refazia: o próximo da ampla assumia o número dele, o
       que confundia quem acompanhava a lista publicada.
@@ -69,13 +71,26 @@ import type {
       cálculo lhes deu (a vaga é deles): já foram chamados e não são chamados
       de novo — "a convocar" são só as vagas imediatas ainda sem status.
 
+    - "Contratado em outra lista" de quem foi contratado em OUTRO edital não
+      tira ninguém da fila (16/12/2026): a pessoa já trabalha na AgSUS e
+      concorre a outro lugar. Fica no seu número, pode ser chamada, e a linha
+      leva `contratadoEmOutroEdital`; se recusar, vira Desistente. Só
+      `montarListaDeConvocacao`, que vê o edital inteiro, sabe quem é repetido
+      (`repetidosNoEdital`).
+
+      O status "Contratado em outro edital" (20261216150000) diz isso direto;
+      a conta acima fica para as linhas ainda não separadas pela equipe.
+
   O status "Fim de Fila" saiu (migration 20261005180000): ninguém o usava.
 
   O cadastro de reserva continua a sequência de convocação depois das vagas
   imediatas. No modelo `serie_mgi`, isso significa continuar a série global do
   MGI (2ª PP, 5ª PCD, 6ª PP etc.), mesmo quando a vaga tem apenas 1 ou nenhuma
-  vaga imediata. Nos demais modelos, preserva-se o ciclo definido pelo quadro
-  imediato.
+  vaga imediata. No `proporcional` (a intercalada), o cadastro segue os
+  percentuais contando o que as vagas imediatas já deram a cada categoria
+  (`reservaProporcional`, 16/12/2026): antes repetia o quadro imediato, e uma
+  vaga imediata de PP fazia o cadastro inteiro sair PP. Nas posições publicadas
+  (`posicao_fixa`), preserva-se o ciclo definido pelo quadro imediato.
 */
 
 import {
@@ -86,6 +101,11 @@ import {
   normalizarModelo,
 } from "./carta-de-convocacao/modelo-de-convocacao.ts";
 import { sanitizeCsvCell } from "../seguranca/csv-security";
+import {
+  matriculaNormalizada,
+  STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+} from "./lista-aprovados-rules.ts";
 
 const texto = (valor: unknown) => String(valor ?? "").trim();
 
@@ -93,7 +113,6 @@ const texto = (valor: unknown) => String(valor ?? "").trim();
 export const STATUS_FORA_DA_FILA = Object.freeze([
   "Desistente",
   "Documentação Rejeitada",
-  "Contratado em outra lista",
 ]);
 
 /*
@@ -111,10 +130,61 @@ export function statusNaFila(
     : status;
 }
 
+/**
+ * `repetido`: a pessoa já foi contratada por outra linha do mesmo edital
+ * (`repetidosNoEdital`). O job só marca OUTRA_LISTA dentro do edital.
+ */
 export function estaForaDaFila(
   candidato: CandidatoDaConvocacao | null | undefined,
+  repetido = false,
 ) {
-  return STATUS_FORA_DA_FILA.includes(statusNaFila(candidato));
+  const status = statusNaFila(candidato);
+  if (status === "Contratado em outra lista")
+    return repetido || texto(candidato?.status) === "Contratado";
+  return STATUS_FORA_DA_FILA.includes(status);
+}
+
+/* O nome como a fila o compara: sem acento, caixa nem pontuação. */
+const chaveDoNome = (nome: unknown) =>
+  texto(nome)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Os candidatos (id) com "Contratado em outra lista" que são mesmo a outra
+ * linha de uma contratação deste edital: há uma linha Contratado ou Migração
+ * da mesma pessoa (matrícula ou nome) no edital. Os demais foram contratados
+ * em outro edital e continuam na fila.
+ */
+export function repetidosNoEdital(
+  candidatos: readonly CandidatoDaConvocacao[] | null | undefined,
+): Set<string> {
+  const chaves = (candidato: CandidatoDaConvocacao) => {
+    const edital = texto(candidato.edital_id);
+    const nome = chaveDoNome(candidato.nome);
+    const matricula = matriculaNormalizada(candidato.matricula);
+    return [
+      nome && `${edital}\u0000n:${nome}`,
+      matricula && `${edital}\u0000m:${matricula}`,
+    ].filter(Boolean);
+  };
+  const contratadas = new Set(
+    (candidatos || [])
+      .filter((c) => ["Contratado", "Migração"].includes(statusNaFila(c)))
+      .flatMap(chaves),
+  );
+  return new Set(
+    (candidatos || [])
+      .filter(
+        (c) =>
+          texto(c.status) === "Contratado em outra lista" &&
+          chaves(c).some((chave) => contratadas.has(chave)),
+      )
+      .map((c) => texto(c.candidato_id)),
+  );
 }
 
 /**
@@ -489,6 +559,62 @@ export function sequenciaDeConvocacao(
   return sequenciaProporcional(quadro, modelo, total);
 }
 
+/*
+  O cadastro de reserva da distribuição proporcional: as `quantas` chamadas
+  depois das vagas imediatas. "A contratação […], ainda que exclusivamente em
+  cadastro de reserva […], respeitará os critérios de alternância e
+  proporcionalidade", sobre o total de vagas, "inclusive as que surgirem"
+  (97/2025, 5.2.4.1). Cada chamada é da categoria mais atrasada em relação ao
+  seu percentual: a de menor posição ideal `(já chamadas + 0,5) * 100 ÷
+  percentual`, o mesmo ponto médio de `sequenciaProporcional`. As imediatas
+  contam como já chamadas; a ampla leva o que sobra de 100%.
+
+  Com 30% PP, 5% IND, 5% QUI, 5% TRANS e 10% PCD: depois de 1 vaga da ampla, PP,
+  AC, PP, PCD; depois de 1 vaga de PP, AC, AC, PP, PCD.
+
+  Modelo sem percentual nenhum (quadro só manual) devolve vazio: não há
+  proporção a seguir, e quem chama repete o quadro.
+*/
+function reservaProporcional(
+  quadro: Record<string, number>,
+  modelo: ModeloDaConvocacao,
+  quantas: number,
+): string[] {
+  const ampla = amplaDoModelo(modelo);
+  const reservas = categoriasDeReserva(modelo).filter(
+    (categoria) => categoria.percentual > 0,
+  );
+  if (!reservas.length) return [];
+  const daAmpla =
+    100 - reservas.reduce((soma, categoria) => soma + categoria.percentual, 0);
+  const disputam = [
+    { id: ampla.id, percentual: daAmpla, minimo: 0, ordem: ampla.ordem },
+    ...reservas,
+  ].filter((categoria) => categoria.percentual > 0);
+  const chamadas = new Map(
+    disputam.map((categoria) => [categoria.id, quadro[categoria.id] || 0]),
+  );
+  const ideal = (categoria: { id: string; percentual: number }) =>
+    (((chamadas.get(categoria.id) ?? 0) + 0.5) * 100) / categoria.percentual;
+
+  const imediatas = totalDoQuadro(quadro);
+  return Array.from({ length: quantas }, (_, indice) => {
+    // A reserva "só com 2 vagas ou mais" entra quando a vaga chega a esse total.
+    const total = imediatas + indice + 1;
+    const [escolhida] = disputam
+      .filter((categoria) => categoria.minimo <= total)
+      .sort(
+        (a, b) =>
+          // A vírgula flutuante não pode desfazer o empate.
+          (Math.abs(ideal(a) - ideal(b)) < 1e-9 ? 0 : ideal(a) - ideal(b)) ||
+          a.ordem - b.ordem,
+      );
+    const id = escolhida?.id ?? ampla.id;
+    chamadas.set(id, (chamadas.get(id) ?? 0) + 1);
+    return id;
+  });
+}
+
 /**
  * Decide em quais reservas o candidato de fato concorre.
  *
@@ -571,12 +697,14 @@ function posicoesNasReservas<T extends CandidatoDaConvocacao>(
  * @param {object} entrada.modelo Modelo de convocação já normalizado.
  * @param {boolean} [entrada.proporcionalidade=true] Quando falso, devolve a
  *   ordem pura de classificação, sem categorias.
+ * @param {Set<string>} [entrada.repetidos] Ids de `repetidosNoEdital`.
  */
 export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
   candidatos,
   quadro,
   modelo: modeloCru,
   proporcionalidade = true,
+  repetidos = new Set(),
 }: EntradaDaConvocacao<T>): ResultadoDaConvocacao<T> {
   const modelo = modeloCru?.categorias
     ? modeloCru
@@ -603,6 +731,8 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
     }));
     repassarVagas(
       linhas,
+      naFila,
+      repetidos,
       () => [null],
       () => true,
     );
@@ -637,13 +767,24 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
     Exemplo com 1 vaga imediata: AC, PP, AC, AC, PCD, PP... A 1ª é imediata e
     as demais são cadastro de reserva, mas a série não reinicia nem vira toda AC.
 
-    Os outros modos mantêm o comportamento anterior: repetem o ciclo calculado
-    a partir do quadro imediato. Sem quadro, caem para ampla concorrência.
+    Na proporcional, o cadastro segue os percentuais a partir do que as
+    imediatas já deram a cada categoria (`reservaProporcional`). As posições
+    publicadas repetem o ciclo calculado a partir do quadro imediato; sem
+    quadro, caem para ampla concorrência.
   */
   const sequenciaDaFila =
     ehSerieDoMgi(modelo.distribuicao) && fila.length > 0
       ? sequenciaDeConvocacao(derivarQuadro(fila.length, modelo), modelo)
-      : null;
+      : modelo.distribuicao === "proporcional"
+        ? [
+            ...ciclo,
+            ...reservaProporcional(
+              quadroFinal,
+              modelo,
+              Math.max(0, fila.length - totalImediatas),
+            ),
+          ]
+        : null;
   const cicloEfetivo = ciclo.length ? ciclo : [ampla.id];
 
   /*
@@ -764,6 +905,8 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
 
   repassarVagas(
     linhas,
+    naFila,
+    repetidos,
     (vaga) => [
       vaga,
       ...(modelo.categorias.find((item) => item.id === vaga)?.cascata || []),
@@ -778,28 +921,41 @@ export function montarConvocacaoDaVaga<T extends CandidatoDaConvocacao>({
 /*
   A vaga imediata de quem saiu, na ordem original (ver "A ORDEM É FIXA"). As
   imediatas são as primeiras posições; cada uma de quem saiu vai, na ordem das
-  posições, para o primeiro do cadastro de reserva (sem vaga ainda e na fila)
-  que disputa a categoria da vaga — a reservada, quando a vaga já tinha
+  posições, para o mais bem classificado do cadastro de reserva (sem vaga
+  ainda e na fila) que disputa a categoria da vaga — a reservada, quando a vaga já tinha
   revertido —, tentando a cascata e a ampla (`tentativas`; `null` = qualquer
-  um, sem proporcionalidade). Quem já foi chamado pela reserva (Convocado)
-  também herda: foi chamado justamente para a vaga que se abriu.
+  um, sem proporcionalidade). Quem já foi chamado pela reserva herda antes
+  dos demais: foi chamado justamente para a vaga que se abriu, e dar a vaga a
+  outro faria chamar uma pessoa a mais.
 */
 function repassarVagas<T extends CandidatoDaConvocacao>(
   linhas: LinhaDaConvocacao<T>[],
+  classificados: readonly T[],
+  repetidos: ReadonlySet<string>,
   tentativas: (vaga: string | null) => (string | null)[],
   disputa: (linha: LinhaDaConvocacao<T>, alvo: string | null) => boolean,
 ) {
   linhas.forEach((linha) => {
-    if (estaForaDaFila(linha.candidato)) linha.saiu = true;
+    const repetido = repetidos.has(texto(linha.candidato.candidato_id));
+    if (estaForaDaFila(linha.candidato, repetido)) linha.saiu = true;
+    else if (statusNaFila(linha.candidato) === "Contratado em outra lista")
+      linha.contratadoEmOutroEdital = true;
   });
+  const lugar = new Map(classificados.map((c, indice) => [c, indice]));
+  const porClassificacao = [...linhas].sort(
+    (a, b) => (lugar.get(a.candidato) ?? 0) - (lugar.get(b.candidato) ?? 0),
+  );
   linhas.forEach((vaga) => {
     if (!vaga.saiu || !vaga.imediata) return;
     vaga.imediata = false;
     const categoriaDaVaga = vaga.categoriaReservada ?? vaga.categoria;
     for (const alvo of tentativas(categoriaDaVaga)) {
-      const herdeira = linhas.find(
+      const possiveis = porClassificacao.filter(
         (linha) => !linha.saiu && !linha.imediata && disputa(linha, alvo),
       );
+      const herdeira =
+        possiveis.find((linha) => jaFoiChamado(linha.candidato)) ??
+        possiveis[0];
       if (!herdeira) continue;
       herdeira.imediata = true;
       herdeira.noLugarDe = {
@@ -866,12 +1022,27 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
   ) => ConfiguracaoDaVagaParaChamada | null | undefined,
 ): GrupoDaConvocacao<T>[] {
   const porCargo = indexarCodigosPorCargo(candidatos);
+  const repetidos = repetidosNoEdital(candidatos);
   const grupos = new Map<string, BaseDoGrupoDaConvocacao<T>>();
+  const juntados = new Set<string>();
+  const filas = new Map<string, string>();
+  /* A vaga que entra na fila de outra (lista dividida por modalidade) vira a principal. */
+  const filaDa = (editalId: string, codigoVaga: string) => {
+    if (!codigoVaga) return "";
+    const chave = `${editalId}\u0000${codigoVaga}`;
+    if (!filas.has(chave))
+      filas.set(
+        chave,
+        texto(obterConfiguracao(editalId, codigoVaga)?.fila) || codigoVaga,
+      );
+    return filas.get(chave) ?? codigoVaga;
+  };
 
   (candidatos || []).forEach((candidato) => {
     const editalId = String(candidato?.edital_id ?? "");
     const cargo = texto(candidato?.cargo);
-    const codigoVaga = resolverCodigoDaVaga(candidato, porCargo);
+    const propria = resolverCodigoDaVaga(candidato, porCargo);
+    const codigoVaga = filaDa(editalId, propria);
     const chave = `${editalId}\u0000${codigoVaga || `cargo:${cargo}`}`;
     if (!grupos.has(chave)) {
       grupos.set(chave, {
@@ -885,7 +1056,15 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
         candidatos: [],
       });
     }
-    exigirItem(grupos.get(chave)).candidatos.push(candidato);
+    const grupo = exigirItem(grupos.get(chave));
+    if (propria !== codigoVaga) juntados.add(chave);
+    // O cargo do grupo é o da vaga principal, não o da primeira linha que chegou.
+    else if (codigoVaga) grupo.cargo = cargo;
+    grupo.candidatos.push(candidato);
+  });
+  juntados.forEach((chave) => {
+    const grupo = exigirItem(grupos.get(chave));
+    grupo.candidatos = juntarRepetidos(grupo.candidatos, grupo.codigoVaga);
   });
 
   return [...grupos.values()]
@@ -900,6 +1079,7 @@ export function montarListaDeConvocacao<T extends CandidatoDaConvocacao>(
         quadro,
         modelo,
         proporcionalidade: configuracao?.proporcionalidade !== false,
+        repetidos,
       });
       return {
         ...grupo,
@@ -1057,6 +1237,67 @@ function amplaDoModelo(modelo: ModeloDaConvocacao): CategoriaDaConvocacao {
       "Modelo sem ampla concorrência. Recarregue a configuração.",
     );
   return ampla;
+}
+
+/*
+  Lista dividida por modalidade: a mesma pessoa pode estar na lista da ampla e
+  na da cota (o FCC tinha 99 assim). Na fila única ela é uma linha só, com as
+  modalidades das duas e a linha que já tem status (a contratação vale para as
+  duas); sem status, a da vaga principal. Mesma pessoa = mesmo nome (sem acento
+  nem caixa) e mesma nota: homônimo com outra nota continua separado.
+*/
+function pesoDoStatus(candidato: CandidatoDaConvocacao) {
+  const status = statusNaFila(candidato);
+  if (!status) return 0;
+  // Ainda não chamado nesta lista: não passa na frente de quem já foi.
+  if (
+    status === STATUS_CONTRATADO_EM_OUTRA_LISTA ||
+    status === STATUS_CONTRATADO_EM_OUTRO_EDITAL
+  )
+    return 1;
+  if (/^(contratad|migra)/i.test(status)) return 3;
+  if (/^convocad/i.test(status)) return 2;
+  return 1;
+}
+
+function juntarRepetidos<T extends CandidatoDaConvocacao>(
+  candidatos: readonly T[],
+  codigoPrincipal: string,
+): T[] {
+  const porPessoa = new Map<string, T[]>();
+  const ordem: string[] = [];
+  candidatos.forEach((candidato, indice) => {
+    const nome = chaveDoNome(candidato.nome);
+    const chave = nome ? `${nome}\u0000${texto(candidato.nota)}` : `#${indice}`;
+    if (!porPessoa.has(chave)) {
+      porPessoa.set(chave, []);
+      ordem.push(chave);
+    }
+    exigirItem(porPessoa.get(chave)).push(candidato);
+  });
+  return ordem.map((chave) => {
+    const linhas = exigirItem(porPessoa.get(chave));
+    if (linhas.length === 1) return exigirItem(linhas[0]);
+    const escolhida = exigirItem(
+      [...linhas].sort(
+        (a, b) =>
+          pesoDoStatus(b) - pesoDoStatus(a) ||
+          Number(texto(b.codigo_vaga) === codigoPrincipal) -
+            Number(texto(a.codigo_vaga) === codigoPrincipal),
+      )[0],
+    );
+    const modalidades = [
+      ...new Set(
+        linhas.flatMap((linha) =>
+          texto(linha.modalidade)
+            .split(";")
+            .map((parte) => parte.trim())
+            .filter(Boolean),
+        ),
+      ),
+    ];
+    return { ...escolhida, modalidade: modalidades.join("; ") };
+  });
 }
 
 function chaveDoCargo(candidato: CandidatoDaConvocacao): string {

@@ -266,6 +266,12 @@ triagem e as conferências têm a mesma gaveta, com os campos que aceitam.
 "Rodar agora" ou alguém dispara pelo GitHub. Exceção: a **agenda das inscrições** de um edital
 (ex.: 114/2026, 7h e 13h até 15/10/2026), que desliga sozinha (docs/agenda-dos-robos.md). Uma execução por vez (as outras esperam na fila); tempo limite de 2 h.
 
+Sem agenda, nada lembra de rodar: de 15/10 a 14/12/2026 ninguém pediu o robô e Status das
+atualizações seguiu "Em dia". Desde 14/12/2026 a linha do robô fica **Atrasada** com mais de
+**7 dias** sem uma execução que deu certo **e trouxe candidatos** (`PRAZO_DO_ROBO_DA_EMPREGARE_MIN`
+em `src/lib/automacao/saude-das-cargas.ts`); a do Só anexos ou a que não baixou vaga não renova o
+prazo.
+
 ### Inscrições congeladas (migration 20261020170000)
 
 Edital com a trava **Inscrições congeladas** ligada (aba Triagem, coordenação do edital

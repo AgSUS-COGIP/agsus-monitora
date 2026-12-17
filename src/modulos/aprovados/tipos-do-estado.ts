@@ -18,12 +18,19 @@ import type {
   AnexoDoAprovado,
   ConvocacaoDoAprovado,
 } from "../../lib/aprovados/tipos-do-estado-de-aprovados.ts";
+import type { TipoDoDocumento } from "../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 export type ModalDosAprovados =
   | { tipo: "status"; candidatoId: string; aoCorrigir?: () => void }
   | { tipo: "anexos" | "candidato"; candidatoId: string }
   | { tipo: "sub-judice"; aba?: "novo" | "aprovado"; candidatoId?: string }
   | { tipo: "carta"; candidatoIds: string[] }
   | { tipo: "modelos-carta" }
+  | {
+      tipo: "documento";
+      documento: TipoDoDocumento;
+      editalId: string;
+      candidatoIds: string[];
+    }
   | { tipo: "listas"; editalId: string; rotulo: string };
 export interface SnapshotDosAprovados {
   candidatos: readonly CandidatoAprovado[];

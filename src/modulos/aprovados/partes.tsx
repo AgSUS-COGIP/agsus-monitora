@@ -56,17 +56,22 @@ export const NOME_DOS_CANDIDATOS = Object.freeze({
   "Contratado em outra lista", com o motivo no tooltip; o status gravado
   continua Contratado. No caso que a regra não decide (AMBIGUO), o selo segue
   Contratado com um alerta e o motivo.
+
+  `emOutroEdital`: na Convocação, quem tem "Contratado em outra lista" por
+  outro edital continua na fila, e o selo diz.
 */
 export function SeloDeStatus({
   status,
   dataConvocacao = "",
   situacao = "",
   motivo = "",
+  emOutroEdital = false,
 }: {
   status: string;
   dataConvocacao?: string;
   situacao?: string;
   motivo?: string;
+  emOutroEdital?: boolean;
 }) {
   const data = statusEhConvocado(status) ? formatarData(dataConvocacao) : "";
   const contratado = status === "Contratado";
@@ -95,6 +100,9 @@ export function SeloDeStatus({
         <small className="approved-status-data">
           {espelho ? "pelo sistema" : "a equipe decide"}
         </small>
+      ) : null}
+      {emOutroEdital ? (
+        <small className="approved-status-data">em outro edital</small>
       ) : null}
       {data ? <small className="approved-status-data">em {data}</small> : null}
     </span>
@@ -274,7 +282,7 @@ export const IconeDePdf = ({ tamanho = 22 }: { tamanho?: number }) => (
   candidatos, controles de página são ruído. `pagina` é o resultado de
   `paginateApprovedCandidates`.
 */
-const TAMANHOS_DE_PAGINA = [25, 50, 100, 200];
+const TAMANHOS_DE_PAGINA = [10, 25, 50, 100, 200];
 
 export function Paginacao({
   prefixo,

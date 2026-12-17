@@ -115,6 +115,60 @@ test.describe("sessão simulada", () => {
     expect(erros).toEqual([]);
   });
 
+  test("três cliques na Aya do painel abrem o Arquivo Sem Fim, e a sequência também", async ({
+    page,
+  }) => {
+    const erros = await abrirComSessao(page, {
+      rpcs: {
+        obter_meu_progresso_no_jogo: {
+          melhor_andar: 4,
+          partidas: 2,
+          derrotados: 31,
+          chefes_vencidos: 0,
+        },
+      },
+    });
+    await page.goto("/saude-indigena/visao-geral", {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator("#ayaApp .aya-arara").click();
+    await page.locator(".aya-painel .aya-avatar").click({ clickCount: 3 });
+    const jogo = page.locator('[role="dialog"].jogo-aya');
+    await expect(jogo).toBeVisible();
+    await expect(jogo).toContainText("Arquivo Sem Fim");
+    await expect(jogo).toContainText("Melhor andar 4 · 2 partidas");
+    await jogo.getByRole("button", { name: "Começar" }).click();
+    await expect(jogo).toContainText("Corredor da Triagem");
+    await page.keyboard.down("ArrowUp");
+    await page.keyboard.press("Space");
+    await page.keyboard.up("ArrowUp");
+    // Com a partida rodando, Esc pausa (como no Corta!); pausado, fecha.
+    await page.keyboard.press("Escape");
+    await expect(jogo).toContainText("Pausado");
+    await page.keyboard.press("Escape");
+    await expect(jogo).toBeHidden();
+    for (const tecla of [
+      "ArrowUp",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowLeft",
+      "ArrowRight",
+      "b",
+      "a",
+    ])
+      await page.keyboard.press(tecla);
+    await expect(jogo).toBeVisible();
+    // O modo no escuro: o título e a pausa falam do escuro, não de andar.
+    await jogo.getByRole("button", { name: "No escuro" }).click();
+    await expect(jogo).toContainText("O Arquivo no Escuro");
+    await page.keyboard.press("Escape");
+    await expect(jogo).toContainText("No escuro ·");
+    expect(erros).toEqual([]);
+  });
+
   /*
     O cabeçalho (src/app/casca/topo.tsx): no celular, só o ☰, a marca, o
     sininho e a foto; no desktop, a área, a busca e, à direita, sininho, Aya e
@@ -685,5 +739,124 @@ test.describe("sessão simulada", () => {
     ).toBeVisible();
     await expect(page.locator(".sidebar")).toBeHidden();
     expect(erros).toEqual([]);
+  });
+});
+
+/*
+  Cancelar edital (20261209120000), a 375px: no "⋯" da linha de Editais, o modal lê o cancelamento,
+  diz quantos aprovados saem, valida e grava por `cancelar_edital`. Com CAPTURAS=1, grava as
+  capturas em test-results/cancelar-edital/ (dados fictícios).
+*/
+test.describe("sessão simulada: cancelar edital", () => {
+  test.beforeEach(async ({ request }) => {
+    test.skip(
+      !(await buildSimulado(request)),
+      `Compile com VITE_SUPABASE_URL=${SUPABASE} para rodar estes testes.`,
+    );
+  });
+
+  const LINHA = {
+    ...monitoramento("longo", "saude-indigena").linhas[0],
+    id: "aaaaaaaa-0000-4000-8000-0000000000c1",
+    unidade: "DSEI Fictício Xavante",
+    edital: "88/2099",
+    status: "Em andamento",
+    etapa: "Resultado final do Processo Seletivo",
+    observacoes: "",
+  };
+  const capturar = async (page, nome) => {
+    if (process.env.CAPTURAS)
+      await page.screenshot({
+        path: `test-results/cancelar-edital/${nome}.png`,
+        fullPage: false,
+      });
+  };
+
+  test("o ⋯ abre o modal, que mostra a lista que sai, valida e grava por cancelar_edital", async ({
+    browser,
+  }) => {
+    const contexto = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await contexto.newPage();
+    const pedidos = [];
+    const erros = await abrirComSessao(page, {
+      rpcs: {
+        listar_monitoramento_operacional: { linhas: [LINHA], versao: "v-c" },
+        get_nucleo_cronograma_resumo: [],
+        listar_listas_aprovados: [],
+        obter_cancelamento_do_edital: {
+          edital_id: LINHA.id,
+          edital: LINHA.edital,
+          treinamento: false,
+          cancelado: false,
+          atual: null,
+          historico: [],
+          lista_vigente: {
+            id: "lista-c1",
+            ativa: true,
+            candidatos: 57,
+            com_situacao: 0,
+          },
+          pode_cancelar: true,
+          pode_desfazer: false,
+          pode_retirar_lista_com_situacao: true,
+        },
+        cancelar_edital: (rota) => {
+          pedidos.push(rota.request().postDataJSON());
+          return {
+            json: {
+              id: "canc-c1",
+              edital_id: LINHA.id,
+              edital: LINHA.edital,
+              lista_retirada: { id: "lista-c1", candidatos: 57 },
+            },
+          };
+        },
+      },
+    });
+    await page.goto("/saude-indigena/editais", {
+      waitUntil: "domcontentloaded",
+    });
+    const linha = page.locator(`#nucleoRows tr[data-record-id="${LINHA.id}"]`);
+    await expect(linha).toBeVisible();
+    await linha.locator('[aria-label^="Mais ações de"]').click();
+    await page.locator('[data-acao="cancelar-edital"]').click();
+
+    const modal = page.locator("#cancelarEdital");
+    await expect(modal).toBeVisible();
+    await expect(modal.locator("[data-lista-no-cancelamento]")).toContainText(
+      "57 candidatos",
+    );
+    await capturar(page, "1-modal-375");
+
+    await modal.locator('[data-acao="confirmar-cancelamento"]').click();
+    await expect(modal).toContainText("Informe a data da decisão.");
+    await capturar(page, "2-erros-375");
+    expect(pedidos).toEqual([]);
+
+    await modal.locator("#cancelarDataDecisao").fill("2026-10-22");
+    await modal.locator("#cancelarDocumento").fill("Ofício 1/2099");
+    await modal
+      .locator("#cancelarMotivo")
+      .fill("Decisão do conselho distrital, acolhida pela secretaria.");
+    await capturar(page, "3-preenchido-375");
+    await modal.locator('[data-acao="confirmar-cancelamento"]').click();
+    await expect(modal).toBeHidden();
+    expect(pedidos).toEqual([
+      {
+        p_edital: LINHA.id,
+        p_data_decisao: "2026-10-22",
+        p_motivo: "Decisão do conselho distrital, acolhida pela secretaria.",
+        p_documento: "Ofício 1/2099",
+      },
+    ]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    expect(erros).toEqual([]);
+    await contexto.close();
   });
 });

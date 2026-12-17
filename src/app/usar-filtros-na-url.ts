@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import { gravarNaSessao, lerDaSessao } from "../ui/usar-estado-da-sessao.ts";
+import { idDoEditalPedido } from "../lib/editais/edital-na-lista.ts";
+import type { EditalDaLista } from "../lib/editais/edital-na-lista.ts";
 import { criarEndereco } from "./endereco.ts";
 import {
   buscaComFiltros,
@@ -328,7 +330,7 @@ export function usarEditalNaUrl(
     escolher,
   }: {
     editalId: string;
-    editais: ReadonlyArray<{ id: string }> | null | undefined;
+    editais: ReadonlyArray<EditalDaLista & { id: string }> | null | undefined;
     carregado: boolean;
     escolher: (id: string) => unknown;
   },
@@ -337,8 +339,10 @@ export function usarEditalNaUrl(
   const mudar = usarLojaNaUrl(
     ESQUEMA_DO_EDITAL,
     { edital: editalId },
-    ({ edital = "" }) => {
-      if (edital === editalId) return;
+    ({ edital: pedido = "" }) => {
+      // O link também aceita o número do edital ("105-2026").
+      const edital = idDoEditalPedido(pedido, editais);
+      if (edital === editalId || (pedido && !edital)) return;
       if (edital && !(editais || []).some((ed) => ed.id === edital)) return;
       escolher(edital);
     },

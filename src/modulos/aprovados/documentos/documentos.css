@@ -1,0 +1,53 @@
+/*
+  O painel "Dados" da lista de convocados (modal-do-documento.tsx) e a ordem
+  organizada à mão (ordem-na-mao.tsx). A lista reaproveita os itens da aba
+  Colunas (classificacao/documento.css).
+*/
+.aprovados-documento-rotulo {
+  color: var(--text-primary);
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-medium);
+}
+.aprovados-documento-periodo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.aprovados-documento-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.aprovados-documento-ordem {
+  max-height: 360px;
+  overflow: auto;
+}
+.aprovados-documento-posicao {
+  width: 56px;
+  flex: none;
+  text-align: center;
+}
+.aprovados-documento-pessoa {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+}
+.aprovados-documento-pessoa small {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aprovados-documento-cabecalho > summary {
+  padding: var(--space-2) 0;
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}

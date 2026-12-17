@@ -48,7 +48,7 @@ export interface QuemEntra {
 export interface VinculoDoPlano {
   candidato_id: string;
   chave: string;
-  forma: "ANALISE" | "NOME" | "NOME_VAGA" | "MANUAL";
+  forma: "ANALISE" | "CODIGO" | "NOME" | "NOME_VAGA" | "MANUAL";
 }
 export interface PlanoDoCasamento {
   vinculos: VinculoDoPlano[];
@@ -87,7 +87,7 @@ const SITUACOES: readonly SituacaoDoCasamento[] = [
   "APLICADO",
   "DESCARTADO",
 ];
-const FORMAS = ["ANALISE", "NOME", "NOME_VAGA", "MANUAL"] as const;
+const FORMAS = ["ANALISE", "CODIGO", "NOME", "NOME_VAGA", "MANUAL"] as const;
 const RESUMO = [
   "casados",
   "entram",

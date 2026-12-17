@@ -360,6 +360,25 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "Só admin: muda o edital de área, com motivo auditado em TH_MONITORAMENTO.",
   },
+  // ── Cancelar edital (20261209120000_cancelar_edital.sql)
+  obter_cancelamento_do_edital: {
+    argumentos: ["p_edital"],
+    critica: false,
+    resumo:
+      "O cancelamento aberto e o histórico do edital, a lista de aprovados vigente (candidatos, com_situacao) e o que quem chama pode fazer (pode_cancelar, pode_desfazer, pode_retirar_lista_com_situacao). Núcleo ou Calendário leitor.",
+  },
+  cancelar_edital: {
+    argumentos: ["p_edital", "p_data_decisao", "p_motivo", "p_documento"],
+    critica: false,
+    resumo:
+      "Cancela o edital: registra a decisão (data até hoje, motivo 10 a 500, documento até 200), põe o status Cancelado e retira a lista de aprovados vigente (guardada). Quem edita editais; lista com status, matrícula ou sub judice exige também quem substitui listas.",
+  },
+  desfazer_cancelamento_edital: {
+    argumentos: ["p_edital", "p_motivo"],
+    critica: false,
+    resumo:
+      "Desfaz o cancelamento aberto: devolve o status de antes e a lista retirada, com o motivo (10 a 500). Mesma permissão de cancelar.",
+  },
   // ── Edital de treinamento (20261007230000_edital_de_treinamento.sql)
   reiniciar_edital_treinamento: {
     argumentos: ["p_edital"],
@@ -449,6 +468,18 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     critica: false,
     resumo:
       "Liga ou desliga o resumo do dia ao entrar, para quem chama (o sininho continua).",
+  },
+  obter_meu_progresso_no_jogo: {
+    argumentos: [],
+    critica: false,
+    resumo:
+      "Progresso de quem chama no Arquivo Sem Fim, o jogo escondido da Aya (20261207180000). Sem ela, o progresso fica no navegador.",
+  },
+  registrar_minha_partida_no_jogo: {
+    argumentos: ["p_andar", "p_derrotados", "p_chefes_vencidos"],
+    critica: false,
+    resumo:
+      "Soma uma partida do Arquivo Sem Fim ao progresso de quem chama e devolve o progresso.",
   },
   salvar_responsaveis_do_edital: {
     argumentos: ["p_edital", "p_responsaveis"],
@@ -706,19 +737,19 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     ],
     critica: true,
     resumo:
-      "Altera o status de um candidato (Convocado, Contratado, Contratado em outra lista, Desistente, Migração, Documentação Rejeitada ou nulo), com processo SEI, matrícula e a data da convocação (Convocado). Status já definido só o admin altera, exceto do Convocado para outro status.",
+      "Altera o status de um candidato (Convocado, Contratado, Contratado em outra lista, Contratado em outro edital, Desistente, Migração, Documentação Rejeitada ou nulo), com processo SEI, matrícula e a data da convocação (Convocado). Status já definido só o admin altera, exceto do Convocado e do Contratado em outro edital para outro status.",
   },
   alterar_status_candidatos_aprovados: {
     argumentos: ["p_candidatos", "p_status", "p_data_convocacao"],
     critica: false,
     resumo:
-      "Status em lote na aba Aprovados (20261111180000): Convocado (com a data), Desistente, Documentação Rejeitada ou sem status (só admin), até 500; as regras de um candidato, um a um, e os que não passam voltam em ignorados com o motivo. Aprovados editor.",
+      "Status em lote na aba Aprovados (20261111180000): Convocado (com a data), Contratado em outro edital, Desistente, Documentação Rejeitada ou sem status (só admin), até 500; as regras de um candidato, um a um, e os que não passam voltam em ignorados com o motivo. Aprovados editor.",
   },
   marcar_candidatos_convocados: {
     argumentos: ["p_candidatos", "p_data_convocacao", "p_carta"],
     critica: false,
     resumo:
-      "Marca como Convocado, com a data, os candidatos sem status ou já convocados (os demais voltam em ignorados); com p_carta, liga a marcação à carta emitida. Aprovados editor.",
+      "Marca como Convocado, com a data, os candidatos sem status, já convocados ou contratados em outro edital (os demais voltam em ignorados); com p_carta, liga a marcação à carta emitida. Aprovados editor.",
   },
   listar_modelos_carta_convocacao: {
     argumentos: ["p_area"],
@@ -761,6 +792,37 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     critica: false,
     resumo:
       "Registra a exportação da Lista de aprovados (XLSX/CSV/PDF gerado no navegador): confere área, editais da lista vigente e o total do recorte; p_conteudo LISTA (padrão) ou RESUMO (Resumo por cargo e status, migration 20261111210000); devolve exportacao_id e emitida_em. Aprovados leitor.",
+  },
+  registrar_documento_aprovados: {
+    argumentos: [
+      "p_area",
+      "p_edital",
+      "p_conteudo",
+      "p_formato",
+      "p_candidatos",
+    ],
+    critica: false,
+    resumo:
+      "Registra o documento da Lista de aprovados para o SEI e a publicação (APROVADOS ou CONVOCADOS; SEI, DOCX ou PDF, montado no navegador): área, edital com lista vigente e os candidatos dela (na lista de aprovados, a lista inteira); devolve exportacao_id, emitida_em, registros e treinamento. Aprovados editor (migration 20261214120000).",
+  },
+  obter_documento_aprovados: {
+    argumentos: ["p_edital"],
+    critica: false,
+    resumo:
+      "Os ajustes salvos dos documentos da Lista de aprovados para o SEI, da regra de classificação vigente do edital: {tem_regra, versao, documento: campos do edital e os modelos e colunas de APROVADOS e CONVOCADOS}. Aprovados leitor (migration 20261214160000).",
+  },
+  salvar_documento_aprovados: {
+    argumentos: [
+      "p_edital",
+      "p_tipo",
+      "p_campos",
+      "p_textos",
+      "p_colunas",
+      "p_versao_atual",
+    ],
+    critica: false,
+    resumo:
+      "Salvar no edital: os campos, os textos e as colunas de um documento da Lista de aprovados (APROVADOS ou CONVOCADOS) como versão nova da regra de classificação (PT409 se a versão mudou; 22023 sem regra). Devolve o mesmo que obter_documento_aprovados. Aprovados editor (migration 20261214160000).",
   },
   exportar_aprovados_da_diretoria: {
     argumentos: ["p_area", "p_formato", "p_editais"],

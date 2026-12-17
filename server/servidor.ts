@@ -14,7 +14,9 @@
   - `/up` responde 200 (saúde para Docker e CI);
   - estáticos só das pastas e arquivos listados abaixo; todo o resto é 404,
     inclusive `/.env`, pastas e arquivos que começam com ponto;
-  - só GET e HEAD; outro método numa rota conhecida é 405.
+  - só GET e HEAD; outro método numa rota conhecida é 405;
+  - `/api/*`: as rotas de `api/` montadas em `dist-api/` (server/rotas-da-api.ts).
+    Sem essa pasta, toda `/api/*` é 404.
 
   Os cabeçalhos de segurança vêm do `vercel.json`, para que a Vercel e este
   servidor nunca divirjam. O HSTS só sai quando a conexão é HTTPS.
@@ -32,6 +34,13 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import {
+  atenderRota,
+  carregarRotasDaApi,
+  nomeDaRotaDaApi,
+  rotaDosAnexos,
+} from "./rotas-da-api.ts";
+import type { RotaDaApi } from "./rotas-da-api.ts";
 
 type Cabecalho = readonly [nome: string, valor: string];
 
@@ -44,6 +53,8 @@ export type OpcoesDoServidor = {
   /** Pasta do build do Vite. */
   dist: string;
   cabecalhos: PoliticaDeCabecalhos;
+  /** As rotas `/api/<nome>`; sem elas, toda `/api/*` é 404. */
+  rotasDaApi?: ReadonlyMap<string, RotaDaApi>;
 };
 
 const PAGINAS: ReadonlyMap<string, string> = new Map([
@@ -71,7 +82,7 @@ export function paginaDoCaminho(pathname: string): string | undefined {
 }
 
 const SAUDE = "/up";
-const PASTAS_ESTATICAS = new Set(["assets", "icons", "data"]);
+const PASTAS_ESTATICAS = new Set(["assets", "icons", "data", "fonts"]);
 const ARQUIVOS_ESTATICOS_DA_RAIZ = new Set([
   "manifest.webmanifest",
   "offline.html",
@@ -270,7 +281,11 @@ async function servirEstatico(
   return true;
 }
 
-export function criarServidor({ dist, cabecalhos }: OpcoesDoServidor): Server {
+export function criarServidor({
+  dist,
+  cabecalhos,
+  rotasDaApi = new Map(),
+}: OpcoesDoServidor): Server {
   return createServer((req, res) => {
     // Alvo que não vira URL (ex.: "//["): exceção aqui derrubaria o processo.
     let pathname: string;
@@ -280,6 +295,17 @@ export function criarServidor({ dist, cabecalhos }: OpcoesDoServidor): Server {
       return texto(res, 400, "Requisição inválida.");
     }
     aplicarSeguranca(req, res, cabecalhos, pathname);
+
+    // O método é conferido pela própria rota (os anexos chegam por POST).
+    const rota = rotasDaApi.get(nomeDaRotaDaApi(pathname) ?? "");
+    if (rota) {
+      atenderRota(rota, req, res).catch((erro: unknown) => {
+        console.error("[api]", pathname, erro);
+        if (!res.headersSent) texto(res, 500, "Erro interno.");
+        else res.destroy();
+      });
+      return;
+    }
 
     const pagina = paginaDoCaminho(pathname);
     const metodoAceito = req.method === "GET" || req.method === "HEAD";
@@ -311,14 +337,20 @@ export function criarServidor({ dist, cabecalhos }: OpcoesDoServidor): Server {
   });
 }
 
-function iniciar(): void {
+async function iniciar(): Promise<void> {
   const raiz = fileURLToPath(new URL("..", import.meta.url));
   const host = process.env.HOST || "127.0.0.1";
   const porta = Number(process.env.PORT || 8000);
   const dist = resolve(raiz, process.env.DIST || "dist");
   const cabecalhos = lerCabecalhosDaVercel(resolve(raiz, "vercel.json"));
 
-  const servidor = criarServidor({ dist, cabecalhos });
+  const rotasDaApi = await carregarRotasDaApi(
+    resolve(raiz, process.env.DIST_API || "dist-api"),
+  );
+  if (rotasDaApi.size > 0)
+    rotasDaApi.set("anexos-do-edital", rotaDosAnexos(process.env.ANEXOS_URL));
+
+  const servidor = criarServidor({ dist, cabecalhos, rotasDaApi });
   servidor.listen(porta, host, () => {
     console.log(
       `Yeendé em http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${porta} (servindo ${dist})`,
@@ -333,5 +365,5 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  iniciar();
+  await iniciar();
 }

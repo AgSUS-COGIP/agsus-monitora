@@ -96,6 +96,11 @@ export interface LeituraPorVersao {
     argumentos: Record<string, unknown>,
     chave: string,
   ): Promise<unknown>;
+  /**
+   * O último payload desta `chave` sem ir à rede (memória ou cópia do
+   * navegador), para a tela mostrar na hora enquanto revalida; null se não há.
+   */
+  guardado(chave: string): Promise<unknown>;
   /** Esquece o que guardou na memória (troca de usuário). */
   esquecer(): void;
 }
@@ -157,6 +162,11 @@ export function criarLeituraPorVersao({
       }
       memoria = null;
       return rpc(antiga, argumentos);
+    },
+    async guardado(chave) {
+      if (semNova) return null;
+      if (memoria?.chave === chave) return memoria.dados;
+      return (await daCopia(chave))?.dados ?? null;
     },
     esquecer() {
       memoria = null;

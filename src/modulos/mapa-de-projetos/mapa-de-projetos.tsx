@@ -13,7 +13,7 @@ import type { MapaDoPainel } from "../mapa-saude-indigena/tipos-do-painel.ts";
 import { useEffect, useMemo, useState } from "react";
 import { usarTemaEscuro } from "../../app/tema.ts";
 import { podeEditarCoordenadas } from "../../lib/acessos/access-roles.ts";
-import { aplicarCoordenada } from "../../lib/mapas/coordenadas-dos-projetos.ts";
+import { aplicarCoordenada } from "../../lib/mapas/aplicar-coordenada.ts";
 import { enquadramentoDoRecorte } from "../../lib/mapas/enquadramento-do-brasil.ts";
 import { OPACIDADE_DA_BOLHA } from "../../lib/mapas/mapa-render.ts";
 import {
@@ -25,7 +25,7 @@ import {
   projetosDosMunicipios,
 } from "../../lib/visao-geral/visao-geral-da-area.ts";
 import { classes } from "../../ui/index.ts";
-import { LegendaFlutuante } from "../mapa-saude-indigena/legenda.tsx";
+import { LegendaDoMapa } from "../mapa-saude-indigena/legenda.tsx";
 import {
   criarLeque,
   enquadrar,
@@ -350,8 +350,8 @@ export function MapaDeProjetos({
             idDoMapa={idDoMapa}
             rotulo={TEXTOS.mapa}
           >
-            {mapa ? (
-              <LegendaFlutuante>
+            {L ? (
+              <LegendaDoMapa>
                 {projetos.map((projeto) => (
                   <span key={projeto.nome} className="mapa-si-legenda__item">
                     <CorDoProjeto serie={projeto.serie} />
@@ -368,7 +368,7 @@ export function MapaDeProjetos({
                   />
                   mais de um projeto
                 </span>
-              </LegendaFlutuante>
+              </LegendaDoMapa>
             ) : null}
           </MolduraDoMapa>
           {modo.editando ? (

@@ -47,6 +47,8 @@ VERSAO = 2
 CONTRATADO = "Contratado"
 MIGRACAO = "Migração"
 EM_OUTRA_LISTA = "Contratado em outra lista"
+# Já trabalha na AgSUS por outro edital e continua na fila deste (20261216150000): não foi chamado.
+EM_OUTRO_EDITAL = "Contratado em outro edital"
 
 CONTRATACAO, OUTRA_LISTA, AMBIGUO = "CONTRATACAO", "OUTRA_LISTA", "AMBIGUO"
 UNICA_ALCANCADA = "UNICA_ALCANCADA"
@@ -106,10 +108,11 @@ def grupos_em_conflito(linhas):
 
 
 def alcance_das_vagas(linhas, em_conflito):
-    """{(lista, vaga): maior posição já chamada}, sem as linhas em conflito nem as "em outra lista"."""
+    """{(lista, vaga): maior posição já chamada}, sem as linhas em conflito nem as "em outra lista" ou "em outro edital"."""
     alcance = {}
     for linha in linhas:
-        if linha.get("id") in em_conflito or not linha.get("status") or linha.get("status") == EM_OUTRA_LISTA:
+        status = linha.get("status")
+        if linha.get("id") in em_conflito or not status or status in (EM_OUTRA_LISTA, EM_OUTRO_EDITAL):
             continue
         posicao = linha.get("classificacao")
         if posicao is None:

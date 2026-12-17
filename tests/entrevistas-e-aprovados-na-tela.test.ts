@@ -24,6 +24,9 @@ import {
   escolher,
   esperar,
   teclar,
+  abrirFiltros,
+  filtrosDaTela,
+  filtrosNoTopo,
 } from "./componentes/interacoes.ts";
 import { RelatorioResumoPorCargo } from "../src/modulos/paineis-de-dados/resumo-por-cargo.tsx";
 import { criarListaAprovados } from "../src/modulos/aprovados/lista-aprovados.tsx";
@@ -298,11 +301,35 @@ bloco("componentes/convocado-e-carta", () => {
     ],
   };
 
+  /* O documento salvo na regra do edital (obter/salvar_documento_aprovados). */
+  type DocumentoNoBanco = {
+    tem_regra: boolean;
+    versao: number;
+    documento: Record<string, unknown> & {
+      modelos: Record<string, unknown>;
+      colunas: Record<string, unknown>;
+    };
+  };
+  const documentoNoBanco = (
+    documento: Partial<DocumentoNoBanco["documento"]> = {},
+    tem_regra = true,
+  ): DocumentoNoBanco => ({
+    tem_regra,
+    versao: tem_regra ? 4 : 0,
+    documento: { modelos: {}, colunas: {}, ...documento },
+  });
+
   function supabaseFalso({
     modelos = MODELOS,
     candidatos = CANDIDATOS(),
-  }: { modelos?: unknown; candidatos?: CandidatoDoTeste[] } = {}) {
+    documento = documentoNoBanco(),
+  }: {
+    modelos?: unknown;
+    candidatos?: CandidatoDoTeste[];
+    documento?: DocumentoNoBanco;
+  } = {}) {
     let versao = 1;
+    let salvo = documento;
     const responderRpc = (
       nome: string,
       argumentos?: Argumentos,
@@ -343,6 +370,45 @@ bloco("componentes/convocado-e-carta", () => {
             carta_id: "carta-1",
             emitida_em: "2026-10-05T13:00:00Z",
             candidatos: tamanho(definido(argumentos).p_candidatos),
+          },
+          error: null,
+        };
+      else if (nome === "obter_documento_aprovados")
+        resposta = { data: salvo, error: null };
+      else if (nome === "salvar_documento_aprovados") {
+        const a = definido(argumentos);
+        const tipo = String(a.p_tipo);
+        const semTipo = (valor: Record<string, unknown>) =>
+          Object.fromEntries(Object.entries(valor).filter(([k]) => k !== tipo));
+        if (a.p_versao_atual !== salvo.versao)
+          resposta = {
+            data: null,
+            error: { code: "PT409", message: "A regra mudou" },
+          };
+        else {
+          salvo = {
+            tem_regra: true,
+            versao: salvo.versao + 1,
+            documento: {
+              ...salvo.documento,
+              ...(a.p_campos as Record<string, unknown>),
+              modelos: a.p_textos
+                ? { ...salvo.documento.modelos, [tipo]: a.p_textos }
+                : semTipo(salvo.documento.modelos),
+              colunas: a.p_colunas
+                ? { ...salvo.documento.colunas, [tipo]: a.p_colunas }
+                : semTipo(salvo.documento.colunas),
+            },
+          };
+          resposta = { data: salvo, error: null };
+        }
+      } else if (nome === "registrar_documento_aprovados")
+        resposta = {
+          data: {
+            exportacao_id: "00000000-0000-0000-0000-0000000000d1",
+            emitida_em: "2026-10-05T13:00:00Z",
+            registros: tamanho(definido(argumentos).p_candidatos),
+            treinamento: false,
           },
           error: null,
         };
@@ -543,7 +609,11 @@ bloco("componentes/convocado-e-carta", () => {
       await irParaConvocacao();
       expect($("convocacaoKpiConvocados")?.textContent).toBe("1");
       // Sem quadro de vagas, ninguém é vaga imediata: nada a convocar.
-      expect($("convocacaoKpiAConvocar")?.textContent).toBe("0");
+      expect(
+        document.querySelector<HTMLButtonElement>(
+          "#convocacaoEscolherAConvocar",
+        )?.disabled,
+      ).toBe(true);
       await clicar($("convocacaoCsvBtn"));
       const [arquivo, nome] = definido(baixar.mock.calls[0]);
       expect(nome).toBe("ordem-de-convocacao.csv");
@@ -791,6 +861,379 @@ bloco("componentes/convocado-e-carta", () => {
       expect(cartas).toContain("Carta padrão");
       expect(cartas).toContain("com mais 2 candidatos");
       expect(cartas).toContain("marcado Convocado em 01/10/2026");
+    });
+  });
+
+  describe("H8: lista de aprovados e de convocados para o SEI", () => {
+    const documento = () =>
+      document
+        .querySelector("#aprovadosDocumento iframe")
+        ?.getAttribute("srcdoc") || "";
+
+    it("lista de aprovados: todos do edital, registrada antes de copiar para o SEI", async () => {
+      const { supabase, copiar } = await montar();
+      await clicar($("approvedDocumentoBtn"));
+      expect($("aprovadosDocumentoTitulo")?.textContent).toBe(
+        "Lista de aprovados",
+      );
+      expect(documento()).toContain("LISTA DE APROVADOS");
+      expect(documento()).toContain("EDITAL Nº 3/2025");
+      expect(documento()).toContain("Ana Ribeiro");
+      expect(documento()).toContain("Diego Alves");
+      expect(documento()).toContain("Cadastro reserva");
+
+      // O número do edital digitado vai ao título.
+      await digitar(
+        document.querySelector('[data-campo-documento="edital"]'),
+        "07/2025",
+      );
+      expect(documento()).toContain("EDITAL Nº 07/2025");
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSei"));
+      expect(chamadas(supabase, "registrar_documento_aprovados")).toEqual([
+        {
+          p_area: "saude-indigena",
+          p_edital: "10",
+          p_conteudo: "APROVADOS",
+          p_formato: "SEI",
+          p_candidatos: ["ana", "bruno", "carla", "diego"],
+        },
+      ]);
+      const copiado = definido(copiar.mock.calls[0])[0];
+      expect(copiado.html).toContain("Ana Ribeiro");
+      expect(copiado.texto).toContain("Diego Alves");
+    });
+
+    it("lista de convocados: os escolhidos, com a data limite do modelo da carta, em DOCX", async () => {
+      const { supabase, baixar } = await montar();
+      await irParaConvocacao();
+      for (const nome of ["Bruno Lima", "Carla Souza"])
+        await clicar(
+          linhaDe("approvedPanelConvocacao", nome)?.querySelector(
+            '[data-convocacao-action="escolher"]',
+          ),
+        );
+      await clicar($("convocacaoDocumentoBtn"));
+      await esperar(() => Promise.resolve());
+      expect(campo("aprovadosDocumentoDataLimite")?.value).toBe("2026-10-10");
+      expect(documento()).toContain("CONVOCAÇÃO PARA CONTRATAÇÃO");
+      expect(documento()).toContain("Bruno Lima");
+      expect(documento()).toContain("10/10/2026");
+      expect(documento()).not.toContain("Ana Ribeiro");
+
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoDocx"));
+      expect(chamadas(supabase, "registrar_documento_aprovados")).toEqual([
+        expect.objectContaining({
+          p_conteudo: "CONVOCADOS",
+          p_formato: "DOCX",
+          p_candidatos: ["bruno", "carla"],
+        }),
+      ]);
+      expect(baixar.mock.calls.at(-1)?.[1]).toBe(
+        "Lista de Convocados - Edital 3-2025.docx",
+      );
+    });
+
+    it("lista de convocados por período: os convocados nas datas escolhidas", async () => {
+      await montar();
+      await irParaConvocacao();
+      await clicar($("convocacaoDocumentoBtn"));
+      // Sem escolhidos, abre por período: a última leva (01/10/2026).
+      expect(campo("aprovadosDocumentoDe")?.value).toBe("2026-10-01");
+      expect(documento()).toContain("Ana Ribeiro");
+      expect(documento()).not.toContain("Bruno Lima");
+      await digitar($("aprovadosDocumentoDe"), "2026-10-02");
+      expect(documento()).not.toContain("Ana Ribeiro");
+      expect(botao("aprovadosDocumentoPdf")?.disabled).toBe(true);
+    });
+
+    /*
+      Pedido de 15/12/2026: "Ordem em que foram chamados" parecia não funcionar
+      quando todos têm a mesma data. A janela avisa e deixa organizar à mão.
+    */
+    it("lista de convocados: sem horário que diferencie, avisa e deixa organizar à mão", async () => {
+      await montar();
+      await irParaConvocacao();
+      for (const nome of ["Bruno Lima", "Carla Souza"])
+        await clicar(
+          linhaDe("approvedPanelConvocacao", nome)?.querySelector(
+            '[data-convocacao-action="escolher"]',
+          ),
+        );
+      await clicar($("convocacaoDocumentoBtn"));
+      const naPrevia = () =>
+        ["Bruno Lima", "Carla Souza"].sort(
+          (a, b) => documento().indexOf(a) - documento().indexOf(b),
+        );
+      const antes = naPrevia();
+      const naMao = () =>
+        document.querySelector<HTMLElement>(
+          '#aprovadosDocumento [data-acao="organizar-na-mao"]',
+        );
+      expect(naMao()).toBeNull();
+      await escolher($("aprovadosDocumentoOrdem"), "chamada");
+      expect(naPrevia()).toEqual(antes);
+      await clicar(naMao());
+      expect(
+        document.querySelector<HTMLSelectElement>("#aprovadosDocumentoOrdem")
+          ?.value,
+      ).toBe("mao");
+      // Começa na ordem que estava na tela; descer o primeiro muda a prévia.
+      expect(naPrevia()).toEqual(antes);
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-acao="descer-convocado"]',
+        ),
+      );
+      expect(naPrevia()).toEqual([...antes].reverse());
+    });
+
+    it("aba Colunas: tirar e reordenar muda a prévia e a cópia; restaurar volta ao padrão", async () => {
+      const { copiar } = await montar();
+      await clicar($("approvedDocumentoBtn"));
+      expect(documento()).toContain("SITUAÇÃO");
+      await clicar(
+        document.querySelector('#aprovadosDocumento [role="tab"]:nth-child(3)'),
+      );
+      const marcar = (id: string) =>
+        document.querySelector<HTMLInputElement>(
+          `#aprovadosDocumento [data-marcar-coluna="${id}"]`,
+        );
+      // Classificação e Nome são obrigatórias (cadeado).
+      expect(marcar("CLASSIFICACAO")?.disabled).toBe(true);
+      expect(marcar("NOME")?.disabled).toBe(true);
+      await clicar(marcar("SITUACAO"));
+      expect(documento()).not.toContain("SITUAÇÃO");
+      expect(documento()).not.toContain("Cadastro reserva");
+      // A Nota Final sobe para antes do Nome.
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-coluna="NOTA"] [data-acao="subir-coluna"]',
+        ),
+      );
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-coluna="NOTA"] [data-acao="subir-coluna"]',
+        ),
+      );
+      expect(
+        [
+          ...document.querySelectorAll("#aprovadosDocumento ol [data-coluna]"),
+        ].map((li) => li.getAttribute("data-coluna")),
+      ).toEqual(["CLASSIFICACAO", "NOTA", "NOME", "MODALIDADE"]);
+      await clicar($("aprovadosDocumentoSei"));
+      const copiado = definido(copiar.mock.calls.at(-1))[0];
+      expect(copiado.texto).not.toContain("Cadastro reserva");
+      expect(copiado.texto).toMatch(/CLASSIFICAÇÃO\tNOTA FINAL\tNOME/);
+
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-acao="restaurar-textos"]',
+        ),
+      );
+      expect(documento()).toContain("SITUAÇÃO");
+    });
+
+    it("abre com os ajustes salvos no edital; Salvar no edital grava os desta janela", async () => {
+      const supabase = supabaseFalso({
+        documento: documentoNoBanco({
+          processo: "AGSUS.000999/2026-00",
+          modelos: { APROVADOS: { titulo: "LISTA SALVA DO EDITAL {edital}" } },
+          colunas: { APROVADOS: ["CLASSIFICACAO", "NOME", "NOTA"] },
+        }),
+      });
+      await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      // (o StrictMode roda o efeito duas vezes; o último pedido vale)
+      expect(
+        new Set(
+          chamadas(supabase, "obter_documento_aprovados").map((c) =>
+            JSON.stringify(c),
+          ),
+        ),
+      ).toEqual(new Set([JSON.stringify({ p_edital: "10" })]));
+      expect(documento()).toContain("LISTA SALVA DO EDITAL 3/2025");
+      expect(documento()).not.toContain("SITUAÇÃO");
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-campo-documento="processo"]',
+        )?.value,
+      ).toBe("AGSUS.000999/2026-00");
+      // Sem mudança, nada a salvar.
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+
+      await digitar(
+        document.querySelector('[data-campo-documento="unidade"]'),
+        "Distrito de Teste",
+      );
+      await digitar(
+        document.querySelector('[data-campo-documento="data"]'),
+        "2026-12-20",
+      );
+      await clicar(
+        document.querySelector('#aprovadosDocumento [role="tab"]:nth-child(3)'),
+      );
+      await clicar(
+        document.querySelector(
+          '#aprovadosDocumento [data-marcar-coluna="SITUACAO"]',
+        ),
+      );
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSalvar"));
+      expect(chamadas(supabase, "salvar_documento_aprovados")).toEqual([
+        {
+          p_edital: "10",
+          p_tipo: "APROVADOS",
+          p_campos: {
+            edital: "",
+            processo: "AGSUS.000999/2026-00",
+            unidade: "Distrito de Teste",
+            autoridade: "",
+            local: "",
+          },
+          p_textos: { titulo: "LISTA SALVA DO EDITAL {edital}" },
+          p_colunas: ["CLASSIFICACAO", "NOME", "NOTA", "SITUACAO"],
+          p_versao_atual: 4,
+        },
+      ]);
+      // Salvo: o botão volta a esperar mudança; a data segue na janela.
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-campo-documento="data"]',
+        )?.value,
+      ).toBe("2026-12-20");
+    });
+
+    /*
+      Revisão do PR 1049 (16/12/2026): depois do aviso de edição simultânea, o
+      segundo Salvar (e o PDF, o DOCX e a cópia) levava o rascunho antigo
+      inteiro e revertia o que o colega tinha acabado de salvar.
+    */
+    const campoDoDocumento = (nome: string) =>
+      document.querySelector<HTMLInputElement>(
+        `#aprovadosDocumento [data-campo-documento="${nome}"]`,
+      );
+    const acaoDoDocumento = (nome: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `#aprovadosDocumento [data-acao="${nome}"]`,
+      );
+    const colegaSalva = (
+      supabase: ReturnType<typeof supabaseFalso>,
+      campos: Record<string, string>,
+    ) =>
+      supabase.rpc("salvar_documento_aprovados", {
+        p_edital: "10",
+        p_tipo: "APROVADOS",
+        p_campos: campos,
+        p_textos: null,
+        p_colunas: null,
+        p_versao_atual: 4,
+      });
+    const abrirComConflito = async (
+      meus: Record<string, string>,
+      doColega: Record<string, string>,
+    ) => {
+      const supabase = supabaseFalso({
+        documento: documentoNoBanco({ autoridade: "Autoridade antiga" }),
+      });
+      const tela = await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      for (const [nome, valor] of Object.entries(meus))
+        await digitar(campoDoDocumento(nome), valor);
+      await colegaSalva(supabase, doColega);
+      supabase.rpc.mockClear();
+      await clicar($("aprovadosDocumentoSalvar"));
+      await esperar(() => Promise.resolve());
+      return { ...tela, supabase };
+    };
+
+    it("conflito ao salvar: o próximo Salvar e a cópia preservam o que o colega mudou", async () => {
+      const { supabase, copiar } = await abrirComConflito(
+        { local: "Cidade de Teste" },
+        { autoridade: "Autoridade nova" },
+      );
+      expect(campoDoDocumento("autoridade")?.value).toBe("Autoridade nova");
+      expect(campoDoDocumento("local")?.value).toBe("Cidade de Teste");
+      await clicar($("aprovadosDocumentoSei"));
+      const copiado = definido(copiar.mock.calls.at(-1))[0];
+      expect(copiado.texto).toContain("Autoridade nova");
+      expect(copiado.texto).not.toContain("Autoridade antiga");
+
+      await clicar($("aprovadosDocumentoSalvar"));
+      const salvos = chamadas(supabase, "salvar_documento_aprovados");
+      expect(salvos).toHaveLength(2);
+      expect(salvos[1]).toMatchObject({
+        p_campos: { autoridade: "Autoridade nova", local: "Cidade de Teste" },
+        p_versao_atual: 5,
+      });
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+    });
+
+    it("os dois mudaram o mesmo campo: vale o do colega até a pessoa escolher o dela", async () => {
+      await abrirComConflito(
+        { local: "Cidade A" },
+        { autoridade: "Autoridade antiga", local: "Cidade B" },
+      );
+      expect(campoDoDocumento("local")?.value).toBe("Cidade B");
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      // Mexer em outro campo não some com o aviso.
+      await digitar(campoDoDocumento("processo"), "AGSUS.1");
+      await clicar(acaoDoDocumento("usar-o-meu"));
+      expect(campoDoDocumento("local")?.value).toBe("Cidade A");
+      expect(campoDoDocumento("processo")?.value).toBe("AGSUS.1");
+      expect(acaoDoDocumento("usar-o-meu")).toBeNull();
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(false);
+    });
+
+    it("conflito e a versão nova não carrega: nada sai nem se salva até recarregar", async () => {
+      const supabase = supabaseFalso();
+      const original = definido(supabase.rpc.getMockImplementation());
+      let falhar = false;
+      supabase.rpc.mockImplementation((nome, argumentos) =>
+        falhar && nome === "obter_documento_aprovados"
+          ? Promise.resolve({ data: null, error: { message: "fora do ar" } })
+          : original(nome, argumentos),
+      );
+      await montar({ supabase });
+      await clicar($("approvedDocumentoBtn"));
+      await digitar(campoDoDocumento("local"), "Cidade de Teste");
+      await colegaSalva(supabase, { autoridade: "Autoridade nova" });
+      falhar = true;
+      await clicar($("aprovadosDocumentoSalvar"));
+      await esperar(() => Promise.resolve());
+      for (const id of ["Pdf", "Docx", "Sei", "Salvar"])
+        expect(botao(`aprovadosDocumento${id}`)?.disabled).toBe(true);
+      falhar = false;
+      await clicar(acaoDoDocumento("recarregar-salvo"));
+      await esperar(() => Promise.resolve());
+      expect(acaoDoDocumento("recarregar-salvo")).toBeNull();
+      expect(botao("aprovadosDocumentoSei")?.disabled).toBe(false);
+      expect(campoDoDocumento("autoridade")?.value).toBe("Autoridade nova");
+      expect(campoDoDocumento("local")?.value).toBe("Cidade de Teste");
+    });
+
+    it("sem regra de classificação no edital, não há onde salvar", async () => {
+      await montar({
+        supabase: supabaseFalso({ documento: documentoNoBanco({}, false) }),
+      });
+      await clicar($("approvedDocumentoBtn"));
+      await digitar(
+        document.querySelector('[data-campo-documento="processo"]'),
+        "AGSUS.1",
+      );
+      expect(botao("aprovadosDocumentoSalvar")?.disabled).toBe(true);
+      expect(botao("aprovadosDocumentoSalvar")?.title).toContain(
+        "ainda não tem regra de classificação",
+      );
+    });
+
+    it("quem só consulta não vê os botões dos documentos", async () => {
+      await montar({ perfil: { perfil: "usuario" } });
+      expect($("approvedDocumentoBtn")).toBeNull();
+      await irParaConvocacao();
+      expect($("convocacaoDocumentoBtn")).toBeNull();
     });
   });
 });
@@ -1301,7 +1744,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedHeadActions").classList.contains("hidden")).toBe(true);
       expect(
         achar("#page-approved [data-status-da-carga]").textContent,
-      ).toMatch(/^Atualizado em /);
+      ).toMatch(/^Atualizado às \d{2}:\d{2}$/);
     });
 
     /* O tipo escolhido na Central de convocações ("contratacao" ou "entrevista"). */
@@ -1418,7 +1861,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedKpiTotal").classList.contains("ui-esqueleto")).toBe(
         true,
       );
-      expect($("convocacaoKpiVagas").classList.contains("ui-esqueleto")).toBe(
+      expect($("convocacaoKpiTotal").classList.contains("ui-esqueleto")).toBe(
         true,
       );
       expect($("approvedCount").textContent).toBe("Carregando…");
@@ -1552,14 +1995,38 @@ bloco("componentes/lista-aprovados", () => {
         $("approvedFiltrosTitulo").closest<HTMLElement>(".ui-filtros"),
       );
       expect(painel.classList.contains("approved-filters")).toBe(true);
-      expect(achar(".ui-filtros-corpo", painel).hidden).toBe(true);
-      await clicar(achar('[data-acao="recolher-filtros"]', painel));
-      expect(achar(".ui-filtros-corpo", painel).hidden).toBe(false);
+      expect(painel.hidden).toBe(true);
+      await clicar(achar('.ui-topo [data-acao="filtros"]'));
+      expect(painel.hidden).toBe(false);
       await clicar(opcaoDoFiltro("approvedFilterCargo", "Médico"));
       expect(nomes()).toEqual(["Bruno Lima"]);
       await clicar(achar('[data-acao="limpar-filtros"]', painel));
       expect(nomes()).toHaveLength(3);
     });
+    it("cada aba tem os seus filtros no mesmo botão do topo, sem faltar nenhum", async () => {
+      await montar();
+      const pagina = achar("#page-approved");
+      expect(filtrosDaTela(pagina).rotulos).toEqual([
+        "Edital",
+        "Cargo",
+        "Modalidade",
+        "Situação",
+      ]);
+      await clicar($("approvedTabConvocacao"));
+      expect(filtrosNoTopo(pagina)).toBe("Filtros");
+      expect(
+        pagina.querySelectorAll('.ui-topo [data-acao="filtros"]'),
+      ).toHaveLength(1);
+      expect(filtrosDaTela(pagina).rotulos).toEqual([
+        "Edital",
+        "Cargo",
+        "Situação",
+      ]);
+      await abrirFiltros(pagina);
+      await clicar(opcaoDoFiltro("convocacaoFilterCargo", "Médico"));
+      expect(filtrosNoTopo(pagina)).toBe("Filtros (1)");
+    });
+
     it("filtra pela localidade do cargo e o Cargo passa a oferecer só os dela", async () => {
       // Sem localidade no texto do cargo, o filtro não aparece.
       await montar();
@@ -1678,6 +2145,28 @@ bloco("componentes/lista-aprovados", () => {
       expect(alvo("desistente").getAttribute("aria-pressed")).toBe("false");
     });
 
+    it("no celular, a Convocação começa com 10 por página e dá para aumentar", async () => {
+      // Com 50 cartões, a aba tinha 42 telas de altura (16/12/2026).
+      const largura = window.innerWidth;
+      window.innerWidth = 375;
+      try {
+        const muitos = Array.from({ length: 30 }, () =>
+          candidato({ cargo: "Enfermeiro" }),
+        );
+        await montar({ supabase: supabaseFalso({ candidatos: muitos }) });
+        await clicar($("approvedTabConvocacao"));
+        const porPagina = document.querySelector<HTMLSelectElement>(
+          "#convocacaoPageSize",
+        );
+        expect(porPagina?.value).toBe("10");
+        expect($("convocacaoPaginacaoInfo").textContent).toBe(
+          "Mostrando 1–10 de 30 linhas",
+        );
+      } finally {
+        window.innerWidth = largura;
+      }
+    });
+
     it("rolagem contínua da TabelaInfinita: 50 por vez, sem paginação", async () => {
       const muitos = Array.from({ length: 120 }, (_, indice) =>
         candidato({ cargo: indice < 60 ? "Enfermeiro" : "Médico" }),
@@ -1741,6 +2230,7 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedRows").textContent).toBe(
         "Nenhum resultado para os filtros aplicados.",
       );
+      await clicar(achar('.ui-topo [data-acao="filtros"]'));
       await clicar(
         achar(
           '[data-acao="limpar-filtros"]',
@@ -3302,6 +3792,35 @@ bloco("componentes/lista-aprovados", () => {
       expect($("approvedCount").textContent).toBe("1 candidato");
     });
 
+    /*
+      Bug (auditoria de 15/12/2026): a aba Convocação mostrava as vagas das
+      listas inativas, misturadas nos indicadores, enquanto a aba Aprovados abria
+      só nas ativas. A Convocação segue o mesmo recorte, com o mesmo controle.
+    */
+    it("a Convocação segue o recorte das listas: sem a inativa nas ativas, com ela em Todas", async () => {
+      try {
+        await montar();
+        await clicar($("approvedTabConvocacao"));
+        const naFila = () =>
+          acharTodos("#convocacaoRows tr")
+            .map(
+              (linha) =>
+                linha.querySelector(".approved-name strong")?.textContent,
+            )
+            .filter(Boolean);
+        expect(vistaDosAprovados("ativos").getAttribute("aria-checked")).toBe(
+          "true",
+        );
+        expect(naFila()).not.toContain("Diego Alves");
+        expect(naFila()).toContain("Ana Ribeiro");
+        await clicar(vistaDosAprovados("todas"));
+        expect(naFila()).toContain("Diego Alves");
+      } finally {
+        history.replaceState(null, "", "/");
+        sessionStorage.clear();
+      }
+    });
+
     it("edital concluído com lista ativa fica nos Ativos; o cancelado vai para o Histórico", async () => {
       // Em produção, com a regra de Editais (concluído no Histórico), os
       // Ativos ficaram vazios: quase toda lista é de edital já concluído.
@@ -3918,6 +4437,7 @@ bloco("componentes/lista-aprovados", () => {
       ].map((o) => o.value);
       expect(opcoes).toEqual([
         "Convocado",
+        "Contratado em outro edital",
         "Desistente",
         "Documentação Rejeitada",
       ]);
@@ -4014,6 +4534,23 @@ bloco("componentes/lista-aprovados", () => {
       expect(
         acharTodos("[data-approved-tab]").map((b) => b.dataset.approvedTab),
       ).toEqual(["aprovados", "convocacao", "pendencias"]);
+    });
+
+    it("tem os mesmos filtros da aba Aprovados, abertos pelo botão", async () => {
+      await montar();
+      await abrirResumo();
+      const resumo = achar("#relatoriosResumoPorCargo");
+      expect(
+        acharTodos(".ui-filtros .ui-campo > label", resumo).map(
+          (rotulo) => rotulo.textContent,
+        ),
+      ).toEqual(["Edital", "Cargo", "Modalidade", "Situação"]);
+      const painel = achar(".ui-filtros", resumo);
+      expect(painel.hidden).toBe(true);
+      const botao = achar('[data-acao="filtros"]', resumo);
+      expect(botao.textContent?.trim()).toBe("Filtros");
+      await clicar(botao);
+      expect(painel.hidden).toBe(false);
     });
 
     it("conta a lista vigente ativa por vaga e modalidade, com reserva pela fila e total geral", async () => {
@@ -4362,7 +4899,55 @@ bloco("componentes/lista-de-convocacao", () => {
       });
       await abrirAbaDeConvocacao();
       expect(nomesNaTabela()).toEqual(["JOÃO", "PEDRO", "MARIA"]);
-      expect($("convocacaoKpiImediatas")?.textContent).toBe("3");
+    });
+
+    /*
+      Os cards são os da aba Aprovados, no recorte da aba, mais o Cadastro de
+      reserva da chamada (pedido de 15/12/2026); o card com situação filtra a
+      tabela e os números não mudam.
+    */
+    it("os cards são os da aba Aprovados mais o Cadastro de reserva, e filtram a tabela", async () => {
+      await montar({
+        candidatos: [
+          candidato("ANA", "Ampla", { status: "Contratado" }),
+          candidato("BRUNO", "Ampla", { status: "Desistente" }),
+          candidato("CAIO", "Ampla", { status: "Convocado" }),
+          candidato("DORA", "Ampla"),
+          candidato("ELIS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 2 })],
+      });
+      await abrirAbaDeConvocacao();
+      const valor = (id: string) => $(id)?.textContent;
+      expect(
+        [
+          ...document.querySelectorAll(
+            "#approvedPanelConvocacao [id^=convocacaoKpi]",
+          ),
+        ].map((el) => el.id),
+      ).toEqual([
+        "convocacaoKpiTotal",
+        "convocacaoKpiContratado",
+        "convocacaoKpiDesistente",
+        "convocacaoKpiMigracao",
+        "convocacaoKpiDocumentacaoRejeitada",
+        "convocacaoKpiConvocados",
+        "convocacaoKpiContratadoEmOutraLista",
+        "convocacaoKpiContratadoEmOutroEdital",
+        "convocacaoKpiReserva",
+      ]);
+      expect(valor("convocacaoKpiTotal")).toBe("5");
+      expect(valor("convocacaoKpiContratado")).toBe("1");
+      expect(valor("convocacaoKpiDesistente")).toBe("1");
+      expect(valor("convocacaoKpiConvocados")).toBe("1");
+      // 2 vagas: ANA (1ª), BRUNO desistiu e CAIO herda (2ª); DORA e ELIS na reserva.
+      expect(valor("convocacaoKpiReserva")).toBe("2");
+
+      await clicar($("convocacaoKpiDesistente")?.closest("button") ?? null);
+      expect(nomesNaTabela()).toEqual(["BRUNO"]);
+      expect(valor("convocacaoKpiTotal")).toBe("5");
+      await clicar($("convocacaoKpiTotal")?.closest("button") ?? null);
+      expect(nomesNaTabela()).toHaveLength(5);
     });
 
     /*
@@ -4427,7 +5012,44 @@ bloco("componentes/lista-de-convocacao", () => {
         carlos?.querySelector("[data-no-lugar-de]")?.textContent,
       ).toContain("No lugar de MARIA (1º)");
       expect(carlos?.hasAttribute("data-a-convocar")).toBe(true);
-      expect($("convocacaoKpiForaDaFila")?.textContent).toBe("1");
+    });
+
+    it("o status Contratado em outro edital fica na fila, com a vaga e o card", async () => {
+      await montar({
+        candidatos: [
+          candidato("MARIA", "Ampla", { status: "Contratado em outro edital" }),
+          candidato("CARLOS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 1 })],
+      });
+      const maria = [...document.querySelectorAll("#convocacaoRows tr")].find(
+        (linha) =>
+          Boolean(linha.querySelector(".approved-name")) &&
+          linha.textContent?.includes("MARIA"),
+      );
+      expect(maria?.hasAttribute("data-a-convocar")).toBe(true);
+      // O selo já diz: não repete o aviso da linha antiga.
+      expect(maria?.textContent?.match(/em outro edital/g)).toHaveLength(1);
+      expect($("convocacaoKpiContratadoEmOutroEdital")?.textContent).toBe("1");
+      expect($("convocacaoKpiContratadoEmOutraLista")?.textContent).toBe("0");
+    });
+
+    it("contratado em outra lista por outro edital fica na fila, com a vaga e o aviso", async () => {
+      await montar({
+        candidatos: [
+          candidato("MARIA", "Ampla", { status: "Contratado em outra lista" }),
+          candidato("CARLOS", "Ampla"),
+        ],
+        vagas: [vagaManual("VG-001", { ampla: 1 })],
+      });
+      const [maria, carlos] = [
+        ...document.querySelectorAll("#convocacaoRows tr"),
+      ].filter((linha) => linha.querySelector(".approved-name"));
+      expect(maria?.querySelector(".convocacao-vaga.fora")).toBeNull();
+      expect(maria?.hasAttribute("data-a-convocar")).toBe(true);
+      expect(maria?.textContent).toContain("em outro edital");
+      expect(carlos?.hasAttribute("data-a-convocar")).toBe(false);
+      expect(carlos?.textContent).not.toContain("em outro edital");
     });
 
     /*
@@ -4565,6 +5187,18 @@ bloco("componentes/lista-de-convocacao", () => {
         candidatos: [candidato("MARIA", "Ampla", { lista_ativa: false })],
         vagas: [vagaManual("VG-001", { ampla: 1 })],
       });
+      await abrirAbaDeConvocacao();
+      // A lista inativa fica fora da fila de trabalho: aparece nas Inativas.
+      expect(nomesNaTabela()).toEqual([]);
+      await clicar(
+        document.querySelector(
+          '[data-tour="aprovados-ativos-e-historico"] [data-valor="historico"]',
+        ),
+      );
+      expect(nomesNaTabela()).toEqual(["MARIA"]);
+      // A vista fica na sessão e no endereço: os próximos testes abrem nas ativas.
+      history.replaceState(null, "", "/");
+      sessionStorage.clear();
       expect(
         document.querySelector(
           '#convocacaoRows [data-convocacao-action="status"]',
@@ -4760,6 +5394,79 @@ bloco("componentes/lista-de-convocacao", () => {
         "abrir_lista_aprovados",
         expect.objectContaining({ p_area: "saude-indigena" }),
       );
+    });
+
+    it("a vaga na fila de outra manda a fila, tranca as imediatas e a principal não entra em fila", async () => {
+      const { supabase } = await montar({
+        candidatos: [
+          candidato("A", "Ampla", { codigo_vaga: "VG-001" }),
+          candidato("C", "PCD", { codigo_vaga: "VG-002", cargo: "MÉDICO PCD" }),
+        ],
+        padraoImediata: 4,
+      });
+      await abrirFormulario();
+      const fila = (codigo: string) =>
+        document.querySelector<HTMLSelectElement>(
+          `[data-convocacao-vaga="${codigo}"] [data-convocacao-fila]`,
+        );
+      await escolher(fila("VG-002"), "VG-001");
+      expect(
+        document.querySelector<HTMLInputElement>(
+          '[data-convocacao-vaga="VG-002"] [data-convocacao-imediatas]',
+        )?.disabled,
+      ).toBe(true);
+      expect(
+        document.querySelector(
+          '[data-convocacao-vaga="VG-002"] .convocacao-quadro-derivado',
+        )?.textContent,
+      ).toBe("Na fila da vaga VG-001");
+      expect(fila("VG-001")?.disabled).toBe(true);
+
+      supabase.rpc.mockClear();
+      await clicar($("convocacaoSalvar"));
+      const [nome, argumentos] = definido(supabase.rpc.mock.calls[0]);
+      expect(nome).toBe("salvar_configuracao_convocacao");
+      expect(argumentos?.p_vagas).toEqual([
+        expect.objectContaining({ codigo_vaga: "VG-001", fila: null }),
+        expect.objectContaining({ codigo_vaga: "VG-002", fila: "VG-001" }),
+      ]);
+    });
+
+    it("as vagas na mesma fila saem numa tabela só, com o cargo da principal", async () => {
+      await montar({
+        candidatos: [
+          candidato("B", "PCD", {
+            codigo_vaga: "VG-002",
+            cargo: "MÉDICO PCD",
+            nota: 95,
+          }),
+          candidato("A", "Ampla", {
+            codigo_vaga: "VG-001",
+            cargo: "MÉDICO",
+            nota: 99,
+          }),
+        ],
+        vagas: [
+          {
+            codigo_vaga: "VG-001",
+            cargo: "MÉDICO",
+            imediatas: 2,
+            manual: false,
+            quadro: {},
+          },
+          {
+            codigo_vaga: "VG-002",
+            cargo: "MÉDICO PCD",
+            imediatas: 0,
+            manual: false,
+            quadro: {},
+            fila: "VG-001",
+          },
+        ],
+      });
+      await abrirAbaDeConvocacao();
+      expect(document.querySelectorAll(".convocacao-grupo")).toHaveLength(1);
+      expect(nomesNaTabela()).toEqual(["A", "B"]);
     });
 
     it("aplica o total padrão a todas as vagas", async () => {

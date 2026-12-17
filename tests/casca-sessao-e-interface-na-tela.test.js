@@ -59,6 +59,7 @@ import {
   chaveDoDia,
   primeiroNome,
   resumirEtapasDosEditais,
+  resumoDeHoje,
   resumoDoDia,
   saudacao,
 } from "../src/lib/entrada/boas-vindas.ts";
@@ -1025,6 +1026,7 @@ bloco("boas-vindas", () => {
         },
       ];
       expect(resumirEtapasDosEditais(linhas, hoje)).toEqual({
+        hoje: 0,
         naSemana: 0,
         proxima: {
           data: "2026-12-12",
@@ -1032,6 +1034,29 @@ bloco("boas-vindas", () => {
           edital: "42/2026",
         },
       });
+    });
+
+    /*
+      Bug (revisão de 15/12/2026): o banco manda como "próxima" só a etapa que
+      começa depois de hoje; as de hoje sumiam da saudação e da semana.
+    */
+    it("conta as etapas de hoje, e o edital uma vez só na semana", () => {
+      const hoje = new Date("2026-12-15T15:00:00Z");
+      const linhas = [
+        { cronograma_atividade_atual: "Recurso" },
+        {
+          cronograma_atividade_atual: "Inscrições",
+          cronograma_proxima_data: "2026-12-16",
+        },
+        { cronograma_proxima_data: "2026-12-18" },
+        { cronograma_atividade_atual: "Recurso", status: "Cancelado" },
+      ];
+      const resumo = resumirEtapasDosEditais(linhas, hoje);
+      expect(resumo).toMatchObject({ hoje: 2, naSemana: 3 });
+      expect(resumo.proxima.data).toBe("2026-12-16");
+      expect(resumoDeHoje(0)).toBe("");
+      expect(resumoDeHoje(1)).toBe("1 edital tem etapa hoje.");
+      expect(resumoDeHoje(2)).toBe("2 editais têm etapa hoje.");
     });
 
     it("chaveDoDia segue o dia local do Date", () => {
@@ -3071,6 +3096,17 @@ bloco("layout-no-celular", () => {
         expect(especificidade(RESET), `${arquivo}: ${seletor}`).toBeGreaterThan(
           especificidade(seletor),
         );
+    });
+
+    // Revisão de 15/12/2026: cartões de 600px, rolando numa caixa dentro da página.
+    it("Editais e Aprovados usam o cartão compacto, e quem rola é a página", () => {
+      for (const tela of ["aprovados/aba-aprovados", "editais/nucleo"])
+        expect(readFileSync(`src/modulos/${tela}.tsx`, "utf8")).toMatch(
+          /classeDaTabela="[^"]*\bcartao-compacto\b/,
+        );
+      expect(css).toMatch(
+        /\.ui-tabela-rolagem:has\(> table\.mobile-card-table\.cartao-compacto\)\s*\{\s*max-height:\s*none;\s*overflow:\s*visible;/,
+      );
     });
 
     it("a tabela em cartão ganha a classe e o data-mobile-enhanced juntos", () => {
@@ -7207,8 +7243,6 @@ bloco("modulos/configuracoes-inicio-acesso-aparencia", () => {
         auth_access_greeting: "Saudação da tela de acesso",
         filter_title: "Título dos filtros",
         filter_subtitle: "Subtítulo dos filtros",
-        filter_toggle_show: "Texto para mostrar filtros",
-        filter_toggle_hide: "Texto para ocultar filtros",
         kpi_vagas_label: "Rótulo do KPI vagas imediatas",
         kpi_contratadas_label: "Rótulo do KPI contratadas",
         kpi_em_selecao_label: "Rótulo do KPI em seleção",
@@ -8854,7 +8888,6 @@ bloco("modulos/mapa-saude-indigena", () => {
           CORES_DO_MAPA.semEdital.preenchimento,
         ].sort(),
       );
-      await clicar(host.querySelector(".mapa-si-legenda__alternar"));
       const legenda = host.querySelector(".mapa-si-legenda").textContent;
       expect(legenda).toContain("DSEI com processo ativo");
       expect(legenda).not.toContain("ociosas");
@@ -9005,15 +9038,14 @@ bloco("modulos/mapa-saude-indigena", () => {
       expect(apagadas()).toEqual([]);
     });
 
-    it("a legenda começa recolhida, também no computador, e abre no botão", async () => {
-      // Aberta, ela tapava parte do Sul e do Sudeste no enquadramento do Brasil.
+    it("os botões ficam acima do mapa e a legenda embaixo, nada por cima dele", async () => {
       await montar();
-      const alternar = host.querySelector(".mapa-si-legenda__alternar");
-      expect(window.innerWidth).toBeGreaterThanOrEqual(1024);
-      expect(alternar.getAttribute("aria-expanded")).toBe("false");
-      expect(host.querySelector(".mapa-si-legenda__corpo").hidden).toBe(true);
-      await clicar(alternar);
-      expect(alternar.getAttribute("aria-expanded")).toBe("true");
+      const moldura = host.querySelector(".mapa-si-moldura");
+      expect(
+        [...moldura.children].map((e) => e.className.split(" ")[0]),
+      ).toEqual(["mapa-si-faixa", "mapa-si-mapa", "mapa-si-legenda"]);
+      const { faixaDosControles } = mapaVivo("map").opcoes;
+      expect(faixaDosControles).toBe(moldura.firstElementChild);
     });
 
     it("dica da bolha só com ponteiro que flutua, e sem HTML", async () => {

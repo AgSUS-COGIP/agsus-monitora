@@ -79,6 +79,8 @@ import {
   textoDasPerguntas,
 } from "../../lib/aya/perguntas-sem-resposta.ts";
 import { pedirFiltro } from "../../app/pedido-de-filtro.ts";
+import { jogoDaAya } from "../../app/jogo-da-aya.ts";
+import { criarContadorDeCliques } from "../../lib/jogo-da-aya/gatilho.ts";
 import { criarFontesDaAya } from "./fontes.ts";
 import {
   esquecerConversa,
@@ -110,6 +112,7 @@ import {
   posicaoNaJanela,
 } from "../../lib/aya/borda-da-aya.ts";
 import type { BordaDaAya, PosicaoDaAya } from "../../lib/aya/borda-da-aya.ts";
+import { usarLugarDaAya } from "./ceder-lugar.ts";
 import type { AcaoDaAya, SugestaoDaAya } from "../../lib/aya/aya-paginas.ts";
 import type { PassoDoTour } from "../../lib/aya/aya-tours.ts";
 import type { FonteOficial } from "../../lib/aya/busca-da-aya.ts";
@@ -710,6 +713,8 @@ function usarArraste(
   /* O canto de cima à esquerda de agora (escondida, o translate não conta). */
   function origem(elemento: Element): { left: number; top: number } {
     if (posicao) return { left: posicao.left, top: posicao.top };
+    if (elemento instanceof HTMLElement && "cede" in elemento.dataset)
+      return { left: elemento.offsetLeft, top: elemento.offsetTop };
     const caixa = elemento.getBoundingClientRect();
     return { left: caixa.left, top: caixa.top };
   }
@@ -908,12 +913,19 @@ export function Aya({
   const refCampo = useRef<HTMLTextAreaElement>(null);
   const refArara = useRef<HTMLButtonElement>(null);
   const refCorpo = useRef<HTMLDivElement>(null);
+  // Três cliques rápidos na Aya do painel abrem o jogo escondido (src/app/jogo-da-aya.ts).
+  const contarCliques = useRef(criarContadorDeCliques());
   const devolverFocoAArara = useRef(false);
   const idDoTitulo = useId();
   const idDoCampo = useId();
   const { posicao, arrastando, manipuladores, consumirCliqueDoArraste } =
     usarArraste(janela, refArara);
   const borda = arrastando ? null : posicao?.borda || null;
+  const recuo = usarLugarDaAya(
+    janela,
+    refArara,
+    !aberta && !arrastando && !borda,
+  );
 
   /* ---------- Tour da tela e trilhas ---------- */
 
@@ -930,6 +942,7 @@ export function Aya({
     chave: string;
     titulo: string;
   } | null>(null);
+  const convidouNestaEntrada = useRef(false);
   const temPrimeirosPassos = trilhas.some(
     (t) => t.id === ID_DOS_PRIMEIROS_PASSOS,
   );
@@ -949,6 +962,9 @@ export function Aya({
   const tituloDoTourDaTela = tourDaTela?.titulo || "";
   const temPerfil = Boolean(perfil);
   useEffect(() => {
+    // Mudou de tela: o convite da anterior não vale mais, mesmo que a nova não
+    // tenha tour (antes ficava com o nome da tela anterior).
+    if (convite && convite.chave !== chaveDaTela) setConvite(null);
     if (!local.view || !temTourNaTela || !temPerfil) return;
     const ocupado =
       Boolean(tour) ||
@@ -960,10 +976,11 @@ export function Aya({
         feitos: lerConvitesDeTour(janela),
         ocupado,
       })
-    ) {
-      if (convite && convite.chave !== chaveDaTela) setConvite(null);
+    )
       return;
-    }
+    // Um convite por entrada no sistema: em toda tela, cobria o conteúdo.
+    if (convidouNestaEntrada.current) return;
+    convidouNestaEntrada.current = true;
     marcarConviteDeTour(janela, chaveDaTela);
     setConvite({ chave: chaveDaTela, titulo: tituloDoTourDaTela });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- convida pela tela (chave) e pelo que ocupa a Aya; o resto se lê no momento.
@@ -1320,14 +1337,17 @@ export function Aya({
   const semPergunta = !mensagens.some((m) => m.papel === "user");
   // A arara do painel acompanha a resposta: pensa enquanto busca, fala enquanto o texto aparece.
   const estadoDoPainel = ocupada ? "pensando" : revelando ? "falando" : null;
-  const estiloDaArara = posicao
-    ? {
-        left: `${posicao.left}px`,
-        top: `${posicao.top}px`,
-        right: "auto",
-        bottom: "auto",
-      }
-    : undefined;
+  const estiloDaArara = {
+    ...(posicao
+      ? {
+          left: `${posicao.left}px`,
+          top: `${posicao.top}px`,
+          right: "auto",
+          bottom: "auto",
+        }
+      : null),
+    ...(recuo ? { "--aya-recuo": `${recuo.dx}px` } : null),
+  } as CSSProperties;
 
   return (
     <div className="aya" data-aberta={aberta ? "sim" : "nao"}>
@@ -1337,7 +1357,8 @@ export function Aya({
           type="button"
           className="aya-arara"
           style={estiloDaArara}
-          data-borda={borda || undefined}
+          data-borda={borda || recuo?.lado}
+          data-cede={recuo ? "" : undefined}
           aria-label="Abrir a Aya, assistente do Yeendé"
           aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
           title={
@@ -1414,7 +1435,13 @@ export function Aya({
               Aya, assistente do Yeendé
             </h2>
             <div className="aya-apresentacao">
-              <span className="aya-avatar aya-figura">
+              <span
+                className="aya-avatar aya-figura"
+                onClick={() => {
+                  if (contarCliques.current(performance.now()))
+                    jogoDaAya.abrir();
+                }}
+              >
                 <Mascote
                   ilustrada
                   tamanho={TAMANHO_NO_PAINEL}

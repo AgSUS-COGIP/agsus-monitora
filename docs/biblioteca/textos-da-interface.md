@@ -1,7 +1,7 @@
 ---
 tipo: regra
 area: front
-atualizado: 2026-11-19
+atualizado: 2026-12-17
 ---
 
 # Textos da interface
@@ -19,7 +19,11 @@ A tela mostra o que a pessoa precisa para agir, e mais nada. Explicação é com
 ## O que fica
 
 - Rótulos, erros, confirmações, estados vazios curtos e avisos que pedem ação.
-- **Data de atualização: discreta e uma vez só** (`.status-discreto`, no `TopoDoPainel`).
+- **Data de atualização: discreta e uma vez só** (`.status-discreto`, no `TopoDoPainel`), sempre
+  pelo `textoDaAtualizacao` (`src/lib/conferencias/texto-da-conferencia.ts`): "Atualizado às 09:32"
+  hoje, "Atualizado em 04/10, 13:05" em outro dia, e " · última mudança em …" quando a tela sabe que o
+  dado não mudou desde antes. Sem "Conferido", "Sincronizado" nem "Calculado"; a cópia sem rede segue
+  com "Dados de …" ([[pwa-e-modo-offline]]).
 - Título e área ficam no cabeçalho do app (vêm da navegação); a tela não repete.
 
 ## Alcance da busca

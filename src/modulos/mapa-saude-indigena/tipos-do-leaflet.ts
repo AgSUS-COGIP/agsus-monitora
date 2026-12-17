@@ -29,6 +29,9 @@ export interface MarcadorIndigena extends CamadaLeaflet {
   openTooltip?(): unknown;
   /** O nó do marcador no mapa (o `<path>` da bolha, o ícone do losango); some fora do mapa. */
   getElement?(): Element | undefined;
+  /** Só a bolha (`circleMarker`) tem raio e traço. */
+  options?: { radius?: number; weight?: number };
+  setStyle?(estilo: { radius: number; weight: number }): unknown;
   isPopupOpen?(): boolean;
   openPopup?(): void;
   setLatLng(posicao: CoordenadasDoMapa | PosicaoDoLeaflet): unknown;

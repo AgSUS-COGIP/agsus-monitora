@@ -140,6 +140,8 @@ import {
 import type { PreviaDaSubstituicao } from "./tipos-do-estado.ts";
 import { irParaTela } from "../../app/ir-para-tela.ts";
 import { criarEstadoDaCarta } from "./carta-de-convocacao/estado.ts";
+import { criarEstadoDosDocumentos } from "./documentos/estado.ts";
+import type { TipoDoDocumento } from "../../lib/aprovados/documentos/documentos-para-publicacao.ts";
 import {
   copiarParaAreaDeTransferencia,
   imprimirPagina,
@@ -217,6 +219,9 @@ const ESTADO_INICIAL: Readonly<SnapshotDosAprovados> = Object.freeze({
       { tipo: "candidato", candidatoId }       a gaveta do candidato
       { tipo: "carta", candidatoIds }          emitir a carta de convocação
       { tipo: "modelos-carta" }                os modelos da carta
+      { tipo: "documento", documento, editalId, candidatoIds }
+                                               a lista de aprovados ou de
+                                               convocados para o SEI
   */
   modal: null,
   /*
@@ -444,6 +449,20 @@ export function criarEstadoDaListaDeAprovados({
     cabecalho,
     hoje,
     marcarConvocados: (...argumentos) => marcarConvocados(...argumentos),
+  });
+
+  /* Os documentos para o SEI e a publicação (documentos/estado.ts). */
+  const documentos = criarEstadoDosDocumentos({
+    supabase,
+    toast,
+    perfil,
+    areaAtual: () => text(areaAtual()),
+    baixar,
+    imprimir,
+    copiar,
+    carregarLogo,
+    cabecalho,
+    hoje,
   });
 
   // ── Leitura ────────────────────────────────────────────────────────────
@@ -925,6 +944,37 @@ export function criarEstadoDaListaDeAprovados({
     void carta.carregarModelos();
   }
 
+  /*
+    O documento para o SEI e a publicação: a lista de aprovados de um edital
+    ou a lista de convocados (os escolhidos na Convocação, ou por período).
+    Editor em Aprovados, como a carta. Os modelos da carta dão o prazo da
+    data limite.
+  */
+  function abrirDocumento(
+    documento: TipoDoDocumento,
+    {
+      editalId = "",
+      candidatoIds = [],
+    }: {
+      editalId?: string;
+      candidatoIds?: readonly string[];
+    } = {},
+  ) {
+    if (!documentos.podeEmitir()) {
+      toast("Sem permissão para gerar o documento.", "warn");
+      return;
+    }
+    abrir({
+      tipo: "documento",
+      documento,
+      editalId: String(editalId || ""),
+      candidatoIds: [...new Set((candidatoIds || []).map(String))].filter(
+        (id) => candidatoPorId(id),
+      ),
+    });
+    if (documento === "CONVOCADOS") void carta.carregarModelos();
+  }
+
   function abrirAnexos(candidatoId: string) {
     if (!candidatoPorId(candidatoId)) return;
     abrir({ tipo: "anexos", candidatoId: String(candidatoId) });
@@ -1185,7 +1235,7 @@ export function criarEstadoDaListaDeAprovados({
           ? await marcarEmOutraLista(campos.emOutraLista)
           : { marcadas: [], falhasDasOutras: [] };
       // Como o banco gravou: matrícula só fica para Contratado, Migração e
-      // Contratado em outra lista.
+      // Contratado em outra lista ou em outro edital.
       aplicarLocal({
         candidatos: comCandidatos([
           {
@@ -1396,7 +1446,8 @@ export function criarEstadoDaListaDeAprovados({
         const fora = new Set(ignorados.map((i) => String(i.candidato_id)));
         const mudaram = new Set(ids.filter((id) => !fora.has(id)));
         // Como o banco gravou: a data só no Convocado (sem status, some; nos
-        // outros, fica a de antes); a matrícula sai em todos.
+        // outros, fica a de antes); a matrícula só fica no Contratado em
+        // outro edital.
         let convocacoes = estado.convocacoes;
         for (const id of mudaram)
           convocacoes = comConvocacao(
@@ -1407,7 +1458,11 @@ export function criarEstadoDaListaDeAprovados({
         aplicarLocal({
           candidatos: estado.candidatos.map((row) =>
             mudaram.has(String(row.candidato_id))
-              ? { ...row, status: novo || null, matricula: null }
+              ? {
+                  ...row,
+                  status: novo || null,
+                  matricula: statusGuardaMatricula(novo) ? row.matricula : null,
+                }
               : row,
           ),
           convocacoes,
@@ -2042,9 +2097,11 @@ export function criarEstadoDaListaDeAprovados({
     abrirCandidato,
     abrirCarta,
     abrirModelosDaCarta,
+    abrirDocumento,
     marcarConvocados,
     alterarStatusEmLote,
     carta,
+    documentos,
     /* Baixa um arquivo gerado na tela (o CSV da ordem de convocação). */
     baixarArquivo: (arquivo: Blob, nome: string) => baixar(arquivo, nome),
     exportarLista,

@@ -11,7 +11,6 @@
 .agsus-basemap-switcher {
   display: inline-flex;
   gap: 2px;
-  margin-top: 8px !important; /* acabamento: permitido(important) — vence a margem que o Leaflet põe em .leaflet-control */
   padding: 2px;
   border: 0;
   border-radius: var(--radius-md);
@@ -68,7 +67,8 @@
   box-shadow: 0 0 0 1px var(--border-subtle);
 }
 
-.map-satellite-fallback .agsus-basemap-switcher {
+.map-satellite-fallback .agsus-basemap-switcher,
+.mapa-si-moldura:has(.map-satellite-fallback) .agsus-basemap-switcher {
   animation: agsus-basemap-fallback-pulse 0.45s ease-out; /* acabamento: permitido(curva) — pulso único de aviso de camada reserva, com duração própria; não é transição de estado */
 }
 
@@ -82,10 +82,6 @@
 }
 
 @media (max-width: 700px) {
-  .agsus-basemap-switcher {
-    margin-top: 6px !important; /* acabamento: permitido(important) — vence a margem que o Leaflet põe em .leaflet-control */
-  }
-
   .agsus-basemap-switcher__button {
     min-height: 28px;
     padding: 0 var(--space-2);

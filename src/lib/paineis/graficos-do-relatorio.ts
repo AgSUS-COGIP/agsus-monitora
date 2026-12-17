@@ -24,8 +24,8 @@ import { contratadasImediatas } from "../visao-geral/indicadores-do-monitorament
       mês vazio;
     - Situação dos aprovados: barras empilhadas por edital com Contratado,
       Convocado, Desistente e Reserva (sem status: ainda não chamado) e, só
-      quando houver, Outra situação (Contratado em outra lista, Documentação
-      Rejeitada).
+      quando houver, Outra situação (Contratado em outra lista ou em outro
+      edital, Documentação Rejeitada).
   Os dois últimos saem dos aprovados de exportar_aprovados_da_diretoria (a
   RPC da seção Aprovados, que registra o download): só para quem tem o
   recurso `aprovados`.

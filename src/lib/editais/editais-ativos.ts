@@ -13,6 +13,7 @@ import {
   ehEditalEncerrado,
 } from "../visao-geral/indicadores-do-monitoramento.ts";
 import { tomDoStatusDoEdital } from "./editais-do-nucleo.ts";
+import { ehEditalDeTreinamento } from "./edital-de-treinamento.ts";
 
 export interface EditalComSituacao {
   id?: unknown;
@@ -26,18 +27,31 @@ export const editalDoHistorico = (edital: EditalComSituacao): boolean =>
 
 /**
  * "Reativar edital" no "⋯" da linha (Editais, Histórico): "reativar" no
- * concluído, "cancelado" no cancelado (o modal explica que é no formulário) e
- * `null` nos outros (ativos e desativados). A regra da reativação, sob
- * demanda, é `reativar-edital.ts`.
+ * concluído e `null` nos outros (ativos, desativados e cancelados: o
+ * cancelado volta por "Desfazer cancelamento", `cancelar-edital.ts`). A regra
+ * da reativação, sob demanda, é `reativar-edital.ts`.
  */
 export function acaoDeReativarNaLinha(
   edital:
     { readonly ativo?: unknown; readonly status?: unknown } | null | undefined,
-): "reativar" | "cancelado" | null {
-  if (!edital || edital.ativo === false) return null;
-  if (ehCancelado(edital)) return "cancelado";
-  if (ehConcluido(edital)) return "reativar";
-  return null;
+): "reativar" | null {
+  if (!edital || edital.ativo === false || ehCancelado(edital)) return null;
+  return ehConcluido(edital) ? "reativar" : null;
+}
+
+/**
+ * "Cancelar edital" ou "Desfazer cancelamento" no "⋯" da linha (Editais):
+ * "cancelar" no edital ativo que não está cancelado, "desfazer" no cancelado,
+ * `null` no desativado e no de treinamento. A regra do cancelamento, sob
+ * demanda, é `cancelar-edital.ts`.
+ */
+export function acaoDeCancelamentoNaLinha(
+  edital: unknown,
+): "cancelar" | "desfazer" | null {
+  if (!edital || typeof edital !== "object") return null;
+  if ((edital as { ativo?: unknown }).ativo === false) return null;
+  if (ehEditalDeTreinamento(edital)) return null;
+  return ehCancelado(edital) ? "desfazer" : "cancelar";
 }
 
 /** A situação que a contagem mostra: o status, ou "Desativado". */

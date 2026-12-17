@@ -1,6 +1,97 @@
 // @vitest-environment node
 import { bloco } from "./apoio/bloco.ts";
 import {
+  BENCAOS,
+  ATRIBUTOS_INICIAIS,
+  chanceDeElite,
+  ehAndarDeChefe,
+  faseDoChefe,
+  levasDoAndar,
+  lugarLivre,
+  montarLevas,
+  orcamentoDoAndar,
+  relogio,
+  sortearBencaos,
+  tiposDoAndar,
+  velocidadeDoAndar,
+  vidaDoChefe,
+  vidaDoInimigo,
+  INIMIGOS,
+  SALA,
+} from "../src/lib/jogo-da-aya/regras.ts";
+import {
+  criarContadorDeCliques,
+  criarLeitorDeSequencia,
+} from "../src/lib/jogo-da-aya/gatilho.ts";
+import {
+  PROGRESSO_VAZIO,
+  lerProgresso,
+  somarPartida,
+} from "../src/lib/jogo-da-aya/progresso.ts";
+import {
+  enquadrar,
+  marcaNaBorda,
+  seguir,
+  zoomDoAndar,
+} from "../src/lib/jogo-da-aya/camera.ts";
+import {
+  duracaoDoPasso,
+  frequencia,
+  musicaDoTema,
+  notaDoGrau,
+  temaDoAndar,
+} from "../src/lib/jogo-da-aya/musica.ts";
+import type { Tema } from "../src/lib/jogo-da-aya/musica.ts";
+import {
+  AVISO_DO_PERIGO,
+  CICLO_DO_VENTO,
+  aderencia,
+  brasasPorVez,
+  faseDaBrasa,
+  gavetaSecreta,
+  perigoDoAndar,
+  recompensaDaGaveta,
+  vento,
+} from "../src/lib/jogo-da-aya/perigos.ts";
+import {
+  CHAVES,
+  FOLEGO,
+  LADOS,
+  OPOSTO,
+  PILHAS_NO_MAPA,
+  PILHA_CHEIA,
+  PROCURA,
+  RECARGA_DA_PILHA,
+  alcanceComPilha,
+  batidaDoCoracao,
+  esconderijoPerto,
+  furiaDoVivo,
+  interferencia,
+  ouve,
+  panoramica,
+  volumeDosPassos,
+  caminho,
+  distancias,
+  entradaPela,
+  gerarMapa,
+  livreNoEscuro,
+  naLuz,
+  pilhaDepois,
+  proximaSalaDoVivo,
+  saiuPor,
+} from "../src/lib/jogo-da-aya/escuro.ts";
+import {
+  acoesDoControle,
+  bencaoDoBotao,
+  botoesApertados,
+  familiaDoControle,
+  rotuloDoBotao,
+} from "../src/lib/jogo-da-aya/controle.ts";
+import {
+  CHAVE_LOCAL,
+  criarEstadoDoJogo,
+} from "../src/modulos/jogo-da-aya/estado.ts";
+import {
   montarMeusAcessos,
   rotuloDaArea,
   tomDoNivel,
@@ -121,6 +212,8 @@ import {
   EDITAL_FORA_DA_LISTA,
   rotuloDoEscolhido,
   situacaoDoEscolhido,
+  abrirEditalPedido,
+  idDoEditalPedido,
 } from "../src/lib/editais/edital-na-lista.ts";
 import {
   revogacaoNaSaida,
@@ -1095,6 +1188,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     "Nota",
     "Candidato",
     "Modalidade",
+    "Código do Candidato",
   ];
   const valores = [
     "VG-01",
@@ -1103,6 +1197,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     "87,50",
     "Ana & José",
     "Ampla concorrência",
+    "998877",
   ];
   type Linha = readonly unknown[];
 
@@ -1122,6 +1217,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     nota: 87.5,
     nome: "Ana & José",
     modalidade: "Ampla concorrência",
+    codigo_candidato: "998877",
   };
   const arquivo = (arquivos: readonly ArquivoDoZip[]) =>
     new File([zipSemCompressao(arquivos)], "aprovados.xlsx");
@@ -1161,6 +1257,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         "nota",
         "nome",
         "modalidade",
+        "codigo_candidato",
       ]);
       // Um cabeçalho extra não pode resolver uma propriedade herdada do objeto de aliases.
       expect(normalizeApprovedHeaders(["CONSTRUCTOR"])).toEqual([
@@ -1180,7 +1277,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     );
     it("segue o relacionamento para outra folha e lê strings compartilhadas", async () => {
       const todos = [...cabecalhos, ...valores];
-      const xml = `<worksheet><sheetData>${[0, 1].map((n) => `<row>${Array.from({ length: 6 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${n + 1}" t="s"><v>${n * 6 + i}</v></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
+      const xml = `<worksheet><sheetData>${[0, 1].map((n) => `<row>${Array.from({ length: 7 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${n + 1}" t="s"><v>${n * 7 + i}</v></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
       const f = arquivo([
         {
           nome: "xl/workbook.xml",
@@ -1205,13 +1302,20 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
       segunda[3] = "0";
       segunda[4] = "Bia";
       segunda[2] = "2";
+      segunda[6] = "998878";
       expect(
         await readApprovedWorkbook(
           planilha([cabecalhos, valores, [], segunda]),
         ),
       ).toEqual([
         esperado,
-        { ...esperado, classificacao: 2, nota: 0, nome: "Bia" },
+        {
+          ...esperado,
+          classificacao: 2,
+          nota: 0,
+          nome: "Bia",
+          codigo_candidato: "998878",
+        },
       ]);
     });
     it("célula e linha vazias com formatação (`<c …/>`, `<row …/>`) não engolem as vizinhas", async () => {
@@ -1243,7 +1347,7 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
     it("recusa colunas ausentes e arquivo sem candidatos", async () => {
       await expect(
         readApprovedWorkbook(planilha([cabecalhos.slice(0, -1), valores])),
-      ).rejects.toThrow(/Colunas obrigatórias ausentes: modalidade/);
+      ).rejects.toThrow(/Colunas obrigatórias ausentes: codigo_candidato/);
       await expect(
         readApprovedWorkbook(planilha([cabecalhos])),
       ).rejects.toThrow(/Nenhum candidato válido/);
@@ -1284,7 +1388,11 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
       const lida = await readApprovedWorkbook(
         planilha([
           cabecalhos,
-          [...valores.slice(0, 5), '"Ampla concorrência", "Pretos e pardos"'],
+          [
+            ...valores.slice(0, 5),
+            '"Ampla concorrência", "Pretos e pardos"',
+            "998877",
+          ],
         ]),
       );
       expect(lida[0]?.modalidade).toBe("Ampla concorrência; Pretos e pardos");
@@ -1308,6 +1416,40 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         "183828.5",
       ]);
     });
+    it("codigo_candidato é obrigatório, tem apelidos e perde o .0; em branco ou CPF é recusado", async () => {
+      expect(
+        normalizeApprovedHeaders(["Código do Candidato", "Código"]),
+      ).toEqual(["codigo_candidato", "codigo_vaga"]);
+      expect(
+        await readApprovedWorkbook(
+          planilha([cabecalhos, [...valores.slice(0, 6), "998877.0"]]),
+        ),
+      ).toEqual([esperado]);
+      await expect(
+        readApprovedWorkbook(
+          planilha([cabecalhos, valores, [...valores.slice(0, 6), " "]]),
+        ),
+      ).rejects.toThrow(
+        /^Linha 3: campos obrigatórios vazios: codigo_candidato/,
+      );
+      const r = validateApprovedRows([
+        { ...esperado, codigo_candidato: "000.000.000-00" },
+      ]);
+      expect(r.errors[0]).toMatch(/codigo_candidato deve ter/);
+    });
+    it("o código só repete em outra vaga ou modalidade", () => {
+      const linha = { ...esperado, codigo_candidato: "10" };
+      const r = validateApprovedRows([
+        linha,
+        { ...linha, codigo_vaga: "VG-02" },
+        { ...linha, modalidade: "PCD" },
+        linha,
+      ]);
+      expect(r.rows).toHaveLength(3);
+      expect(r.errors).toEqual([
+        "Linha 5: codigo_candidato repetido na mesma vaga e modalidade (linha 2).",
+      ]);
+    });
     /*
     O Excel não grava linha vazia: `<row r="7">` logo depois de `<row r="3">`.
     O erro contava as linhas pela posição no XML e mandava a pessoa corrigir
@@ -1327,7 +1469,10 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
           folhaNumerada([
             [1, cabecalhos],
             [2, valores],
-            [3, [...valores.slice(0, 2), "2", ...valores.slice(3)]],
+            [
+              3,
+              [...valores.slice(0, 2), "2", ...valores.slice(3, 6), "998878"],
+            ],
             [7, [...valores.slice(0, 2), "3", "abc", ...valores.slice(4)]],
           ]),
         ),
@@ -1339,11 +1484,25 @@ bloco("lib/importacao-xlsx-de-aprovados", () => {
         folhaNumerada([
           [3, cabecalhos],
           [4, valores],
-          [6, [...valores.slice(0, 2), "2", nota, ...valores.slice(4)]],
+          [
+            6,
+            [
+              ...valores.slice(0, 2),
+              "2",
+              nota,
+              ...valores.slice(4, 6),
+              "998878",
+            ],
+          ],
         ]);
       expect(await readApprovedWorkbook(xlsx("70"))).toEqual([
         esperado,
-        { ...esperado, classificacao: 2, nota: 70 },
+        {
+          ...esperado,
+          classificacao: 2,
+          nota: 70,
+          codigo_candidato: "998878",
+        },
       ]);
       await expect(readApprovedWorkbook(xlsx("abc"))).rejects.toThrow(
         /^Linha 6: nota deve ser numérica/,
@@ -8555,6 +8714,32 @@ bloco("lib/edital-na-lista", () => {
     expect(situacaoDoEscolhido(EDITAIS, "", true)).toBe("nenhum");
     expect(rotuloDoEscolhido(null, null, true)).toBe("");
   });
+
+  it("o número no endereço vira o id; o id volta como veio", () => {
+    expect(idDoEditalPedido("03-2025", EDITAIS)).toBe("e1");
+    expect(idDoEditalPedido("7-2026", EDITAIS)).toBe("e2");
+    expect(idDoEditalPedido("e9", EDITAIS)).toBe("e9");
+  });
+
+  it("número fora da lista, ou de dois editais, não vai ao banco", () => {
+    expect(idDoEditalPedido("99-2026", EDITAIS)).toBe("");
+    expect(
+      idDoEditalPedido("03-2025", [...EDITAIS, { id: "e3", edital: "3/2025" }]),
+    ).toBe("");
+  });
+
+  it("abre pelo número; sem achar, avisa em português e não abre", () => {
+    const abrir = vi.fn((id: string) => id);
+    const avisar = vi.fn();
+    expect(abrirEditalPedido("03-2025", EDITAIS, abrir, avisar)).toBe("e1");
+    expect(avisar).not.toHaveBeenCalled();
+    expect(abrirEditalPedido("99-2026", EDITAIS, abrir, avisar)).toBe(false);
+    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(avisar).toHaveBeenCalledWith(
+      "O edital 99/2026 não está disponível aqui. Escolha na lista.",
+      "warning",
+    );
+  });
 });
 
 bloco("lib/indicadores-do-recorte", () => {
@@ -9437,5 +9622,503 @@ bloco("app/pedido-de-mais-acesso", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await comErro.carregar();
     expect(comErro.obter().status).toBe("erro");
+  });
+});
+
+bloco("lib/jogo-da-aya", () => {
+  /* O Arquivo Sem Fim: a curva de dificuldade, as bênçãos, o gatilho e o progresso. */
+  const sequencia = (valores: number[]) => {
+    let i = 0;
+    return () => valores[i++ % valores.length] ?? 0;
+  };
+
+  it("cada andar é mais difícil que o anterior", () => {
+    for (let n = 1; n < 30; n += 1) {
+      expect(velocidadeDoAndar(n + 1)).toBeGreaterThan(velocidadeDoAndar(n));
+      expect(orcamentoDoAndar(n + 1)).toBeGreaterThanOrEqual(
+        orcamentoDoAndar(n),
+      );
+      expect(chanceDeElite(n + 1)).toBeGreaterThanOrEqual(chanceDeElite(n));
+    }
+    // O andar 1 é calmo: os inimigos a 75% da velocidade de referência.
+    expect(velocidadeDoAndar(1)).toBe(0.75);
+    expect(orcamentoDoAndar(1)).toBe(3);
+    expect(orcamentoDoAndar(40)).toBe(36);
+    expect(levasDoAndar(2)).toBe(1);
+    expect(levasDoAndar(3)).toBe(2);
+    expect(levasDoAndar(7)).toBe(3);
+    expect(chanceDeElite(5)).toBe(0);
+    expect(chanceDeElite(6)).toBeCloseTo(0.07);
+    expect(chanceDeElite(30)).toBe(0.45);
+  });
+
+  it("os inimigos novos chegam nos andares 1 a 4 e o chefe a cada 5", () => {
+    expect(tiposDoAndar(1)).toEqual(["traca"]);
+    expect(tiposDoAndar(2)).toEqual(["traca", "clipe"]);
+    expect(tiposDoAndar(4)).toEqual(["traca", "clipe", "carimbo", "grampo"]);
+    expect([1, 4, 5, 10, 11].map(ehAndarDeChefe)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(vidaDoChefe(5)).toBe(70);
+    expect(vidaDoChefe(10)).toBe(115);
+    // A traça do andar 1 cai com uma bicada (dano 2).
+    expect(vidaDoInimigo("traca", 1, false)).toBe(ATRIBUTOS_INICIAIS.dano);
+    expect(vidaDoInimigo("traca", 4, false)).toBe(3);
+    expect(vidaDoInimigo("carimbo", 7, true)).toBe(Math.round(9 * 1.7));
+    expect([
+      faseDoChefe(70, 70),
+      faseDoChefe(40, 70),
+      faseDoChefe(10, 70),
+    ]).toEqual([1, 2, 3]);
+  });
+
+  it("as levas gastam o orçamento do andar, só com os tipos já liberados", () => {
+    const levas = montarLevas(8, sequencia([0.1, 0.5, 0.9, 0.3]));
+    expect(levas).toHaveLength(3);
+    const todos = levas.flat();
+    const custo = todos.reduce((soma, tipo) => soma + INIMIGOS[tipo].custo, 0);
+    expect(custo).toBe(orcamentoDoAndar(8));
+    expect(montarLevas(1, () => 0.99).flat()).toEqual([
+      "traca",
+      "traca",
+      "traca",
+    ]);
+    expect(montarLevas(5)).toEqual([]);
+  });
+
+  it("as bênçãos sorteadas são três diferentes e só as que ainda fazem diferença", () => {
+    const tres = sortearBencaos(ATRIBUTOS_INICIAIS, sequencia([0.2, 0.7, 0.4]));
+    expect(new Set(tres.map((b) => b.id)).size).toBe(3);
+    expect(tres.some((b) => b.id === "ninho")).toBe(false);
+    const ferida = { ...ATRIBUTOS_INICIAIS, vida: 1 };
+    const ninho = BENCAOS.find((b) => b.id === "ninho");
+    expect(ninho?.aplicar(ferida).vida).toBe(3);
+    const coracao = BENCAOS.find((b) => b.id === "coracao");
+    expect(ATRIBUTOS_INICIAIS.vida).toBe(4);
+    expect(coracao?.aplicar(ATRIBUTOS_INICIAIS)).toMatchObject({
+      vida: 5,
+      vidaMaxima: 5,
+    });
+    const cheia = {
+      ...ATRIBUTOS_INICIAIS,
+      penaFura: true,
+      dashCorta: true,
+      reflete: true,
+      dano: 6,
+      penas: 4,
+      alcance: 2,
+      recargaDoDash: 20,
+      velocidade: 3,
+      vidaMaxima: 6,
+      vida: 6,
+    };
+    expect(sortearBencaos(cheia)).toEqual([]);
+  });
+
+  it("paredes e pilares barram; a porta só deixa a Aya passar aberta", () => {
+    const pilar = [[100, 100, 16, 16] as const];
+    expect(lugarLivre(50, 50, 4, pilar)).toBe(true);
+    expect(lugarLivre(108, 108, 4, pilar)).toBe(false);
+    expect(lugarLivre(5, 50, 4, pilar)).toBe(false);
+    expect(lugarLivre(160, 10, 4, pilar)).toBe(false);
+    expect(lugarLivre(160, 10, 4, pilar, true)).toBe(true);
+    expect(lugarLivre(140, 10, 4, pilar, true)).toBe(false);
+    expect(relogio(60 * 75)).toBe("1:15");
+  });
+
+  it("abre com ↑↑↓↓←→←→BA e com três cliques rápidos", () => {
+    const ler = criarLeitorDeSequencia();
+    const teclas = [
+      "ArrowUp",
+      "ArrowUp",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowLeft",
+      "ArrowRight",
+      "b",
+    ];
+    expect(teclas.map(ler).some(Boolean)).toBe(false);
+    expect(ler("A")).toBe(true);
+    expect(ler("a")).toBe(false);
+    const clicar = criarContadorDeCliques();
+    expect([0, 300, 1000, 1200, 1500].map(clicar)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(clicar(1600)).toBe(false);
+  });
+
+  it("o progresso soma partidas e lê a resposta do banco com segurança", () => {
+    expect(lerProgresso(null)).toEqual(PROGRESSO_VAZIO);
+    expect(
+      lerProgresso({
+        melhor_andar: "12",
+        partidas: 3,
+        derrotados: -4,
+        chefes_vencidos: 2.7,
+      }),
+    ).toEqual({
+      melhorAndar: 12,
+      partidas: 3,
+      derrotados: 0,
+      chefesVencidos: 2,
+    });
+    const um = somarPartida(PROGRESSO_VAZIO, {
+      andar: 6,
+      derrotados: 30,
+      chefesVencidos: 1,
+    });
+    expect(
+      somarPartida(um, { andar: 3, derrotados: 9, chefesVencidos: 0 }),
+    ).toEqual({
+      melhorAndar: 6,
+      partidas: 2,
+      derrotados: 39,
+      chefesVencidos: 1,
+    });
+    expect(
+      somarPartida(um, { andar: 0, derrotados: 1, chefesVencidos: 0 }),
+    ).toEqual(um);
+  });
+
+  it("o progresso vai ao perfil; sem a RPC, fica no navegador", async () => {
+    const mapa = new Map<string, string>();
+    const armazenamento: Pick<Storage, "getItem" | "setItem"> = {
+      getItem: (k) => mapa.get(k) ?? null,
+      setItem: (k, v) => void mapa.set(k, v),
+    };
+    const chamadas: string[] = [];
+    const noPerfil = criarEstadoDoJogo({
+      cliente: () => ({
+        rpc: async (nome: string) => {
+          chamadas.push(nome);
+          return nome === "obter_meu_progresso_no_jogo"
+            ? {
+                data: {
+                  melhor_andar: 4,
+                  partidas: 2,
+                  derrotados: 20,
+                  chefes_vencidos: 0,
+                },
+                error: null,
+              }
+            : {
+                data: {
+                  melhor_andar: 9,
+                  partidas: 3,
+                  derrotados: 61,
+                  chefes_vencidos: 1,
+                },
+                error: null,
+              };
+        },
+      }),
+      armazenamento: () => armazenamento as Storage,
+    });
+    await noPerfil.carregar();
+    expect(noPerfil.obter()).toMatchObject({
+      onde: "perfil",
+      progresso: { melhorAndar: 4 },
+    });
+    await noPerfil.registrar({ andar: 9, derrotados: 41, chefesVencidos: 1 });
+    expect(chamadas).toEqual([
+      "obter_meu_progresso_no_jogo",
+      "registrar_minha_partida_no_jogo",
+    ]);
+    expect(noPerfil.obter().progresso).toEqual({
+      melhorAndar: 9,
+      partidas: 3,
+      derrotados: 61,
+      chefesVencidos: 1,
+    });
+    expect(mapa.size).toBe(0);
+
+    const semRpc = criarEstadoDoJogo({
+      cliente: () => ({
+        rpc: async () => ({ data: null, error: { code: "PGRST202" } }),
+      }),
+      armazenamento: () => armazenamento as Storage,
+    });
+    await semRpc.carregar();
+    expect(semRpc.obter().onde).toBe("navegador");
+    await semRpc.registrar({ andar: 2, derrotados: 5, chefesVencidos: 0 });
+    expect(JSON.parse(mapa.get(CHAVE_LOCAL) ?? "{}")).toMatchObject({
+      melhorAndar: 2,
+      partidas: 1,
+    });
+  });
+
+  it("o controle vira ações: direcional ou alavanca, botões de face e a família", () => {
+    const solto = Array.from({ length: 16 }, () => false);
+    const com = (...i: number[]) => solto.map((_, k) => i.includes(k));
+    expect([...acoesDoControle({ eixos: [0.2, -0.2], botoes: solto })]).toEqual(
+      [],
+    );
+    expect(
+      [...acoesDoControle({ eixos: [-0.9, 0.8], botoes: com(0, 2) })].sort(),
+    ).toEqual(["baixo", "bicar", "esquerda", "pena"]);
+    expect(
+      [...acoesDoControle({ eixos: [], botoes: com(12, 7) })].sort(),
+    ).toEqual(["cima", "dash"]);
+    expect(botoesApertados(com(0), com(0, 9))).toEqual([9]);
+    expect(botoesApertados(com(9), solto)).toEqual([]);
+    expect(familiaDoControle("DualSense Wireless Controller")).toBe("formas");
+    expect(familiaDoControle("Pro Controller (Vendor: 057e)")).toBe("nintendo");
+    expect(familiaDoControle("Xbox Wireless Controller")).toBe("letras");
+    expect(rotuloDoBotao("nintendo", 0)).toBe("B");
+    expect([2, 0, 1, 3].map(bencaoDoBotao)).toEqual([0, 1, 2, null]);
+  });
+
+  it("a trilha: um tema por ambiente, o do chefe mais rápido, notas em laço fechado", () => {
+    expect(frequencia(69)).toBe(440);
+    expect(frequencia(81)).toBeCloseTo(880, 10);
+    expect(duracaoDoPasso(120)).toBeCloseTo(0.125, 10);
+    // Grau que passa da escala sobe de oitava.
+    expect(notaDoGrau(60, [0, 2, 4, 5, 7, 9, 11], 7)).toBe(72);
+    expect(notaDoGrau(60, [0, 2, 4, 5, 7, 9, 11], 2)).toBe(64);
+    const temas: Tema[] = [
+      "triagem",
+      "documentos",
+      "recursos",
+      "entrevistas",
+      "chefe",
+    ];
+    const bpm = temas.map((tema) => musicaDoTema(tema).bpm);
+    expect(Math.max(...bpm)).toBe(musicaDoTema("chefe").bpm);
+    for (const tema of temas) {
+      const m = musicaDoTema(tema);
+      expect(m.passos).toBe(64);
+      expect(m.notas.filter((n) => n.voz === "melodia").length).toBeGreaterThan(
+        16,
+      );
+      for (const n of m.notas) {
+        // Toda nota começa e acaba dentro do laço.
+        expect(n.passo).toBeGreaterThanOrEqual(0);
+        expect(n.passo + n.passos).toBeLessThanOrEqual(m.passos);
+        if (n.voz === "melodia" || n.voz === "baixo") {
+          expect(n.midi).toBeGreaterThanOrEqual(28);
+          expect(n.midi).toBeLessThanOrEqual(96);
+        }
+      }
+    }
+    // O tema do escuro: o mais lento, sem bumbo (a batida é o coração da Aya).
+    const escuro = musicaDoTema("escuro");
+    expect(escuro.bpm).toBeLessThan(Math.min(...bpm));
+    expect(escuro.notas.some((n) => n.voz === "bumbo")).toBe(false);
+    expect(escuro.notas.some((n) => n.voz === "melodia")).toBe(true);
+    // O tema gira com o ambiente do andar; o chefe tem o dele.
+    expect([1, 2, 3, 4, 6].map((n) => temaDoAndar(n, false))).toEqual([
+      "triagem",
+      "documentos",
+      "recursos",
+      "entrevistas",
+      "documentos",
+    ]);
+    expect(temaDoAndar(5, true)).toBe("chefe");
+  });
+
+  it("cada ambiente tem o seu perigo, com aviso antes de ferir", () => {
+    expect([1, 2, 3, 4].map((n) => perigoDoAndar(n, false))).toEqual([
+      "nenhum",
+      "vento",
+      "brasas",
+      "gelo",
+    ]);
+    expect(perigoDoAndar(5, true)).toBe("nenhum");
+    expect(AVISO_DO_PERIGO.nenhum).toBe("");
+    expect(AVISO_DO_PERIGO.brasas).toContain("brasas");
+    // O vento avisa 1 s antes de soprar e troca de lado a cada ciclo.
+    expect(vento(0).fase).toBe("calmo");
+    expect(vento(CICLO_DO_VENTO - 120)).toEqual({ fase: "aviso", direcao: 1 });
+    expect(vento(CICLO_DO_VENTO - 1)).toEqual({ fase: "sopra", direcao: 1 });
+    expect(vento(CICLO_DO_VENTO * 2 - 1).direcao).toBe(-1);
+    // A brasa acende (aviso), queima e apaga.
+    expect([0, 69, 70, 119, 120].map(faseDaBrasa)).toEqual([
+      "aviso",
+      "aviso",
+      "queima",
+      "queima",
+      null,
+    ]);
+    expect(brasasPorVez(3)).toBe(2);
+    expect(brasasPorVez(80)).toBe(5);
+    // No gelo a Aya responde menos ao direcional (escorrega).
+    expect(aderencia("gelo")).toBeLessThan(aderencia("nenhum"));
+  });
+
+  it("a gaveta secreta: do andar 2, num pilar, e o coração que ela dá", () => {
+    expect(gavetaSecreta(1, false, 4, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(5, true, 4, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(2, false, 0, () => 0.1)).toBe(-1);
+    expect(gavetaSecreta(2, false, 4, () => 0.7)).toBe(-1);
+    expect(gavetaSecreta(2, false, 4, sequencia([0.2, 0.6]))).toBe(2);
+    const cheia = { ...ATRIBUTOS_INICIAIS };
+    expect(recompensaDaGaveta({ ...cheia, vida: 2 })).toMatchObject({
+      tipo: "cura",
+      atributos: { vida: 3, vidaMaxima: 4 },
+    });
+    expect(recompensaDaGaveta(cheia)).toMatchObject({
+      tipo: "coracao",
+      atributos: { vida: 5, vidaMaxima: 5 },
+    });
+    expect(recompensaDaGaveta({ ...cheia, vida: 6, vidaMaxima: 6 }).tipo).toBe(
+      "nada",
+    );
+  });
+
+  /* Um sorteio fixo por semente (o mesmo mapa sempre). */
+  const sorteioFixo = (semente: number) => {
+    let x = semente;
+    return () => {
+      x = (x * 16807) % 2147483647;
+      return x / 2147483647;
+    };
+  };
+
+  it("o escuro: o mapa liga todas as salas, as chaves ficam longe e a saída na mais longe", () => {
+    for (let semente = 1; semente <= 40; semente += 1) {
+      const mapa = gerarMapa(sorteioFixo(semente));
+      const d = distancias(mapa.portas, mapa.inicio);
+      expect(d.every((x) => x >= 0)).toBe(true);
+      expect(d[mapa.saida]).toBe(Math.max(...d));
+      expect(new Set(mapa.chaves).size).toBe(CHAVES);
+      expect(mapa.chaves).not.toContain(mapa.inicio);
+      expect(mapa.chaves).not.toContain(mapa.saida);
+      /* porta dos dois lados */
+      mapa.portas.forEach((p, s) => {
+        for (const l of LADOS)
+          if (p[l] >= 0) expect(mapa.portas[p[l]]?.[OPOSTO[l]]).toBe(s);
+      });
+    }
+  });
+
+  it("o escuro: o caminho, a lanterna, a pilha, o Arquivo-Vivo e o coração", () => {
+    const mapa = gerarMapa(sorteioFixo(3));
+    const lado = caminho(mapa.portas, mapa.inicio, mapa.saida);
+    expect(lado).not.toBeNull();
+    const d = distancias(mapa.portas, mapa.saida);
+    expect(d[mapa.portas[mapa.inicio]![lado!]]).toBe(d[mapa.inicio]! - 1);
+    expect(caminho(mapa.portas, 4, 4)).toBeNull();
+
+    const aya = { x: 100, y: 100, fx: 1, fy: 0 };
+    expect(naLuz(aya, 190, 100, false)).toBe(true);
+    expect(naLuz(aya, 100, 160, false)).toBe(false);
+    expect(naLuz(aya, 110, 110, false)).toBe(true); // a aura em volta
+    expect(naLuz(aya, 240, 100, false)).toBe(false);
+    expect(naLuz(aya, 240, 100, true)).toBe(true); // o foco alcança mais
+    expect(naLuz(aya, 180, 140, true)).toBe(false); // e é mais estreito
+
+    expect(pilhaDepois(10, true)).toBeLessThan(10);
+    expect(pilhaDepois(0, true)).toBe(0);
+    // Acesa, gasta devagar até a reserva; abaixo dela, volta só até a reserva.
+    expect(pilhaDepois(PILHA_CHEIA, false)).toBeLessThan(PILHA_CHEIA);
+    expect(pilhaDepois(RECARGA_DA_PILHA, false)).toBe(RECARGA_DA_PILHA);
+    expect(pilhaDepois(10, false)).toBeGreaterThan(10);
+    expect(pilhaDepois(RECARGA_DA_PILHA - 0.01, false)).toBe(RECARGA_DA_PILHA);
+    expect(alcanceComPilha(100, 50)).toBe(100);
+    expect(alcanceComPilha(100, 0)).toBeCloseTo(55, 10);
+
+    /* o Arquivo-Vivo quase sempre vem para perto */
+    const sempre = () => 0;
+    const prox = proximaSalaDoVivo(mapa, mapa.saida, mapa.inicio, sempre);
+    const dAya = distancias(mapa.portas, mapa.inicio);
+    expect(dAya[prox]).toBe(dAya[mapa.saida]! - 1);
+
+    expect(batidaDoCoracao(3, 0)).toBe(0);
+    expect(batidaDoCoracao(1, 0)).toBeGreaterThan(batidaDoCoracao(0, 200));
+    expect(batidaDoCoracao(0, 20)).toBeLessThan(batidaDoCoracao(0, 180));
+  });
+
+  it("o escuro: ele piora a cada chave, ouve o barulho e a Aya se esconde nos arquivos", () => {
+    const f = [0, 1, 2, 3].map(furiaDoVivo);
+    for (let k = 1; k < 4; k += 1) {
+      expect(f[k]!.velocidade).toBeGreaterThan(f[k - 1]!.velocidade);
+      expect(f[k]!.passagem).toBeLessThan(f[k - 1]!.passagem);
+    }
+    // Com as três, a caçada: sempre atrás dela, e ainda mais lento que a Aya (1,45).
+    expect(f[3]).toMatchObject({ vemAtras: 1 });
+    expect(f[3]!.velocidade).toBeLessThan(1.45);
+
+    expect(ouve(2, "dash")).toBe(true);
+    expect(ouve(3, "dash")).toBe(false);
+    expect(ouve(1, "bicada")).toBe(true);
+    expect(ouve(2, "bicada")).toBe(false);
+
+    const pilar = [100, 60, 16, 16] as const;
+    // De frente para a gaveta (logo abaixo do pilar): dá para entrar.
+    expect(esconderijoPerto(108, 80, [pilar])).toBe(0);
+    expect(esconderijoPerto(108, 50, [pilar])).toBe(-1);
+    expect(esconderijoPerto(140, 80, [pilar])).toBe(-1);
+    expect(FOLEGO).toBeGreaterThan(PROCURA);
+
+    expect(panoramica(-400)).toBe(-1);
+    expect(panoramica(80)).toBeCloseTo(0.5, 10);
+    expect(volumeDosPassos(0, 20).volume).toBeGreaterThan(
+      volumeDosPassos(0, 250).volume,
+    );
+    expect(volumeDosPassos(1, 0)).toMatchObject({ abafado: true });
+    expect(volumeDosPassos(2, 0).volume).toBe(0);
+    expect(interferencia(200)).toBe(0);
+    expect(interferencia(30)).toBeGreaterThan(interferencia(90));
+
+    // As pilhas do mapa: nunca na sala do começo nem numa sala de chave.
+    for (let semente = 1; semente <= 20; semente += 1) {
+      const mapa = gerarMapa(sorteioFixo(semente));
+      expect(mapa.pilhas).toHaveLength(PILHAS_NO_MAPA);
+      for (const s of mapa.pilhas) {
+        expect(s).not.toBe(mapa.inicio);
+        expect(mapa.chaves).not.toContain(s);
+      }
+    }
+  });
+
+  it("o escuro: as paredes só deixam passar pelo vão da porta que existe", () => {
+    const so = { cima: true, baixo: false, esquerda: false, direita: true };
+    const meio = (SALA.portaX0 + SALA.portaX1) / 2;
+    expect(livreNoEscuro(meio, SALA.y0 - 4, 5, [], so)).toBe(true);
+    expect(livreNoEscuro(meio, SALA.y1 + 4, 5, [], so)).toBe(false);
+    expect(livreNoEscuro(40, SALA.y0 - 4, 5, [], so)).toBe(false);
+    expect(livreNoEscuro(SALA.x1 + 4, 93, 5, [], so)).toBe(true);
+    expect(livreNoEscuro(SALA.x0 - 4, 93, 5, [], so)).toBe(false);
+    expect(saiuPor(meio, SALA.y0 - 12)).toBe("cima");
+    expect(saiuPor(160, 90)).toBeNull();
+    const e = entradaPela("esquerda");
+    expect(livreNoEscuro(e.x, e.y, 5, [], so)).toBe(true);
+  });
+
+  it("a câmera aproxima a Aya, não sai da sala e marca na borda quem está fora", () => {
+    expect(zoomDoAndar(false)).toBeGreaterThan(zoomDoAndar(true));
+    // No meio da sala: o quadro centrado nela, 1,5× menor que a sala.
+    expect(enquadrar(160, 90, 1.5)).toEqual({
+      x: 160 - 320 / 3,
+      y: 90 - 60,
+      w: 320 / 1.5,
+      h: 120,
+    });
+    // No canto: o quadro encosta na borda da sala em vez de mostrar o vazio.
+    const canto = enquadrar(10, 170, 1.5);
+    expect(canto.x).toBe(0);
+    expect(canto.y + canto.h).toBeCloseTo(180, 10);
+    expect(seguir(0, 100, 0.12)).toBeCloseTo(12, 10);
+    const q = enquadrar(160, 90, 1.5);
+    // Dentro do quadro: sem marca.
+    expect(marcaNaBorda(160, 90, q)).toBeNull();
+    // À direita, fora: a marca na borda direita da tela, apontando para lá.
+    const direita = marcaNaBorda(310, 90, q);
+    expect(direita?.x).toBeCloseTo(313, 10);
+    expect(direita?.y).toBeCloseTo(90, 10);
+    expect(direita?.angulo).toBeCloseTo(0, 10);
+    // Em cima, fora: abaixo dos corações.
+    expect(marcaNaBorda(160, 5, q)?.y).toBeCloseTo(20, 10);
   });
 });

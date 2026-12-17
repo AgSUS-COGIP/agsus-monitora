@@ -53,6 +53,14 @@ export function statusNeedsMatricula(status: unknown) {
 */
 export const STATUS_CONTRATADO_EM_OUTRA_LISTA = "Contratado em outra lista";
 
+/*
+  Contratado em outro edital (migration 20261216150000): a pessoa já trabalha
+  na AgSUS por outro edital e concorre a outro lugar. Não conta nos contratados
+  deste, mas continua na fila da Convocação e pode ser chamada; se recusar, vira
+  Desistente. Como o Convocado, não trava a linha.
+*/
+export const STATUS_CONTRATADO_EM_OUTRO_EDITAL = "Contratado em outro edital";
+
 /** O job decidiu que esta linha Contratado é a "em outra lista" (instantâneo TB_CONTRATACAO_APROVADO). */
 export function contratadoEmOutraListaPeloSistema(
   row: CandidatoDasRegrasDeAprovados | null | undefined,
@@ -88,7 +96,9 @@ export function statusEfetivo(
 /** Os status em que o banco guarda a matrícula (obrigatória só nos dois primeiros). */
 export function statusGuardaMatricula(status: unknown) {
   return (
-    statusNeedsMatricula(status) || status === STATUS_CONTRATADO_EM_OUTRA_LISTA
+    statusNeedsMatricula(status) ||
+    status === STATUS_CONTRATADO_EM_OUTRA_LISTA ||
+    status === STATUS_CONTRATADO_EM_OUTRO_EDITAL
   );
 }
 
@@ -138,6 +148,14 @@ export function statusEhConvocado(status: unknown) {
   return text(status) === STATUS_CONVOCADO;
 }
 
+/** Status de quem segue na fila: quem edita continua o fluxo, sem o admin. */
+export function statusDePassagem(status: unknown) {
+  return (
+    statusEhConvocado(status) ||
+    text(status) === STATUS_CONTRATADO_EM_OUTRO_EDITAL
+  );
+}
+
 export function canEditCandidateStatus(
   profile: unknown,
   candidate: CandidatoDasRegrasDeAprovados | null | undefined,
@@ -153,7 +171,8 @@ export function canEditCandidateStatus(
   A trava do status (migration 20260928180000): com status já definido, só o
   admin do módulo o altera — e o processo SEI e a matrícula, que vão na mesma
   RPC. Convocado não trava: quem edita segue o fluxo (Contratado,
-  Desistente…) ou corrige a data (migration 20261005180000).
+  Desistente…) ou corrige a data (migration 20261005180000). Contratado em
+  outro edital também não (20261216150000).
 */
 export function statusTravado(
   profile: unknown,
@@ -161,7 +180,7 @@ export function statusTravado(
 ) {
   return (
     Boolean(text(candidate?.status)) &&
-    !statusEhConvocado(candidate?.status) &&
+    !statusDePassagem(candidate?.status) &&
     !canUnlockCandidateStatus(profile)
   );
 }
@@ -318,6 +337,7 @@ export function summarizeApprovedCandidates(
     documentacaoRejeitada: 0,
     convocado: 0,
     contratadoEmOutraLista: 0,
+    contratadoEmOutroEdital: 0,
   };
 
   // Convocado não é contratado: conta à parte, como na Seleção e nos KPIs.
@@ -331,6 +351,8 @@ export function summarizeApprovedCandidates(
     // Não é mais um contratado: a pessoa já conta pela outra linha.
     if (status === STATUS_CONTRATADO_EM_OUTRA_LISTA)
       summary.contratadoEmOutraLista += 1;
+    if (status === STATUS_CONTRATADO_EM_OUTRO_EDITAL)
+      summary.contratadoEmOutroEdital += 1;
   });
 
   return summary;
@@ -428,6 +450,7 @@ export const STATUS_DO_CANDIDATO = Object.freeze([
   STATUS_CONVOCADO,
   "Contratado",
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   "Desistente",
   "Migração",
   "Documentação Rejeitada",

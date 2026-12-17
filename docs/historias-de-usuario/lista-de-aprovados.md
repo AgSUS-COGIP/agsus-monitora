@@ -86,6 +86,18 @@ Testes: ensaio E2/E3/E4 ("o gatilho não herdou a data", "a carta da lista antig
 
 ---
 
+### H3c. Contratado em outro edital (16/12/2026)
+
+Como equipe de contratação, quero separar quem já trabalha na AgSUS por outro edital de quem está
+repetido no mesmo edital, para não tirar da fila quem ainda pode ser chamado.
+
+- O status "Contratado em outro edital" não conta nos contratados do edital; a pessoa continua na
+  fila da Convocação, com o número dela, e pode ser chamada.
+- Quem edita muda o status dela sem depender do admin (Convocado, Desistente…); a carta de
+  convocação a marca como Convocado. Voltar a "sem status" é do admin.
+- Entra na mudança de status em lote, guardando a matrícula que houver (opcional).
+- Tem card, filtro e coluna próprios nos relatórios (em Outros, no Resumo por cargo).
+
 ### H3b. Contratado em outra lista (24/10/2026)
 
 Como **equipe de contratação**, quero que a mesma pessoa marcada Contratado na lista da ampla e na

@@ -485,9 +485,11 @@ export const VERBETES_AYA = Object.freeze([
       "arara sumiu na borda",
       "mover a arara",
       "arrastar a arara",
+      "a arara cobre um botao",
+      "a aya esta na frente do botao",
     ],
     resposta:
-      'Sou eu: uma arara-azul (Anodorhynchus hyacinthinus), a ave azul-cobalto de anel amarelo nos olhos e faixa amarela no bico, que vive no Pantanal e no Cerrado. Fechada, no canto, apareço só de rosto; quando você abre a conversa, apareço inteira no alto do painel. Dá para me arrastar para outro lugar da tela (ou, com o foco em mim, usar as setas do teclado); se você me soltar encostada numa borda, eu me escondo e fico só espiando — passe o mouse para eu sair um pouco, clique para abrir a conversa e me arraste (ou use as setas) para me tirar da borda. O lugar fica guardado neste navegador. Eu me mexo para mostrar o que estou fazendo: respiro e pisco quando estou parada; inclino a cabeça e sigo o ponteiro com o olho quando você chega perto ou abre o painel; olho para cima enquanto procuro a resposta; mexo o bico enquanto o texto aparece; bato as asas nas comemorações; aceno uma vez quando você entra; e cochilo depois de alguns minutos sem uso (qualquer clique, tecla ou movimento me acorda). Se o seu sistema pede menos movimento, eu só pisco; se você desligou as comemorações, eu não comemoro. No painel aberto, nos tours (onde aponto com a asa para cada item) e nas comemorações, apareço ilustrada em 3D, com uma pose para cada estado. Em Configurações › Marca, o cartão "Mascote" mostra cada estado.',
+      'Sou eu: uma arara-azul (Anodorhynchus hyacinthinus), a ave azul-cobalto de anel amarelo nos olhos e faixa amarela no bico, que vive no Pantanal e no Cerrado. Fechada, no canto, apareço só de rosto; quando você abre a conversa, apareço inteira no alto do painel. Dá para me arrastar para outro lugar da tela (ou, com o foco em mim, usar as setas do teclado); se você me soltar encostada numa borda, eu me escondo e fico só espiando — passe o mouse para eu sair um pouco, clique para abrir a conversa e me arraste (ou use as setas) para me tirar da borda. O lugar fica guardado neste navegador. Se um botão da tela ficar embaixo de mim, eu recuo sozinha para a lateral e volto quando o lugar fica livre. Eu me mexo para mostrar o que estou fazendo: respiro e pisco quando estou parada; inclino a cabeça e sigo o ponteiro com o olho quando você chega perto ou abre o painel; olho para cima enquanto procuro a resposta; mexo o bico enquanto o texto aparece; bato as asas nas comemorações; aceno uma vez quando você entra; e cochilo depois de alguns minutos sem uso (qualquer clique, tecla ou movimento me acorda). Se o seu sistema pede menos movimento, eu só pisco; se você desligou as comemorações, eu não comemoro. No painel aberto, nos tours (onde aponto com a asa para cada item) e nas comemorações, apareço ilustrada em 3D, com uma pose para cada estado. Em Configurações › Marca, o cartão "Mascote" mostra cada estado.',
     fonte: "src/modulos/aya/mascote/; src/lib/aya/estado-da-aya.ts",
     abrir: "config:marca",
   },
@@ -2981,7 +2983,7 @@ export const VERBETES_AYA = Object.freeze([
       "inativar lista",
     ],
     resposta:
-      'Listas inativas continuam consultáveis, mas seus candidatos não podem ser alterados, nem receber anexos. Na aba Aprovados (e no Resumo por cargo e status, em Relatórios), elas ficam no "Histórico", junto com as listas de editais cancelados ou desativados: a vista "Ativos", a que abre, mostra a lista de trabalho (as listas ativas, inclusive as de edital já concluído, que estão em convocação), e os indicadores, os filtros e a exportação contam só a vista escolhida. Ativar ou inativar a lista é de quem pode importar (Editor em Importação, como o grupo Gestor), em Listas do edital ("Aplicar situação"); a lista que a validade inativou só volta com a validade em dia (prorrogue o edital ou use "Reativar edital", em Editais). Substituir ou remover o XLSX de uma lista existente é do Administrador em Importação.',
+      'Listas inativas continuam consultáveis, mas seus candidatos não podem ser alterados, nem receber anexos. Nas abas Aprovados e Convocação (e no Resumo por cargo e status, em Relatórios), elas ficam no "Histórico", junto com as listas de editais desativados (a de edital cancelado sai da tela: "Cancelar edital", em Editais, a retira, guardada): a vista "Ativos", a que abre, mostra a lista de trabalho (as listas ativas, inclusive as de edital já concluído, que estão em convocação), e os indicadores, os filtros e a exportação contam só a vista escolhida. Ativar ou inativar a lista é de quem pode importar (Editor em Importação, como o grupo Gestor), em Listas do edital ("Aplicar situação"); a lista que a validade inativou só volta com a validade em dia (prorrogue o edital ou use "Reativar edital", em Editais). Substituir ou remover o XLSX de uma lista existente é do Administrador em Importação.',
     fonte:
       "src/lib/aprovados/lista-aprovados-rules.ts; src/lib/acessos/access-roles.ts",
   },
@@ -2992,10 +2994,12 @@ export const VERBETES_AYA = Object.freeze([
       "importar lista de aprovados",
       "importacao do xlsx",
       "colunas do xlsx",
+      "codigo do candidato na planilha",
+      "codigo_candidato",
       "substituir lista",
     ],
     resposta:
-      "A importação aceita só .xlsx e usa a primeira aba, com as colunas obrigatórias codigo_vaga, cargo, classificacao, nota, nome e modalidade (classificação inteira maior que 0; nota numérica, 0 ou mais); mostra até 12 erros por vez. Importa quem tem Editor em Importação (ou o grupo Gestor); substituir uma lista existente é do Administrador. A importação liga os candidatos ao edital pelo ID do edital.",
+      "A importação aceita só .xlsx e usa a primeira aba, com as colunas obrigatórias codigo_vaga, cargo, classificacao, nota, nome, modalidade e codigo_candidato (classificação inteira maior que 0; nota numérica, 0 ou mais; codigo_candidato é o código do candidato na Empregare, nunca o CPF). Coluna ausente ou célula em branco recusa a planilha inteira. O código ajuda a reconhecer a pessoa quando a lista é trocada; o mesmo código não se repete na mesma vaga e modalidade; mostra até 12 erros por vez. Importa quem tem Editor em Importação (ou o grupo Gestor); substituir uma lista existente é do Administrador. A importação liga os candidatos ao edital pelo ID do edital.",
     fonte:
       "src/lib/aprovados/aprovados-import.ts; src/lib/acessos/access-roles.ts",
   },
@@ -3010,9 +3014,26 @@ export const VERBETES_AYA = Object.freeze([
       "sem modelo de convocacao",
     ],
     resposta:
-      'O modelo de convocação são as regras de reserva do edital: categorias, percentuais, arredondamento e cascata. Na Lista de convocação, o cabeçalho de cada vaga diz a regra que monta a ordem (por exemplo "Ordem da AgSUS · PP 25% · IND 3% · QUI 2% · PCD 5%"); edital sem modelo aparece em alerta, "Sem modelo de convocação: todos disputam só a ampla", com "Configurar a chamada" para quem configura. Na lista de modelos, cada um mostra o nome, as cotas, a ordem (intercalada, do MGI, da AgSUS ou posições do edital) e os editais que o usam, para não escolher por engano o modelo de outro edital: editar um modelo usado por outros editais muda todos. As vagas de cota entram intercaladas às de ampla (proporcional, como AC, PP, AC, AC, PP, AC; pela série do simulador do MGI; pela ordem unificada da AgSUS, da UJUR, que é a do MGI com a posição já ocupada indo para a livre seguinte, como a tabela do item 11.1.4 do edital 93/2026, com indígenas na 17ª, 51ª e 84ª; ou nas posições fixas que o edital publica) e a convocação segue a classificação. Quem concorre a cota concorre também à ampla, e ser chamado pela ampla não gasta a vaga da cota: nas vagas imediatas, quem está entre os primeiros da classificação dentro das vagas da ampla entra por ela, mesmo que a vaga de cota venha antes na sequência, e a vaga de cota vai para o próximo cotista; a sequência só define a ordem de chamada. Cota sem candidato desce a cascata e, no fim, volta para a ampla. Desistente, Documentação Rejeitada e Contratado em outra lista não ocupam vaga; Convocado, Contratado e Migração continuam na posição e não são chamados de novo. As vagas imediatas são informadas por vaga (zero vira cadastro reserva). Sem modelo, tudo sai como ampla concorrência. O modelo é compartilhado entre editais: a tela avisa quantos serão afetados e oferece "Duplicar". Modelo e vagas valem para o edital e sobrevivem à troca do XLSX. Configura-se em Editais › Regras do edital, etapa 5 Chamada para contratação (tipo de convocação, modelo de regras e vagas imediatas, com "Salvar convocação"); a aba "Lista de convocação" do modal "Listas do edital" mostra só o resumo, com "Editar nas Regras do edital". Configura quem importa a lista de aprovados e o administrador global.',
+      'O modelo de convocação são as regras de reserva do edital: categorias, percentuais, arredondamento e cascata. Na Lista de convocação, o cabeçalho de cada vaga diz a regra que monta a ordem (por exemplo "Ordem da AgSUS · PP 25% · IND 3% · QUI 2% · PCD 5%"); edital sem modelo aparece em alerta, "Sem modelo de convocação: todos disputam só a ampla", com "Configurar a chamada" para quem configura. Na lista de modelos, cada um mostra o nome, as cotas, a ordem (intercalada, do MGI, da AgSUS ou posições do edital) e os editais que o usam, para não escolher por engano o modelo de outro edital: editar um modelo usado por outros editais muda todos. As vagas de cota entram intercaladas às de ampla (proporcional, como AC, PP, AC, AC, PP, AC; pela série do simulador do MGI; pela ordem unificada da AgSUS, da UJUR, que é a do MGI com a posição já ocupada indo para a livre seguinte, como a tabela do item 11.1.4 do edital 93/2026, com indígenas na 17ª, 51ª e 84ª; ou nas posições fixas que o edital publica) e a convocação segue a classificação. Quem concorre a cota concorre também à ampla, e ser chamado pela ampla não gasta a vaga da cota: nas vagas imediatas, quem está entre os primeiros da classificação dentro das vagas da ampla entra por ela, mesmo que a vaga de cota venha antes na sequência, e a vaga de cota vai para o próximo cotista; a sequência só define a ordem de chamada. Cota sem candidato desce a cascata e, no fim, volta para a ampla. Desistente, Documentação Rejeitada e Contratado em outra lista não ocupam vaga; Convocado, Contratado e Migração continuam na posição e não são chamados de novo. As vagas imediatas são informadas por vaga (zero vira cadastro reserva). Depois delas, o cadastro de reserva continua a alternância: na intercalada, pelos percentuais e contando a cota das vagas imediatas (1 vaga imediata de pretos e pardos é seguida da ampla, e não de outra de pretos e pardos); na do MGI e na da AgSUS, pela mesma série. Marcar Contratado não muda os números da ordem: a próxima chamada é a posição seguinte. Sem modelo, tudo sai como ampla concorrência. O modelo é compartilhado entre editais: a tela avisa quantos serão afetados e oferece "Duplicar". Modelo e vagas valem para o edital e sobrevivem à troca do XLSX. Configura-se em Editais › Regras do edital, etapa 5 Chamada para contratação (tipo de convocação, modelo de regras e vagas imediatas, com "Salvar convocação"); a aba "Lista de convocação" do modal "Listas do edital" mostra só o resumo, com "Editar nas Regras do edital". Configura quem importa a lista de aprovados e o administrador global.',
     fonte:
       "src/lib/aprovados/lista-convocacao-rules.ts; src/lib/aprovados/carta-de-convocacao/modelo-de-convocacao.ts; src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts; src/modulos/aprovados/chamada-para-contratacao.tsx",
+  },
+  {
+    arquivo: "regras-da-lista-de-aprovados.md",
+    titulo: "Lista dividida por modalidade",
+    perguntas: [
+      "lista dividida por modalidade",
+      "juntar vagas",
+      "fila unica",
+      "fila da vaga",
+      "vaga so de cotistas",
+      "lista separada por cota",
+      "ampla e cota em vagas separadas",
+    ],
+    resposta:
+      'Quando a lista de aprovados chega com a ampla e as cotas em vagas separadas (por exemplo "Médico", "Médico PCD" e "Médico PPIQ", ou o mesmo cargo com um código para a ampla e outro para a cota), cada vaga vira uma fila e a regra do edital não intercala os candidatos. Em Editais › Regras do edital, etapa 5 Chamada para contratação, a coluna "Fila" de cada vaga diz em que fila ela entra: "Própria" ou outra vaga do edital, a principal. As vagas juntadas são chamadas numa fila só, pela regra do modelo, e a principal diz as vagas imediatas e o quadro (as outras mostram "Na fila da vaga …"). Quem está nas duas listas, com o mesmo nome e a mesma nota, vira uma linha só, com as duas modalidades e o status que já tinha. A lista importada e os status não mudam; voltar a fila para "Própria" desfaz a junção. Só um nível: a vaga que recebe outras não entra na fila de ninguém. Os filtros de cargo da aba Convocação e do Resumo por cargo mostram a fila inteira de que o cargo faz parte. A Classificação continua contando as vagas de cada vaga. No modelo com as posições do edital, a série das cotas corre a partir das vagas imediatas da principal: sem imediatas, todos saem pela ampla.',
+    fonte:
+      "src/lib/aprovados/lista-convocacao-rules.ts; src/lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts; src/modulos/aprovados/formulario-de-convocacao.tsx; supabase/migrations/20261215120000_juntar_vagas_numa_fila.sql",
   },
   {
     arquivo: "regras-da-lista-de-aprovados.md",
@@ -3089,7 +3110,7 @@ export const VERBETES_AYA = Object.freeze([
       "trocar planilha mantem status",
     ],
     resposta:
-      'Publicar da Classificação ou substituir o XLSX fazem a mesma coisa: quem já estava na lista vigente leva para a lista nova o status (Contratado, Desistente…), a matrícula, o processo SEI, a data da convocação, o sub judice e os anexos. A pessoa é reconhecida pela análise (lista já publicada da Classificação) ou, nas listas de planilha — que não trazem CPF nem código do candidato —, pelo nome sem acento e sem diferença de maiúsculas no mesmo edital, desempatando pela vaga. Quem tinha nota ou modalidade alterada por decisão judicial continua com a da decisão (a da Classificação vira a original, para desfazer) e é recolocado pela nota; quem foi incluído sub judice e não está no resultado continua na lista como sub judice. Homônimo que não se resolve e quem sai com status ou matrícula aparecem em "Revisar" na confirmação, para dizer quem é na lista nova ou que não está; quem sai continua na lista anterior, com tudo, e fica registrado na publicação. Sub judice segue editável na Lista de aprovados. Quem é a mesma pessoa é calculado por um processo à parte (leva alguns segundos, às vezes até um minuto): "Substituir XLSX" e "Publicar como lista de aprovados" mostram antes a prévia — casados (levam o estado), quem entra, quem fica sem par e os status que ficariam sem dono — e só a confirmação grava; se a lista mudar entre a prévia e a confirmação, é preciso conferir de novo. Os contratados do edital são recontados na hora: ao publicar, substituir, ativar ou inativar a lista; ao remover a lista vigente, voltam a zero.',
+      'Publicar da Classificação ou substituir o XLSX fazem a mesma coisa: quem já estava na lista vigente leva para a lista nova o status (Contratado, Desistente…), a matrícula, o processo SEI, a data da convocação, o sub judice e os anexos. A pessoa é reconhecida pela análise (lista já publicada da Classificação) pelo código do candidato com o mesmo nome (quando a lista o tem) ou pelo nome sem acento e sem diferença de maiúsculas no mesmo edital, desempatando pela vaga. Código igual com nome diferente, ou nome igual com códigos diferentes, não casa sozinho. Quem tinha nota ou modalidade alterada por decisão judicial continua com a da decisão (a da Classificação vira a original, para desfazer) e é recolocado pela nota; quem foi incluído sub judice e não está no resultado continua na lista como sub judice. Homônimo que não se resolve e quem sai com status ou matrícula aparecem em "Revisar" na confirmação, para dizer quem é na lista nova ou que não está; quem sai continua na lista anterior, com tudo, e fica registrado na publicação. Sub judice segue editável na Lista de aprovados. Quem é a mesma pessoa é calculado por um processo à parte (leva alguns segundos, às vezes até um minuto): "Substituir XLSX" e "Publicar como lista de aprovados" mostram antes a prévia — casados (levam o estado), quem entra, quem fica sem par e os status que ficariam sem dono — e só a confirmação grava; se a lista mudar entre a prévia e a confirmação, é preciso conferir de novo. Os contratados do edital são recontados na hora: ao publicar, substituir, ativar ou inativar a lista; ao remover a lista vigente, voltam a zero.',
     fonte:
       "src/lib/aprovados/casamento-da-lista.ts; python/monitora/aprovados/casamento.py; supabase/migrations/20261030090000_lista_de_aprovados_substituir_preserva_o_estado.sql",
     abrir: "approved",
@@ -3141,9 +3162,26 @@ export const VERBETES_AYA = Object.freeze([
       "contratado pelo sistema",
     ],
     resposta:
-      'Quem concorre à cota concorre também à ampla, e a lista do edital tem uma linha da pessoa em cada uma. Quando as duas estão Contratado com a mesma matrícula, é uma contratação só: a linha pela qual a pessoa não foi contratada fica "Contratado em outra lista", não conta nos contratados (indicadores, Visão geral, Seleção, comemorações) nem ocupa vaga na Convocação, e continua visível na lista e no histórico. O sistema decide sozinho, todo dia e depois de cada mudança: vale a linha que a convocação daquela lista já alcançou (a posição dela está dentro do que a lista já chamou); se as duas foram alcançadas, vale a ampla concorrência, porque quem passa na ampla não ocupa vaga de cota. Se a convocação não decide, vale a linha que o RH registra na admissão da pessoa (conciliação das admissões com o RH). O selo mostra "Contratado em outra lista · pelo sistema", e o motivo aparece ao passar o mouse; o status gravado continua Contratado. A decisão não muda sozinha depois: só é refeita quando uma das linhas deixa de ser (ou passa a ser) Contratado. Quando nem a convocação nem o RH decidem (nenhuma ou mais de uma linha com admissão no RH), o selo fica Contratado com um alerta ("a equipe decide") e a conferência avisa. Para decidir ou trocar, quem tem Administrador em Aprovados escolhe o status "Contratado em outra lista" na linha pela qual a pessoa não foi contratada (a matrícula fica, opcional); ao marcar Contratado numa linha cuja matrícula já está Contratado em outra linha do edital, a tela sugere marcar a outra.',
+      'Quem concorre à cota concorre também à ampla, e a lista do edital tem uma linha da pessoa em cada uma. Quando as duas estão Contratado com a mesma matrícula, é uma contratação só: a linha pela qual a pessoa não foi contratada fica "Contratado em outra lista", não conta nos contratados (indicadores, Visão geral, Seleção, comemorações) nem ocupa vaga na Convocação, e continua visível na lista e no histórico. Quem foi contratado por outro edital é outro caso: tem o status "Contratado em outro edital" e continua na fila. O sistema decide sozinho, todo dia e depois de cada mudança: vale a linha que a convocação daquela lista já alcançou (a posição dela está dentro do que a lista já chamou); se as duas foram alcançadas, vale a ampla concorrência, porque quem passa na ampla não ocupa vaga de cota. Se a convocação não decide, vale a linha que o RH registra na admissão da pessoa (conciliação das admissões com o RH). O selo mostra "Contratado em outra lista · pelo sistema", e o motivo aparece ao passar o mouse; o status gravado continua Contratado. A decisão não muda sozinha depois: só é refeita quando uma das linhas deixa de ser (ou passa a ser) Contratado. Quando nem a convocação nem o RH decidem (nenhuma ou mais de uma linha com admissão no RH), o selo fica Contratado com um alerta ("a equipe decide") e a conferência avisa. Para decidir ou trocar, quem tem Administrador em Aprovados escolhe o status "Contratado em outra lista" na linha pela qual a pessoa não foi contratada (a matrícula fica, opcional); ao marcar Contratado numa linha cuja matrícula já está Contratado em outra linha do edital, a tela sugere marcar a outra.',
     fonte:
       "python/monitora/aprovados/contratacao.py; src/lib/aprovados/lista-aprovados-rules.ts; src/modulos/aprovados/partes.tsx; supabase/migrations/20261024120000_contratado_em_outra_lista.sql",
+  },
+  {
+    arquivo: "regras-da-lista-de-aprovados.md",
+    titulo: "Contratado em outro edital",
+    perguntas: [
+      "contratado em outro edital",
+      "o que e contratado em outro edital",
+      "pessoa ja contratada em outro edital",
+      "ja trabalha na agsus e passou em outro edital",
+      "quem ja e contratado pode ser chamado",
+      "diferenca entre contratado em outra lista e contratado em outro edital",
+      "contratado em outro edital fica na fila",
+    ],
+    resposta:
+      '"Contratado em outro edital" é quem já trabalha na AgSUS por outro edital e concorre a outro lugar. A pessoa não conta nos contratados deste edital, mas continua na fila da Convocação, com o número dela, e pode ser chamada: a carta de convocação a marca como Convocado. Se recusar, o status passa a Desistente. Já "Contratado em outra lista" é a pessoa repetida no mesmo edital (ampla e cota), contratada por uma das linhas: a outra sai da fila. Quem edita a Lista de aprovados escolhe o status na pessoa ou em lote, na aba Aprovados; a matrícula é opcional. As linhas antigas com "Contratado em outra lista" sem outra contratação no mesmo edital também continuam na fila, com o aviso "em outro edital", até alguém trocar o status.',
+    fonte:
+      "src/lib/aprovados/lista-aprovados-rules.ts; src/lib/aprovados/lista-convocacao-rules.ts; supabase/migrations/20261216150000_status_contratado_em_outro_edital.sql",
     abrir: "approved",
   },
   {
@@ -3223,6 +3261,8 @@ export const VERBETES_AYA = Object.freeze([
     arquivo: "regras-da-lista-de-aprovados.md",
     titulo: "A convocar na ordem de chamada",
     perguntas: [
+      "cards da convocacao",
+      "indicadores da convocacao",
       "a convocar",
       "quem chamar agora",
       "proximos a convocar",
@@ -3230,7 +3270,7 @@ export const VERBETES_AYA = Object.freeze([
       "ordem de chamada convocado",
     ],
     resposta:
-      'Na aba Convocação, "A convocar" são as vagas imediatas cujo candidato ainda não foi chamado (sem status). Convocado, Contratado e Migração continuam na posição que a ordem lhes deu e não são chamados de novo; Desistente, Documentação Rejeitada e Contratado em outra lista ficam no seu número, apagados e com "Fora da fila", e não ocupam vaga: a ordem não muda quando o status muda. A vaga imediata de quem saiu vai para o primeiro do cadastro de reserva que disputa a mesma vaga (a mesma cota; sem ninguém dela, a cascata e a ampla), e essa linha mostra "No lugar de Fulano (1º)". Para esconder quem saiu, use o filtro de Status. "Marcar quem falta convocar" marca de uma vez esses candidatos para a carta. "Exportar CSV" baixa a ordem com a situação na chamada, o status e a data da convocação.',
+      'Os cards da aba Convocação são os mesmos da aba Aprovados (total, contratados, desistentes, migração, documentação rejeitada, convocados, contratados em outra lista e contratados em outro edital), contados no edital e no cargo escolhidos na aba, mais o Cadastro de reserva; clicar num card filtra a tabela por aquela situação. Na tabela, "A convocar" são as vagas imediatas cujo candidato ainda não foi chamado (sem status). Convocado, Contratado e Migração continuam na posição que a ordem lhes deu e não são chamados de novo; Desistente, Documentação Rejeitada e Contratado em outra lista ficam no seu número, apagados e com "Fora da fila", e não ocupam vaga: a ordem não muda quando o status muda. A vaga imediata de quem saiu vai para quem já foi chamado do cadastro de reserva ou, se não houver, para o mais bem classificado que disputa a mesma vaga (a mesma cota; sem ninguém dela, a cascata e a ampla), e essa linha mostra "No lugar de Fulano (1º)". Para esconder quem saiu, use o filtro de Status. "Marcar quem falta convocar" marca de uma vez esses candidatos para a carta. "Exportar CSV" baixa a ordem com a situação na chamada, o status e a data da convocação.',
     fonte:
       "src/lib/aprovados/lista-convocacao-rules.ts; src/modulos/aprovados/aba-convocacao.tsx",
     abrir: "approved",
@@ -3249,6 +3289,26 @@ export const VERBETES_AYA = Object.freeze([
       'Na aba Convocação, marque os candidatos e clique em "Carta de convocação" (ou use o envelope na linha ou na gaveta do candidato). Escolha o modelo (os do edital aparecem primeiro), confira a data limite, o local, os documentos e o contato desta emissão, e se sai um documento com todas ou uma carta por candidato. A prévia mostra como fica no SEI. As saídas são Copiar para o SEI, DOCX (com uma carta por candidato, vem um .zip) e PDF. A primeira saída registra a emissão: quem, quando, o modelo e a versão e os candidatos. Emitir é de quem tem Editor em Aprovados.',
     fonte:
       "src/modulos/aprovados/carta-de-convocacao/; src/lib/aprovados/carta-de-convocacao/carta-de-convocacao.ts; src/lib/aprovados/carta-de-convocacao/carta-de-convocacao-documento.ts",
+    abrir: "approved",
+  },
+  {
+    arquivo: "regras-da-lista-de-aprovados.md",
+    titulo: "Lista de aprovados e lista de convocados para o SEI",
+    perguntas: [
+      "lista de aprovados para o sei",
+      "documento da lista de aprovados",
+      "lista de aprovados no sei",
+      "lista de convocados",
+      "comunicado de convocacao",
+      "ordem da lista de convocados",
+      "gerar pdf da lista de aprovados",
+      "docx da lista de convocados",
+      "convocados para publicacao",
+    ],
+    resposta:
+      'Na aba Aprovados, "Lista para o SEI" monta a lista de aprovados de um edital no mesmo padrão do documento da Classificação: por vaga, a Classificação Geral (classificação, nome, modalidade, nota final e situação: vagas imediatas ou cadastro reserva, como no resultado publicado, sem mudar com o status de hoje) e uma tabela por cota com quem concorre a ela. Na aba Convocação, "Lista de convocados" monta o comunicado de convocação com os candidatos escolhidos ou com os convocados num período, na ordem de convocação da aba (a mesma coluna Ordem, e não a classificação geral) ou, na escolha Ordem da lista, na ordem em que foram chamados (pelo dia da convocação e, no mesmo dia, pela hora da carta; se todos têm a mesma data e nenhum horário, sai igual à de convocação e a janela avisa) ou organizada à mão (digite a posição, use as setas ou arraste; vale só para aquele documento), e a data limite (sugerida pelo prazo do modelo da carta). No painel, em "Dados do edital no documento", ajuste o número do edital, o processo SEI, a unidade, a autoridade, o local, a data e os textos. Na aba Colunas, escolha quais colunas saem e em que ordem, como na Classificação; a classificação e o nome sempre saem. "Salvar no edital" guarda esses ajustes (menos a data) para as próximas vezes, no mesmo lugar em que a Classificação guarda os do documento dela; precisa que o edital já tenha regra de classificação. Se outra pessoa salvou o mesmo edital enquanto a janela estava aberta, o sistema avisa, traz as mudanças dela e mantém as suas: confira e salve de novo; se as duas mudaram o mesmo campo, fica o que ela salvou e o aviso deixa usar o seu. Quem está sub judice sai com * e a nota abaixo da tabela. As saídas são Copiar para o SEI, DOCX e PDF; cada uma é registrada antes (quem, quando, o edital e quantos candidatos). Gerar é de quem tem Editor em Aprovados. No edital de treinamento, o documento sai marcado como sem valor oficial.',
+    fonte:
+      "src/modulos/aprovados/documentos/; src/lib/aprovados/documentos/documentos-para-publicacao.ts; supabase/migrations/20261214120000_documentos_da_lista_de_aprovados.sql (registrar_documento_aprovados); supabase/migrations/20261214160000_salvar_documentos_da_lista_de_aprovados.sql (obter_documento_aprovados, salvar_documento_aprovados)",
     abrir: "approved",
   },
   {
@@ -3431,9 +3491,9 @@ export const VERBETES_AYA = Object.freeze([
       "nao contratados",
     ],
     resposta:
-      'Na Seleção, os aprovados vêm da lista de aprovados vigente de cada edital. Os contratados são os candidatos dessa lista com a situação Contratado ou Migração, e os não contratados são aprovados menos contratados. Quem foi contratado pela outra linha do mesmo edital (ampla concorrência e cota) é a mesma pessoa e conta uma vez só: a linha "Contratado em outra lista" não entra nem nos aprovados nem nos contratados. Sem lista de aprovados, a vaga não soma aprovados nem contratados. Nas vagas de outras bancas (sem código da vaga), a ligação com a lista é pelo nome do cargo, sem diferenciar acento, maiúsculas ou pontuação.',
+      'Na Seleção, os aprovados vêm da lista de aprovados vigente de cada edital, inclusive a lista vencida dos editais concluídos. Edital desativado, cancelado ou de treinamento não entra no painel (nem as vagas, nem os inscritos, aprovados e contratados). Os contratados são os candidatos dessa lista com a situação Contratado ou Migração, e os não contratados são aprovados menos contratados. Quem foi contratado pela outra linha do mesmo edital (ampla concorrência e cota) é a mesma pessoa e conta uma vez só: a linha "Contratado em outra lista" não entra nem nos aprovados nem nos contratados. Sem lista de aprovados, a vaga não soma aprovados nem contratados. Nas vagas de outras bancas (sem código da vaga), a ligação com a lista é pelo nome do cargo, sem diferenciar acento, maiúsculas ou pontuação.',
     fonte:
-      "supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001130000_selecao_aprovados_outras_bancas.sql; supabase/migrations/20261110203000_selecao_conta_uma_vez_quem_esta_em_outra_lista.sql",
+      "supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001130000_selecao_aprovados_outras_bancas.sql; supabase/migrations/20261110203000_selecao_conta_uma_vez_quem_esta_em_outra_lista.sql; supabase/migrations/20261215180000_selecao_sem_editais_invalidos.sql",
   },
   {
     arquivo: "regras-da-selecao.md",
@@ -3469,7 +3529,7 @@ export const VERBETES_AYA = Object.freeze([
       "alertas da selecao",
     ],
     resposta:
-      "Na Seleção, os alertas identificados no recorte são as observações da coluna Observação da planilha Auditoria. Cada observação aparece uma vez, sem diferenciar maiúsculas, com quantas vagas a têm e em quais unidades e editais.",
+      'Na Seleção, os alertas identificados no recorte vêm da coluna Observação da planilha Auditoria. A tela mostra só o tipo do alerta (remanejados, interessados, candidato retirado da aba de aptos, nota mínima que mudou e outros), sem o texto da planilha, porque ele traz nomes de candidatos; o que não se reconhece aparece como "Observação na planilha". Cada tipo aparece uma vez, com quantas vagas o têm e em quais unidades e editais.',
     fonte: "src/lib/selecao/selecao-do-painel.ts",
   },
   {
@@ -3498,7 +3558,7 @@ export const VERBETES_AYA = Object.freeze([
       "selecao desatualizada",
     ],
     resposta:
-      'A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Conferido às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.',
+      'A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Atualizado às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.',
     fonte:
       "supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001100000_selecao_area_pelos_editais.sql; src/lib/selecao/selecao-do-painel.ts; .github/workflows/sincronizar-selecao.yml",
     abrir: "selecao",
@@ -3916,7 +3976,7 @@ export const VERBETES_AYA = Object.freeze([
       "data da analise de ate",
     ],
     resposta:
-      'O gráfico Análises por data conta só as análises com decisão (Aprovado, Reprovado ou Revisar) pela data da análise; pendente com data não entra. Nas Análises curriculares, clicar num dia do gráfico Análises por data filtra a tela por aquele dia, pela data da análise: os indicadores, a carga por responsável, as pendências prioritárias, a fila e a planilha de "Exportar em Excel" passam a mostrar só as análises daquele dia. O filtro aparece como o chip Data no Recorte ativo e nos filtros aplicados, e o ponto escolhido fica destacado; o gráfico continua com todos os dias. Clicar de novo no mesmo dia, no x do chip ou em Limpar tudo tira o filtro; outro dia troca. Shift + clique em outro dia escolhe o intervalo entre os dois. Sem mouse, o mesmo filtro está em Refinar resultados › Mais opções, nos campos Data da análise: de e até. Análise sem data de análise sai do recorte enquanto houver filtro de data.',
+      'O gráfico Análises por data conta só as análises com decisão (Aprovado, Reprovado ou Revisar) pela data da análise; pendente com data não entra. Nas Análises curriculares, clicar num dia do gráfico Análises por data filtra a tela por aquele dia, pela data da análise: os indicadores, a carga por responsável, as pendências prioritárias, a fila e a planilha de "Exportar em Excel" passam a mostrar só as análises daquele dia. O filtro aparece como o chip Data no Recorte ativo e nos filtros aplicados, e o ponto escolhido fica destacado; o gráfico continua com todos os dias. Clicar de novo no mesmo dia, no x do chip ou em Limpar tudo tira o filtro; outro dia troca. Shift + clique em outro dia escolhe o intervalo entre os dois. Sem mouse, o mesmo filtro está no botão Filtros, no topo, em Mais opções, nos campos Data da análise: de e até. Análise sem data de análise sai do recorte enquanto houver filtro de data.',
     fonte:
       "src/lib/analises/analises-curriculares.ts; src/modulos/analises/paineis.tsx; docs/historias-de-usuario/analises-curriculares.md",
     abrir: "analises",
@@ -3969,8 +4029,10 @@ export const VERBETES_AYA = Object.freeze([
   },
   {
     arquivo: "regras-das-analises.md",
-    titulo: "Conferido às, no topo da tela",
+    titulo: "Data de atualização no topo da tela",
     perguntas: [
+      "atualizado as",
+      "data de atualizacao",
       "conferido as",
       "o que e conferido as",
       "o que quer dizer conferido",
@@ -3982,7 +4044,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que a hora nao muda",
     ],
     resposta:
-      'No topo de Análises curriculares, Seleção e Entrevistas, "Conferido às 09:32" é a última vez que a carga conferiu os dados (horário de Brasília; se foi em outro dia, aparece a data, como "em 04/10, 13:05"). Nas Análises curriculares, vem junto "última mudança em …": quando os dados mudaram de fato. Se a carga rodou e a planilha não tinha nada novo, o "Conferido" avança e a última mudança fica — os dados não estão parados. Sem registro de conferência, aparece "Atualizado em …". Se suspeitar de carga atrasada ou com falha, o administrador global confere em Configurações › Status das atualizações.',
+      'A data aparece uma vez só, no topo, no mesmo formato em todas as telas: "Atualizado às 09:32" (horário de Brasília; se foi em outro dia, aparece a data, como "Atualizado em 04/10, 13:05"). Nas Análises curriculares, na Seleção e no Painel de entrevistas, é a última vez que a carga conferiu os dados; nas outras telas, é quando a tela leu os dados. Nas Análises curriculares e nos Recursos vem junto "última mudança em …": quando os dados mudaram de fato. Se a carga rodou e a planilha não tinha nada novo, o "Atualizado" avança e a última mudança fica — os dados não estão parados. No Painel de entrevistas com entrevistas feitas no Yeendé, a data da planilha vem separada: "Atualizado às 14:00 · planilha em 29/09, 10:30". Se suspeitar de carga atrasada ou com falha, o administrador global confere em Configurações › Status das atualizações.',
     fonte:
       "src/lib/conferencias/texto-da-conferencia.ts; src/modulos/analises/analises.tsx; src/modulos/selecao/selecao.tsx; src/modulos/entrevistas/entrevistas.tsx",
   },
@@ -4014,7 +4076,7 @@ export const VERBETES_AYA = Object.freeze([
       "candidato sumiu das analises",
     ],
     resposta:
-      'Confira primeiro o recorte: a Situação do processo começa em Ativo (editais encerrados ficam em Inativo), os filtros e o filtro de data (chip Data) recortam todos os números, e a tela é só da área atual. O envio das planilhas é esperado a cada 20 minutos e o Ativo vem de um pacote remontado a cada 2 minutos, então uma mudança recente pode demorar um pouco; o "Conferido às" do topo diz quando a carga conferiu. Quem saiu da planilha é desativado no Yeendé, e o mesmo candidato repetido na mesma vaga e edital conta uma vez só (o registro mais recente).',
+      'Confira primeiro o recorte: a Situação do processo começa em Ativo (editais encerrados ficam em Inativo), os filtros e o filtro de data (chip Data) recortam todos os números, e a tela é só da área atual. O envio das planilhas é esperado a cada 20 minutos e o Ativo vem de um pacote remontado a cada 2 minutos, então uma mudança recente pode demorar um pouco; o "Atualizado às" do topo diz quando a carga conferiu. Quem saiu da planilha é desativado no Yeendé, e o mesmo candidato repetido na mesma vaga e edital conta uma vez só (o registro mais recente).',
     fonte:
       "src/lib/analises/analises-curriculares.ts; supabase/migrations/20261001140000_incremental_remove_ausentes.sql; supabase/migrations/20260930100000_analises_sem_registro_fantasma.sql",
     abrir: "analises",
@@ -4088,7 +4150,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que o ritmo nao bate",
     ],
     resposta:
-      'No Painel das análises, o card "Ritmo da análise" aparece para cada edital analisado no Yeendé. Os números são os do resumo do painel, o mesmo dos indicadores do topo ("Conferido às HH:MM": o banco confere a cada 5 minutos e remonta quando chega carga nova), mas só daquele edital: o topo soma todos os editais da área. O destaque é "Hoje": a meta do dia é o que faltava à meia-noite dividido pelos dias úteis até o prazo, contando hoje (segunda a sexta, sem feriados nacionais); "Feito hoje" são as fichas concluídas desde 00:00; "Faltam hoje" é a diferença, e o card diz quantas por avaliador até o fim do expediente (analistas ativos na equipe do edital; sem equipe, quem concluiu fichas nos últimos 7 dias). O selo do dia oscila: o esperado para a hora cresce das 8h às 18h; feito acima dele é No ritmo hoje, abaixo é Abaixo do ritmo hoje, e quem passa da meta vê Meta de hoje batida. Sábado, domingo e feriado: o card diz que hoje não é dia útil. O prazo é o fim da etapa de validação da documentação (ou análise documental/curricular) no cronograma; sem ela, não há meta. Embaixo, como referência, "Faltam" do edital (pendentes, em análise e a revisar), a média dos últimos dias com análise e a previsão de término. A setinha no canto recolhe o card numa linha ("hoje X de Y"); a escolha fica guardada neste navegador para você.',
+      'No Painel das análises, o card "Ritmo da análise" aparece para cada edital analisado no Yeendé. Os números são os do resumo do painel, o mesmo dos indicadores do topo ("Atualizado às HH:MM": o banco confere a cada 5 minutos e remonta quando chega carga nova), mas só daquele edital: o topo soma todos os editais da área. O destaque é "Hoje": a meta do dia é o que faltava à meia-noite dividido pelos dias úteis até o prazo, contando hoje (segunda a sexta, sem feriados nacionais); "Feito hoje" são as fichas concluídas desde 00:00; "Faltam hoje" é a diferença, e o card diz quantas por avaliador até o fim do expediente (analistas ativos na equipe do edital; sem equipe, quem concluiu fichas nos últimos 7 dias). O selo do dia oscila: o esperado para a hora cresce das 8h às 18h; feito acima dele é No ritmo hoje, abaixo é Abaixo do ritmo hoje, e quem passa da meta vê Meta de hoje batida. Sábado, domingo e feriado: o card diz que hoje não é dia útil. O prazo é o fim da etapa de validação da documentação (ou análise documental/curricular) no cronograma; sem ela, não há meta. Embaixo, como referência, "Faltam" do edital (pendentes, em análise e a revisar), a média dos últimos dias com análise e a previsão de término. A setinha no canto recolhe o card numa linha ("hoje X de Y"); a escolha fica guardada neste navegador para você.',
     fonte:
       "src/lib/analises/ritmo-da-analise.ts; supabase/migrations/20261019170000_ritmo_da_analise.sql",
     abrir: "analises",
@@ -4328,7 +4390,7 @@ export const VERBETES_AYA = Object.freeze([
       "subtitulo da pagina inicial",
     ],
     resposta:
-      "Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos seis indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.",
+      "Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos sete indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.",
     fonte: "interface do Yeendé",
   },
   {
@@ -4350,14 +4412,14 @@ export const VERBETES_AYA = Object.freeze([
     arquivo: "regras-das-configuracoes.md",
     titulo: "Textos dos filtros e rótulos dos indicadores",
     perguntas: [
+      "texto do painel de filtros",
+      "titulo dos filtros",
       "texto do botao de filtros",
-      "mostrar filtros",
-      "ocultar filtros",
       "rotulo dos indicadores",
       "rotulos dos kpis",
     ],
     resposta:
-      "Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel de filtros do mapa e da tabela, e o texto do botão que abre os filtros (Mostrar) e que os fecha (Ocultar). O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Processos, Vagas, Contratações, Ociosas, Críticos e Inscritos.",
+      "Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel que abre pelo botão Filtros, no topo da página. O texto do botão é fixo. O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Vagas imediatas, Contratadas, Em seleção, Ociosas, Contratações além das vagas imediatas, Críticos e Inscritos.",
     fonte: "interface do Yeendé",
   },
   {
@@ -5304,7 +5366,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que nao vejo etapas passadas",
     ],
     resposta:
-      'Os filtros ficam recolhidos em "Refinar resultados" (o botão "Mostrar filtros" abre): busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.',
+      'O botão Filtros, no topo, abre os filtros e mostra quantos estão ativos: busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.',
     fonte:
       "src/modulos/cronograma/calendario-editais.tsx; src/lib/cronograma/calendario-editais.ts",
     abrir: "calendario",
@@ -5613,7 +5675,7 @@ export const VERBETES_AYA = Object.freeze([
       "legenda fechada no celular",
     ],
     resposta:
-      'No Yeendé, o mapa da Saúde Indígena ocupa a página Mapa e não se recolhe. "Tela cheia" faz o mapa ocupar a janela; "Sair da tela cheia" ou a tecla Esc voltam (com um DSEI aberto, o primeiro Esc volta ao Brasil e o segundo sai da tela cheia). Os controles continuam no topo. No celular, a lista fica abaixo do mapa. A legenda do mapa nacional abre pelo botão "Legenda". Sem internet, o fundo do mapa não carrega, mas a lista de territórios continua.',
+      'No Yeendé, o mapa da Saúde Indígena ocupa a página Mapa e não se recolhe. "Tela cheia" faz o mapa ocupar a janela; "Sair da tela cheia" ou a tecla Esc voltam (com um DSEI aberto, o primeiro Esc volta ao Brasil e o segundo sai da tela cheia). Os controles continuam no topo. No celular, a lista fica abaixo do mapa. A legenda fica sempre à vista, embaixo do mapa. Sem internet, o fundo do mapa não carrega, mas a lista de territórios continua.',
     fonte: "interface do Yeendé",
   },
   {
@@ -5867,7 +5929,7 @@ export const VERBETES_AYA = Object.freeze([
       "cargas de dados",
     ],
     resposta:
-      'As análises curriculares chegam pelo Apps Script das planilhas (o envio incremental roda a cada 20 minutos, mas, com a planilha sem mudança, só chama o banco a cada 6 horas; por isso fica "Atrasada" depois de 7 horas sem envio; a carga completa não tem prazo). Entrevistas e Seleção carregam pelo GitHub Actions só quando alguém clica em "Rodar agora": a agenda automática delas está desligada de propósito desde 16/10/2026, por isso aparecem como "desligada desde 16/10/2026" e nunca ficam "Atrasada". Quem marca os horários das cargas é o banco (Agenda dos robôs), não o GitHub. O robô da Empregare não tem agenda: roda só quando um administrador clica em "Rodar agora", por isso nunca fica "Atrasado". O prazo de cada tarefa do banco sai da própria agenda: o maior intervalo entre duas execuções mais uma folga. As que rodam a cada poucos minutos (como o pacote do painel de análises, a cada 5 minutos) atrasam depois de 15 minutos; as de hora em hora, depois de 2 horas; as diárias, depois de 26 horas; as mensais, depois de 32 dias. Quando a agenda tem uma noite sem carga, o prazo conta a noite (às 8h10, 13h10 e 18h10, o prazo é de 16 horas). As conferências de consistência rodam todo dia às 6h de Brasília e ficam atrasadas depois de 26 horas. Se um horário mudar no banco, o Status das atualizações mostra o horário novo e ajusta o prazo sozinho. A triagem da Avaliação documental roda no fim de cada carga do robô da Empregare e no Recalcular da coordenação, sem agenda, por isso também nunca fica "Atrasada". Os KPIs dos editais são recalculados no fim de cada carga da Seleção e, de novo, às 10h de Brasília.',
+      'As análises curriculares chegam pelo Apps Script das planilhas (o envio incremental roda a cada 20 minutos, mas, com a planilha sem mudança, só chama o banco a cada 6 horas; por isso fica "Atrasada" depois de 7 horas sem envio; a carga completa não tem prazo). Entrevistas e Seleção carregam pelo GitHub Actions só quando alguém clica em "Rodar agora": a agenda automática delas está desligada de propósito desde 16/10/2026, por isso aparecem como "desligada desde 16/10/2026" e nunca ficam "Atrasada". Quem marca os horários das cargas é o banco (Agenda dos robôs), não o GitHub. O robô da Empregare não tem agenda: roda só quando um administrador clica em "Rodar agora". Mesmo assim, fica "Atrasada" com mais de 7 dias sem uma carga que trouxe candidatos, para ninguém achar que a lista da Empregare está em dia quando não está; uma execução sem candidatos (como o "Só anexos") não conta. O prazo de cada tarefa do banco sai da própria agenda: o maior intervalo entre duas execuções mais uma folga. As que rodam a cada poucos minutos (como o pacote do painel de análises, a cada 5 minutos) atrasam depois de 15 minutos; as de hora em hora, depois de 2 horas; as diárias, depois de 26 horas; as mensais, depois de 32 dias. Quando a agenda tem uma noite sem carga, o prazo conta a noite (às 8h10, 13h10 e 18h10, o prazo é de 16 horas). As conferências de consistência rodam todo dia às 6h de Brasília e ficam atrasadas depois de 26 horas. Se um horário mudar no banco, o Status das atualizações mostra o horário novo e ajusta o prazo sozinho. A triagem da Avaliação documental roda no fim de cada carga do robô da Empregare e no Recalcular da coordenação, sem agenda, por isso também nunca fica "Atrasada". Os KPIs dos editais são recalculados no fim de cada carga da Seleção e, de novo, às 10h de Brasília.',
     fonte:
       "src/lib/automacao/saude-das-cargas.ts; src/lib/automacao/agenda-do-cron.ts; supabase/migrations/20261001120000_saude_das_cargas.sql; supabase/migrations/20261002090000_kpis_depois_da_carga_da_selecao.sql; supabase/migrations/20261002130000_kpis_de_todo_edital_com_fonte.sql; .github/workflows/sincronizar-selecao.yml; .github/workflows/sincronizar-entrevistas.yml; supabase/migrations/20260930235900_kpis_uma_vez_por_dia.sql; docs/agenda-dos-robos.md",
   },
@@ -6373,10 +6435,9 @@ export const VERBETES_AYA = Object.freeze([
       "convocacao de remanescentes",
       "estender o cronograma",
       "edital concluido por engano",
-      "reativar edital cancelado",
     ],
     resposta:
-      'Em Editais, na aba Histórico, o ⋯ da linha de um edital concluído tem "Reativar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede o motivo (de 10 a 500 caracteres, sem CPF nem e-mail), a nova data de fim (depois de hoje) e o nome da etapa ("Convocação de remanescentes", se ninguém mudar). Ao confirmar, a etapa entra no fim do cronograma, de hoje até a data informada, pelo mesmo salvar do formulário: com o cálculo automático, o status volta a "Em andamento", a data de encerramento do edital passa a ser a nova data e o edital sai do Histórico e volta para Ativos. A reativação fica no histórico do cronograma do edital ("Reativação do edital: " e o motivo), com quem fez e quando. Não se reativa por aqui: o edital cancelado (o cancelamento é status excepcional; tire o status excepcional no formulário do edital, em Editar), o edital com o cálculo manual (o status é o digitado; ligue o cálculo automático ou mude o status no formulário) e o edital sem cronograma. Se a lista de aprovados vigente ficou inativa porque a validade venceu, ela volta a ficar ativa ao reativar, depois de gravar o cronograma, com a validade contada da nova data de fim; o modal avisa antes ("volta a ficar ativa, com validade até …"). Isso é para quem tem Editor em Importação e convocação (ou o administrador global); sem essa permissão, o modal diz que a lista continua inativa e quem pode ativá-la, em Lista de aprovados › Listas do edital. Se a ativação falhar, o edital continua reativado e o aviso diz para ativar a lista em Listas do edital. Para estender uma etapa que já existe em vez de acrescentar outra, use o formulário do edital.',
+      'Em Editais, na aba Histórico, o ⋯ da linha de um edital concluído tem "Reativar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede o motivo (de 10 a 500 caracteres, sem CPF nem e-mail), a nova data de fim (depois de hoje) e o nome da etapa ("Convocação de remanescentes", se ninguém mudar). Ao confirmar, a etapa entra no fim do cronograma, de hoje até a data informada, pelo mesmo salvar do formulário: com o cálculo automático, o status volta a "Em andamento", a data de encerramento do edital passa a ser a nova data e o edital sai do Histórico e volta para Ativos. A reativação fica no histórico do cronograma do edital ("Reativação do edital: " e o motivo), com quem fez e quando. Não se reativa por aqui: o edital cancelado (use "Desfazer cancelamento", no mesmo ⋯), o edital com o cálculo manual (o status é o digitado; ligue o cálculo automático ou mude o status no formulário) e o edital sem cronograma. Se a lista de aprovados vigente ficou inativa porque a validade venceu, ela volta a ficar ativa ao reativar, depois de gravar o cronograma, com a validade contada da nova data de fim; o modal avisa antes ("volta a ficar ativa, com validade até …"). Isso é para quem tem Editor em Importação e convocação (ou o administrador global); sem essa permissão, o modal diz que a lista continua inativa e quem pode ativá-la, em Lista de aprovados › Listas do edital. Se a ativação falhar, o edital continua reativado e o aviso diz para ativar a lista em Listas do edital. Para estender uma etapa que já existe em vez de acrescentar outra, use o formulário do edital.',
     fonte:
       "src/modulos/editais/reativar-edital.tsx; src/lib/editais/reativar-edital.ts; src/modulos/editais/estado.ts (reativarEdital)",
     abrir: "nucleo",
@@ -6388,12 +6449,33 @@ export const VERBETES_AYA = Object.freeze([
       "status excepcional",
       "suspenso",
       "paralisado",
-      "edital cancelado",
       "como suspender um edital",
+      "como paralisar um edital",
     ],
     resposta:
-      "Status excepcional (Suspenso, Cancelado ou Paralisado) é para quando o cronograma não reflete a situação real do edital. Ele passa por cima do status calculado, exige motivo e data da decisão, e o motivo vai para o histórico do edital.",
+      'Status excepcional (Suspenso ou Paralisado) é para quando o cronograma não reflete a situação real do edital. Ele passa por cima do status calculado, exige motivo e data da decisão, e o motivo vai para o histórico do edital. Cancelar não é mais por aqui: é "Cancelar edital", no ⋯ da linha em Editais; no edital cancelado, o formulário mostra o status, o motivo e a data travados.',
     fonte: "src/lib/cronograma/cronograma-do-edital.ts",
+  },
+  {
+    arquivo: "regras-dos-editais.md",
+    titulo: "Cancelar um edital",
+    perguntas: [
+      "como cancelar um edital",
+      "cancelar edital",
+      "edital cancelado",
+      "edital foi cancelado",
+      "tirar lista de aprovados de edital cancelado",
+      "lista de aprovados de edital cancelado",
+      "desfazer cancelamento",
+      "descancelar edital",
+      "cancelado por engano",
+      "onde foi parar a lista do edital cancelado",
+    ],
+    resposta:
+      'Em Editais, o ⋯ da linha de um edital ativo tem "Cancelar edital", para quem tem nível Editor em Editais ou em Cronograma. O modal pede a data da decisão (até hoje), o motivo (de 10 a 500 caracteres, sem CPF nem e-mail) e, se houver, o documento (ofício, processo SEI), e diz quantos candidatos tem a lista de aprovados vigente. Ao confirmar, o status vira "Cancelado" (com o motivo e a data), o edital vai para o Histórico e a lista de aprovados sai de circulação: some da Lista de aprovados, da Convocação, da Visão geral, dos painéis e das exportações, mas fica guardada no sistema, com os candidatos. Enquanto o edital estiver cancelado, nenhuma lista nova entra (importar a planilha ou publicar da Classificação dá "Edital cancelado"). Se a lista tiver candidato com status, matrícula ou sub judice, só quem substitui listas (administrador ou Administrador em Importação) cancela. O edital de treinamento não se cancela. Para voltar atrás, o ⋯ do edital cancelado tem "Desfazer cancelamento": pede o motivo, devolve o status de antes e a lista de aprovados. Cancelar e desfazer ficam registrados, com quem fez e quando, e vão ao histórico do cronograma do edital.',
+    fonte:
+      "src/modulos/editais/cancelar-edital.tsx; src/lib/editais/cancelar-edital.ts; supabase/migrations/20261209120000_cancelar_edital.sql",
+    abrir: "nucleo",
   },
   {
     arquivo: "regras-dos-editais.md",
@@ -6902,7 +6984,7 @@ export const VERBETES_AYA = Object.freeze([
       "vagas imediatas do edital",
     ],
     resposta:
-      "Em Relatórios, o Resumo dos editais traz uma linha por edital ativo da área: número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital. Editais de treinamento não entram.",
+      "Em Relatórios, o Resumo dos editais traz uma linha por edital da área, em andamento ou já encerrado (só ficam de fora os desativados no cadastro e os de treinamento): número, DSEI ou unidade, total de vagas imediatas (as do cadastro do edital), data da divulgação e data final do processo seletivo. A data da divulgação é o início da primeira etapa do cronograma, e a data final é o fim da última etapa; sem cronograma, valem as datas do cadastro do edital.",
     fonte:
       "supabase/migrations/20261116160000_relatorios_dos_paineis_prontos.sql",
   },

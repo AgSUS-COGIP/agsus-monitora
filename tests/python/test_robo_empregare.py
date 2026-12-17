@@ -585,6 +585,43 @@ class LoginFalso(nav.PortalEmpregare):
             raise erro
 
 
+class OndeParou(unittest.TestCase):
+    """14/12/2026: a fumaça falhou só com "Erro: TimeoutException", sem etapa nem página."""
+
+    def test_descreve_a_pagina_sem_query_nem_token(self):
+        texto = nav.descrever_pagina(
+            "https://corporate.empregare.com/empresa/vagas?token=abc123&m=0#topo", "  Vagas \n anunciadas "
+        )
+        self.assertEqual(texto, "página /empresa/vagas, título “Vagas anunciadas”")
+        self.assertNotIn("abc123", texto)
+        self.assertEqual(nav.descrever_pagina(None, None), "página ?")
+        self.assertNotIn("fulano@exemplo.com", nav.descrever_pagina("/x", "Olá fulano@exemplo.com"))
+
+    def test_tempo_esgotado_diz_a_etapa_e_a_pagina(self):
+        from selenium.common.exceptions import TimeoutException
+
+        class DriverFalso:
+            current_url = "https://corporate.empregare.com/empresa/aviso-de-termos?t=segredo"
+            title = "Aceite os termos"
+
+        class EsperaQueEstoura:
+            def until(self, _condicao):
+                raise TimeoutException()
+
+        portal = nav.PortalEmpregare("pasta-falsa", lambda _m: None)
+        portal.driver = DriverFalso()
+        portal._esperar = lambda _s: EsperaQueEstoura()
+        with self.assertRaises(TimeoutException) as pego:
+            portal._esperar_na_etapa("Vagas Anunciadas, campo de busca", 20, None)
+        resumo = nav.resumo_do_erro(pego.exception)
+        self.assertEqual(
+            resumo,
+            "TimeoutException: Vagas Anunciadas, campo de busca: não apareceu em 20 s "
+            "(página /empresa/aviso-de-termos, título “Aceite os termos”)",
+        )
+        self.assertNotIn("segredo", resumo)
+
+
 class Login(unittest.TestCase):
     def setUp(self):
         self._espera, nav.ESPERA_ENTRE_LOGINS = nav.ESPERA_ENTRE_LOGINS, 0

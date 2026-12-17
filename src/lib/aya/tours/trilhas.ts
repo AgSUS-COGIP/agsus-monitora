@@ -249,8 +249,8 @@ export const TRILHAS: readonly TrilhaDaAya[] = Object.freeze([
       ),
       passo(
         t("aprovados-convocacao-filtros"),
-        "Edital e vaga",
-        "Escolha o edital e a vaga que vai convocar.",
+        "Edital e cargo",
+        "Em Filtros, escolha o edital e o cargo que vai convocar.",
         { pagina: "approved", antes: ABA.convocacao },
       ),
       passo(

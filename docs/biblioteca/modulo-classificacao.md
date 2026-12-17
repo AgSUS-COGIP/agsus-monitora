@@ -130,9 +130,12 @@ ou sem as RPCs no banco, vale a regra; outra falha (rede, banco) vira `erroDaCon
 
 - "Como fica no SEI" (`documento.tsx`): quase tela cheia (ou tela cheia), folha A4 com zoom (escala
   em `src/lib/classificacao/escala-da-previa.ts`), painel recolhível com as abas Dados | Textos |
-  Colunas e rodapé fixo; no celular, uma coluna. Aba Colunas (`colunas-do-documento.tsx`): marcar e
-  ordenar (setas ou arrastar) as colunas, por publicação
-  (`src/lib/classificacao/colunas-do-documento.ts`).
+  Colunas e rodapé fixo; no celular, uma coluna. A janela (topo, painel, prévia com zoom e rodapé)
+  é `janela-do-documento.tsx`, com o CSS em `documento.css`; a Lista de aprovados usa a mesma para
+  os documentos dela ([[modulo-aprovados]]). Aba Colunas (`colunas-do-documento.tsx`, com o CSS em
+  `documento.css`; a Lista de aprovados também usa): marcar e ordenar (setas ou arrastar) as
+  colunas, por publicação (`src/lib/classificacao/colunas-do-documento.ts`, que também tem as das
+  chaves APROVADOS e CONVOCADOS).
 - `documento-sei.ts` (modelo das publicações do SEI, textos-padrão do 83/2026 e do 100/2026) e
   `documento-docx.ts` (Word com papel timbrado), em `src/lib/classificacao/`;
   `documento-no-navegador.ts`: área de transferência (HTML + texto), logo em PNG, impressão.

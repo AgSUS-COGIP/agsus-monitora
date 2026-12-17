@@ -15,10 +15,15 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   OPCOES_DO_FILTRO_DE_STATUS,
   SEM_STATUS,
+  STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+  STATUS_CONVOCADO,
   candidateCargosForEdital,
   manterSoAsOpcoes,
   opcoesDeEdital,
   paginateApprovedCandidates,
+  statusEfetivo,
+  summarizeApprovedCandidates,
 } from "../../lib/aprovados/lista-aprovados-rules.ts";
 import {
   csvDaConvocacao,
@@ -49,8 +54,14 @@ import {
   resumirQuadro,
 } from "../../lib/aprovados/carta-de-convocacao/configuracao-de-convocacao.ts";
 import { canConfigureCallList } from "../../lib/acessos/access-roles.ts";
+import { tituloDaVaga } from "../../lib/aprovados/vaga-e-cargo.ts";
 import { abrirRegrasDoEdital } from "../regras-do-edital/abrir.ts";
+import { emGaveta } from "../../componentes/barra-lateral/usar-ambiente.ts";
 import { MultiSelectBusca } from "../../componentes/multi-select-busca.tsx";
+import {
+  CARTOES_POR_VEZ,
+  ITENS_POR_VEZ,
+} from "../../lib/carga/carga-continua.ts";
 import {
   EnviosDeConvocacao,
   ENVIO_DE_CONVOCACAO_LIGADO,
@@ -99,7 +110,8 @@ const FILTROS_INICIAIS: FiltrosDaConvocacao = Object.freeze({
 function filtroDeStatus(escolhidos: readonly string[]) {
   if (!escolhidos.length) return () => true;
   return (candidato: CandidatoDaTabelaDaConvocacao) => {
-    const status = text(candidato?.status);
+    // O status da aba Aprovados: "Contratado em outra lista" também pelo sistema.
+    const status = statusEfetivo(candidato);
     return escolhidos.some((escolha) =>
       escolha === SEM_STATUS ? !status : escolha === status,
     );
@@ -283,10 +295,7 @@ function CabecalhoDoGrupo({
   return (
     <div className="convocacao-grupo">
       <div className="convocacao-grupo-copy">
-        <strong>
-          {grupo.codigoVaga || "Sem código de vaga"} ·{" "}
-          {grupo.cargo || "Cargo não informado"}
-        </strong>
+        <strong>{tituloDaVaga(grupo.codigoVaga, grupo.cargo)}</strong>
         <small>
           {grupo.edital || "Edital"}
           {grupo.unidade ? ` · ${grupo.unidade}` : ""} — {imediatas}
@@ -420,6 +429,7 @@ function TabelaDoGrupo({
                     dataConvocacao={
                       convocacoes.get(String(candidato.candidato_id))?.data
                     }
+                    emOutroEdital={linha.contratadoEmOutroEdital}
                   />
                 </td>
                 <td className="approved-actions">
@@ -477,7 +487,10 @@ export function AbaConvocacao({
   const [envios, setEnvios] = useState<"preparar" | "historico" | null>(null);
   const podeEmitir = canChangeCandidateStatus(perfil);
   const [pagina, setPagina] = useState(1);
-  const [tamanho, setTamanho] = useState(50);
+  // No celular cada linha é um cartão: a página começa menor (a pessoa pode aumentar).
+  const [tamanho, setTamanho] = useState(() =>
+    emGaveta() ? CARTOES_POR_VEZ : ITENS_POR_VEZ,
+  );
   const tabela = useRef<HTMLDivElement>(null);
 
   const opcoesEditais: { value: string; label: string }[] = useMemo(
@@ -493,18 +506,21 @@ export function AbaConvocacao({
   const cargos: string[] = manterSoAsOpcoes(filtros.cargo, opcoesCargos);
 
   /*
-    Edital e cargo recortam ANTES do cálculo: cada vaga é uma convocação
-    independente, então tirar as outras do caminho não mexe na ordem de nenhuma.
+    O edital recorta ANTES do cálculo: cada edital é independente, então tirar
+    os outros do caminho não mexe na ordem de nenhuma vaga. O cargo recorta
+    DEPOIS: vagas de cargos diferentes podem ser uma fila só (lista dividida por
+    modalidade), e cortar uma delas antes mudaria a ordem da outra.
   */
   const grupos = useMemo(() => {
-    const noRecorte = candidatos.filter((row) => {
-      if (editais.length && !editais.includes(String(row.edital_id)))
-        return false;
-      if (cargos.length && !cargos.includes(text(row.cargo))) return false;
-      return true;
-    });
+    const noRecorte = candidatos.filter(
+      (row) => !editais.length || editais.includes(String(row.edital_id)),
+    );
     return montarListaDeConvocacao(noRecorte, (editalId, codigoVaga) =>
       configuracaoDaVaga(configs, modelos, editalId, codigoVaga),
+    ).filter(
+      (grupo) =>
+        !cargos.length ||
+        grupo.candidatos.some((row) => cargos.includes(text(row.cargo))),
     );
   }, [
     candidatos,
@@ -515,6 +531,19 @@ export function AbaConvocacao({
   ]);
 
   const resumo = resumirConvocacao(grupos);
+  /*
+    Os mesmos cards da aba Aprovados, no recorte desta aba (vista, edital e
+    cargo; não a Situação), mais o Cadastro de reserva da chamada.
+  */
+  const doRecorte = useMemo(
+    () =>
+      summarizeApprovedCandidates(candidatos, {
+        editalId: editais,
+        cargo: cargos,
+      }),
+    // `editais` e `cargos` são recalculados a cada desenho; a chave é o conteúdo.
+    [candidatos, editais.join("\u0000"), cargos.join("\u0000")],
+  );
   const ativos = useMemo(
     () =>
       new Set(
@@ -616,6 +645,10 @@ export function AbaConvocacao({
   const quantos = [editais, cargos, filtros.status].filter(
     (lista) => lista.length,
   ).length;
+  /*
+    Como na aba Aprovados: o card com situação filtra a tabela por ela (os
+    números ignoram esse filtro); clicar de novo, ou no Total, tira o filtro.
+  */
   const kpi = (
     idDoValor: string,
     chave: string,
@@ -623,17 +656,35 @@ export function AbaConvocacao({
     icone: string,
     rotulo: string,
     valor: number,
-  ) => (
-    <Kpi
-      idDoValor={idDoValor}
-      chave={chave}
-      tom={tom}
-      icone={icone}
-      rotulo={rotulo}
-      valor={formatNumberBR(valor)}
-      carregando={carregando}
-    />
-  );
+    status?: string,
+  ) => {
+    const ativo = filtros.status.length === 1 && filtros.status[0] === status;
+    const filtra = status !== undefined && carregado;
+    return (
+      <Kpi
+        idDoValor={idDoValor}
+        chave={chave}
+        tom={tom}
+        icone={icone}
+        rotulo={rotulo}
+        valor={formatNumberBR(valor)}
+        carregando={carregando}
+        ativo={!filtra || !status ? undefined : ativo}
+        titulo={
+          status === undefined
+            ? undefined
+            : status
+              ? `Filtrar: ${rotulo}`
+              : "Mostrar todas as situações"
+        }
+        aoClicar={
+          filtra
+            ? () => mudarFiltro("status", !status || ativo ? [] : [status])
+            : undefined
+        }
+      />
+    );
+  };
 
   return (
     <div
@@ -655,62 +706,8 @@ export function AbaConvocacao({
         podeClassificacao={canViewClassificacao(perfil)}
         editalPedido={editalPedido}
       />
-      <GradeDeKpis
-        tour="aprovados-convocacao-kpis"
-        className="approved-kpis"
-        rotulo="Resumo da lista de convocação"
-      >
-        {kpi(
-          "convocacaoKpiVagas",
-          "vagas",
-          "info",
-          "fa-list-ol",
-          "Vagas na lista",
-          resumo.vagas,
-        )}
-        {kpi(
-          "convocacaoKpiImediatas",
-          "imediatas",
-          "destaque",
-          "fa-bullseye",
-          "Vagas imediatas",
-          resumo.imediatas,
-        )}
-        {kpi(
-          "convocacaoKpiAConvocar",
-          "a-convocar",
-          "sucesso",
-          "fa-bell",
-          "A convocar",
-          resumo.aConvocar,
-        )}
-        {kpi(
-          "convocacaoKpiConvocados",
-          "convocados",
-          "alerta",
-          "fa-envelope-open-text",
-          "Convocados",
-          resumo.convocados,
-        )}
-        {kpi(
-          "convocacaoKpiReserva",
-          "reserva",
-          "alerta",
-          "fa-user-clock",
-          "Cadastro de reserva",
-          resumo.reserva,
-        )}
-        {kpi(
-          "convocacaoKpiForaDaFila",
-          "fora-da-fila",
-          "perigo",
-          "fa-user-xmark",
-          "Fora da fila",
-          resumo.foraDaFila,
-        )}
-      </GradeDeKpis>
-
       <PainelDeFiltros
+        ativo={ativa && visaoDaCentral !== "entrevista"}
         tour="aprovados-convocacao-filtros"
         idDoTitulo="convocacaoFiltrosTitulo"
         className="approved-filters convocacao-filters"
@@ -747,6 +744,93 @@ export function AbaConvocacao({
           </Campo>
         </div>
       </PainelDeFiltros>
+
+      <GradeDeKpis
+        tour="aprovados-convocacao-kpis"
+        className="approved-kpis"
+        rotulo="Resumo da lista de convocação"
+      >
+        {kpi(
+          "convocacaoKpiTotal",
+          "total",
+          "info",
+          "fa-users",
+          "Total de aprovados",
+          doRecorte.total,
+          "",
+        )}
+        {kpi(
+          "convocacaoKpiContratado",
+          "contratado",
+          "sucesso",
+          "fa-user-check",
+          "Contratados (sem migração)",
+          doRecorte.contratado,
+          "Contratado",
+        )}
+        {kpi(
+          "convocacaoKpiDesistente",
+          "desistente",
+          "perigo",
+          "fa-user-xmark",
+          "Desistentes",
+          doRecorte.desistente,
+          "Desistente",
+        )}
+        {kpi(
+          "convocacaoKpiMigracao",
+          "migracao",
+          "destaque",
+          "fa-right-left",
+          "Migração",
+          doRecorte.migracao,
+          "Migração",
+        )}
+        {kpi(
+          "convocacaoKpiDocumentacaoRejeitada",
+          "documentacao-rejeitada",
+          "alerta",
+          "fa-file-circle-xmark",
+          "Documentação rejeitada",
+          doRecorte.documentacaoRejeitada,
+          "Documentação Rejeitada",
+        )}
+        {kpi(
+          "convocacaoKpiConvocados",
+          "convocados",
+          "alerta",
+          "fa-envelope-open-text",
+          "Convocados",
+          doRecorte.convocado,
+          STATUS_CONVOCADO,
+        )}
+        {kpi(
+          "convocacaoKpiContratadoEmOutraLista",
+          "contratado-em-outra-lista",
+          "neutro",
+          "fa-copy",
+          "Contratados em outra lista",
+          doRecorte.contratadoEmOutraLista,
+          STATUS_CONTRATADO_EM_OUTRA_LISTA,
+        )}
+        {kpi(
+          "convocacaoKpiContratadoEmOutroEdital",
+          "contratado-em-outro-edital",
+          "neutro",
+          "fa-id-card",
+          "Contratados em outro edital",
+          doRecorte.contratadoEmOutroEdital,
+          STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+        )}
+        {kpi(
+          "convocacaoKpiReserva",
+          "reserva",
+          "alerta",
+          "fa-user-clock",
+          "Cadastro de reserva",
+          resumo.reserva,
+        )}
+      </GradeDeKpis>
 
       <div
         className="convocacao-acoes"
@@ -794,6 +878,21 @@ export function AbaConvocacao({
                 aria-hidden="true"
               />{" "}
               Carta de convocação
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              id="convocacaoDocumentoBtn"
+              data-tour="aprovados-lista-de-convocados"
+              title="Os escolhidos, ou os convocados de um período, no documento para o SEI"
+              onClick={() =>
+                estado.abrirDocumento("CONVOCADOS", {
+                  candidatoIds: escolhidosValidos,
+                })
+              }
+            >
+              <i className="fa-solid fa-file-lines" aria-hidden="true" /> Lista
+              de convocados
             </button>
             <button
               type="button"

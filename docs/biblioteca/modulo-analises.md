@@ -43,6 +43,14 @@ gráficos, pendências, recorte, gaveta, planilha), mais `analises/area-do-paine
 `src/lib/analises/ritmo-da-analise.ts`. Visual só de `src/ui/` (sem CSS próprio). `marcos.ts` também avisa o
 [[modulo-editais]].
 
+## O nome do responsável
+
+Ao gravar a análise, `private."FC_NOME_DO_RESPONSAVEL"` troca o que a planilha escreveu por um nome
+só: apelido de `TB_APELIDO_RESPONSAVEL`; senão o perfil ativo de mesmo nome (completo, ou nome e
+sobrenome); senão o texto da planilha, sem TUDO EM MAIÚSCULAS (`20261217120000`). Grafia nova da mesma
+pessoa se resolve com uma linha na tabela de apelidos: `CO_PERFIL_USUARIO` para quem tem cadastro,
+`NO_RESPONSAVEL` para quem não tem. Os nomes não entram em migration: este repositório é público.
+
 ## TypeScript
 
 O módulo inteiro e as regras puras estão em TypeScript, com contratos em `tipos.ts`. Estado e

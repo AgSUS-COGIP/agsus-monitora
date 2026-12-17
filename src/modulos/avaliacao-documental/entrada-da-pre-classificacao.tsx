@@ -6,6 +6,7 @@ import { TelaNaUrl, usarEditalNaUrl } from "../../app/usar-filtros-na-url.ts";
 import { CHAVE_DO_CABECALHO } from "../../lib/base/cabecalho-dos-documentos.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
 import { Aviso, CabecalhoDaTela } from "../../ui/index.ts";
+import { abrirEditalPedido } from "../../lib/editais/edital-na-lista.ts";
 import { FluxoDasEtapas } from "../../componentes/fluxo-das-etapas.tsx";
 import { editalEscolhido } from "../../lib/editais/edital-de-treinamento.ts";
 import { estadoDasConfiguracoes } from "../configuracoes/estado.ts";
@@ -193,7 +194,12 @@ export function criarPreClassificacao({
     render: atualizar,
     async abrirEdital(editalId: string) {
       if (!estado.obter().carregado) await atualizar();
-      return estado.escolherEdital(editalId);
+      return abrirEditalPedido(
+        editalId,
+        estado.obter().editais,
+        estado.escolherEdital,
+        toast,
+      );
     },
   };
 }

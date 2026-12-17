@@ -16,6 +16,7 @@ export const REQUIRED_APPROVED_COLUMNS = Object.freeze([
   "nota",
   "nome",
   "modalidade",
+  "codigo_candidato",
 ]);
 
 const HEADER_ALIASES: Readonly<Record<string, string>> = Object.freeze({
@@ -29,6 +30,10 @@ const HEADER_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   nome: "nome",
   candidato: "nome",
   modalidade: "modalidade",
+  codigo_candidato: "codigo_candidato",
+  codigo_do_candidato: "codigo_candidato",
+  codigocandidato: "codigo_candidato",
+  cod_candidato: "codigo_candidato",
 });
 
 function cleanText(value: unknown) {
@@ -36,13 +41,16 @@ function cleanText(value: unknown) {
 }
 
 /*
-  O código da vaga como a Seleção o grava: planilha exportada por outro programa
+  O código da vaga (e o do candidato) como a Seleção o grava: planilha exportada por outro programa
   traz o número como "183826.0", e a lista deixava de casar com as vagas da
   Seleção (3 editais em 02/12/2026; migration 20261202150000).
 */
-function codigoDaVaga(value: unknown) {
+function codigoSemDecimal(value: unknown) {
   return cleanText(value).replace(/^(\d+)\.0+$/, "$1");
 }
+
+/* O formato que o banco aceita (FC_CODIGO_DO_CANDIDATO); recusa CPF pontuado. */
+const CODIGO_DO_CANDIDATO_VALIDO = /^[A-Za-z0-9_-]{1,60}$/;
 
 /*
   A modalidade como o banco guarda: sem aspas e com "; " entre as modalidades.
@@ -108,6 +116,8 @@ export function validateApprovedRows(
 ) {
   const rows: CandidatoDaPlanilhaDeAprovados[] = [];
   const errors: string[] = [];
+  // Código + vaga + modalidade → linha: na ampla e na cota a pessoa pode repetir.
+  const linhaDoCodigo = new Map<string, number>();
 
   (inputRows || []).forEach((source, index) => {
     const line = numerosDasLinhas[index] ?? index + 2;
@@ -127,10 +137,12 @@ export function validateApprovedRows(
       "nota",
       "nome",
       "modalidade",
+      "codigo_candidato",
     ].filter((key) => !cleanText(row[key]));
     const classificationNumber = parseBrazilianNumber(row.classificacao);
     const scoreNumber = parseBrazilianNumber(row.nota);
     const rowErrors = [];
+    const codigoDaLinha = codigoSemDecimal(row.codigo_candidato);
 
     if (missing.length) {
       rowErrors.push(`campos obrigatórios vazios: ${missing.join(", ")}`);
@@ -142,18 +154,37 @@ export function validateApprovedRows(
       rowErrors.push("nota deve ser numérica e maior ou igual a zero");
     }
 
+    if (codigoDaLinha && !CODIGO_DO_CANDIDATO_VALIDO.test(codigoDaLinha)) {
+      rowErrors.push(
+        "codigo_candidato deve ter até 60 letras, números, hífen ou sublinhado",
+      );
+    } else if (codigoDaLinha) {
+      const chave = JSON.stringify([
+        codigoDaLinha,
+        codigoSemDecimal(row.codigo_vaga).toLowerCase(),
+        cleanText(row.modalidade).toLowerCase(),
+      ]);
+      const repetida = linhaDoCodigo.get(chave);
+      if (repetida === undefined) linhaDoCodigo.set(chave, line);
+      else
+        rowErrors.push(
+          `codigo_candidato repetido na mesma vaga e modalidade (linha ${repetida})`,
+        );
+    }
+
     if (rowErrors.length) {
       errors.push(`Linha ${line}: ${rowErrors.join("; ")}.`);
       return;
     }
 
     rows.push({
-      codigo_vaga: codigoDaVaga(row.codigo_vaga),
+      codigo_vaga: codigoSemDecimal(row.codigo_vaga),
       cargo: cleanText(row.cargo),
       classificacao: classificationNumber,
       nota: scoreNumber,
       nome: cleanText(row.nome),
       modalidade: cleanText(row.modalidade),
+      codigo_candidato: codigoDaLinha,
     });
   });
 

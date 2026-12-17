@@ -42,6 +42,10 @@ export interface EstadoDaAbaDaConvocacao {
   abrirStatus: (id: string) => void;
   abrirCarta: (ids: readonly string[]) => void;
   abrirModelosDaCarta: () => void;
+  abrirDocumento: (
+    documento: "CONVOCADOS",
+    opcoes: { candidatoIds: readonly string[] },
+  ) => void;
   baixarArquivo: (arquivo: Blob, nome: string) => void;
 }
 export type ConvocacoesDaTabela = ReadonlyMap<

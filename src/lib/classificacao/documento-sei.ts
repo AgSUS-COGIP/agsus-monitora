@@ -576,6 +576,48 @@ export function preencher(modelo: unknown, campos: Record<string, unknown>) {
   );
 }
 
+/**
+ * Os campos do edital nos textos: {edital}, {unidade}, {unidade_sigla}, {ao},
+ * {do}, {autoridade} (", <autoridade>"), {autoridade_entre_virgulas} e
+ * {processo}. Os documentos da Lista de aprovados usam os mesmos.
+ */
+export function camposDoEdital({
+  edital,
+  unidade,
+  autoridade,
+  processo,
+}: {
+  edital: string;
+  unidade: ReturnType<typeof unidadeDoEdital>;
+  autoridade?: unknown;
+  processo?: unknown;
+}): Record<string, string> {
+  const a = texto(autoridade);
+  return {
+    edital,
+    unidade: unidade.nome,
+    unidade_sigla: unidade.sigla,
+    ao: unidade.ao,
+    do: unidade.do,
+    autoridade: a ? `, ${a}` : "",
+    autoridade_entre_virgulas: a ? `, ${a},` : "",
+    processo: texto(processo),
+  };
+}
+
+/** Preenche os campos; campo vazio leva junto o espaço antes dele ("Títulos {publico}**"). */
+export function preencherSemVazios(
+  modelo: unknown,
+  campos: Record<string, unknown>,
+) {
+  return preencher(
+    String(modelo ?? "").replace(/ \{(\w+)\}/g, (inteiro, nome) =>
+      campos[nome] === "" ? "" : inteiro,
+    ),
+    campos,
+  ).replace(/ {2,}/g, " ");
+}
+
 /** As linhas do texto em itens: { nivel: 2|3|4, texto }. */
 export function itensDoTexto(bruto: unknown): ItemDoDocumento[] {
   return String(bruto ?? "")
@@ -653,7 +695,12 @@ const TEXTUAIS = new Set([
   "SITUAÇÃO",
 ]);
 
-function colunasComLargura(
+/**
+ * As colunas da tabela com a largura (%) e o alinhamento: as fixas pela
+ * tabela acima, o Nome (ou a Vaga) com o resto. Os documentos da Lista de
+ * aprovados também a usam (aprovados/documentos/).
+ */
+export function colunasComLargura(
   rotulos: string[],
   alinhamento: string,
 ): ColunaDaTabela[] {
@@ -1028,7 +1075,7 @@ function publicoDaLista(
 }
 
 /* "RESULTADO PRELIMINAR - ETAPA DE ANÁLISE CURRICULAR" → "Resultado Preliminar - Etapa de Análise Curricular". */
-function emTitulo(valor: unknown) {
+export function emTitulo(valor: unknown) {
   const menores = new Set([
     "de",
     "da",
@@ -1101,13 +1148,12 @@ export function documentoOficial(
   const faseTexto =
     f === "FINAL" ? "Final" : f === "PRELIMINAR" ? "Preliminar" : "";
   const campos: Record<string, string> = {
-    edital,
-    unidade: unidade.nome,
-    unidade_sigla: unidade.sigla,
-    ao: unidade.ao,
-    do: unidade.do,
-    autoridade: doc.autoridade ? `, ${doc.autoridade}` : "",
-    autoridade_entre_virgulas: doc.autoridade ? `, ${doc.autoridade},` : "",
+    ...camposDoEdital({
+      edital,
+      unidade,
+      autoridade: doc.autoridade,
+      processo: doc.processo,
+    }),
     fase: faseTexto,
     fase_min: faseTexto.toLowerCase(),
     FASE: faseTexto.toUpperCase(),
@@ -1120,16 +1166,8 @@ export function documentoOficial(
     conta_entre_virgulas: contaDaNotaFinal(r)
       ? `, que é ${contaDaNotaFinal(r)}`
       : "",
-    processo: doc.processo,
   };
-  const limpar = (t: unknown) =>
-    preencher(
-      // Campo vazio leva junto o espaço antes dele ("Títulos {publico}**").
-      String(t).replace(/ \{(\w+)\}/g, (inteiro, nome) =>
-        campos[nome] === "" ? "" : inteiro,
-      ),
-      campos,
-    ).replace(/ {2,}/g, " ");
+  const limpar = (t: unknown) => preencherSemVazios(t, campos);
   const titulo = itensDoTexto(textos.titulo).map((i) => limpar(i.texto));
   const preliminares = itensDoTexto(textos.preliminares)
     .map((i) => ({ ...i, texto: limpar(i.texto) }))

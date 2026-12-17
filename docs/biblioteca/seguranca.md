@@ -21,7 +21,7 @@ convite ou por solicitação aprovada por um administrador, que define grupo e p
 - `src/modules/auth-storage.ts` — guarda da sessão (vai para `src/lib/` na etapa 6 da
   arquitetura).
 - `src/lib/sessao/novas-tentativas.ts` — **regra única de nova tentativa automática** de chamada ao
-  Supabase (leitura passageira, token vencido): espera crescente sorteada, teto, limite e orçamento
+  Supabase (leitura passageira, RPC de leitura cortada por tempo, token vencido): espera crescente sorteada, teto, limite e orçamento
   comum, aplicada pelo cliente único no `fetch`. Nada de laço próprio de repetição em tela; espera
   crescente usa `esperaAntesDaTentativa`.
 - `src/app/sessao.ts` e `src/app/sistema.ts` — o contrato "Sessão ↔ sistema" entre a sessão e o

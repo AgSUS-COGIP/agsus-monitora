@@ -51,8 +51,8 @@
     resumo (data da análise = hoje), para a projeção não somar o que o resumo
     ainda não tem; as dos dias anteriores, a equipe e o cronograma continuam
     vindo de `obter_ritmo_da_analise`. Sem linhas do edital no resumo carregado
-    (escopo "Inativo", por exemplo), o card dele não aparece. O momento é o do
-    "Conferido às" do topo (`textoDoMomento`).
+    (escopo "Inativo", por exemplo), o card dele não aparece. O momento é o
+    da data do topo, que não se repete no card.
 
   DESTAQUES DE HOJE (21/10/2026)
     Medalhas para quem concluiu fichas hoje (horário de Brasília), por edital:
@@ -68,7 +68,6 @@
     e a tela só mostra medalhistas e selos.
 */
 
-import { quandoFoi } from "../conferencias/texto-da-conferencia.ts";
 import { numeroDoEdital } from "../editais/numero-do-edital.ts";
 
 export interface EtapaDoCronograma {
@@ -835,17 +834,6 @@ export function noMomentoDoResumo(
       },
     ];
   });
-}
-
-/** "Conferido às 09:32 · só o 114/2026" (o momento do resumo, o do topo). */
-export function textoDoMomento(
-  edital: string,
-  conferidoEm: unknown,
-  agora: Date = new Date(),
-): string {
-  const quando = quandoFoi(conferidoEm, agora);
-  const so = `só o ${edital}`;
-  return quando ? `Conferido ${quando} · ${so}` : `Só o ${edital}`;
 }
 
 /** A linha do card recolhido: "hoje 120 de 269" (sem meta do dia: "faltam 1.098"). */

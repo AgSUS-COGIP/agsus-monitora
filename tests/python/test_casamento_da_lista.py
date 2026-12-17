@@ -100,6 +100,48 @@ class Casar(unittest.TestCase):
         )
 
 
+class CasarPeloCodigo(unittest.TestCase):
+    @staticmethod
+    def novo(n, nome, codigo, vaga="V1"):
+        return {**linha_da_planilha(n, nome, vaga), "codigo_candidato": codigo}
+
+    def test_codigo_separa_homonimos_da_mesma_vaga(self):
+        anteriores = [
+            {"id": "a", "nome": "Ana Souza", "codigo_vaga": "V1", "codigo_candidato": "10", "status": "Contratado"},
+            {"id": "b", "nome": "Ana Souza", "codigo_vaga": "V1", "codigo_candidato": "20"},
+        ]
+        r = casamento.casar(anteriores, [self.novo(1, "ANA SOUZA", "20"), self.novo(2, "Ana Souza", "10")])
+        self.assertEqual(
+            r["vinculos"],
+            [
+                {"candidato_id": "a", "chave": "2", "forma": "CODIGO"},
+                {"candidato_id": "b", "chave": "1", "forma": "CODIGO"},
+            ],
+        )
+
+    def test_a_pessoa_em_duas_vagas_desempata_pela_vaga(self):
+        anteriores = [
+            {"id": "a", "nome": "Ana Souza", "codigo_vaga": "V1", "codigo_candidato": "10"},
+            {"id": "b", "nome": "Ana Souza", "codigo_vaga": "V2", "codigo_candidato": "10"},
+        ]
+        r = casamento.casar(anteriores, [self.novo(1, "Ana Souza", "10", "V2"), self.novo(2, "Ana Souza", "10")])
+        self.assertEqual([(v["candidato_id"], v["chave"]) for v in r["vinculos"]], [("a", "2"), ("b", "1")])
+
+    def test_coluna_desalinhada_nao_casa_ninguem_e_vai_para_a_revisao(self):
+        anteriores = [
+            {"id": "a", "nome": "Ana Souza", "codigo_vaga": "V1", "codigo_candidato": "10", "status": "Contratado"},
+            {"id": "b", "nome": "Bia Lima", "codigo_vaga": "V1", "codigo_candidato": "20", "status": "Desistente"},
+        ]
+        p = casamento.plano(anteriores, [self.novo(1, "Ana Souza", "20"), self.novo(2, "Bia Lima", "10")])
+        self.assertEqual(p["vinculos"], [])
+        self.assertEqual(p["revisar"], ["a", "b"])
+
+    def test_sem_codigo_num_dos_lados_vale_o_nome(self):
+        anteriores = [{"id": "a", "nome": "Ana Souza", "codigo_vaga": "V1"}]
+        r = casamento.casar(anteriores, [self.novo(1, "Ana Souza", "10")])
+        self.assertEqual(r["vinculos"], [{"candidato_id": "a", "chave": "1", "forma": "NOME"}])
+
+
 class Plano(unittest.TestCase):
     ANTERIORES = [
         {"id": "c1", "analise_id": "a1", "nome": "Ana Souza", "classificacao": 1, "codigo_vaga": "V1"},

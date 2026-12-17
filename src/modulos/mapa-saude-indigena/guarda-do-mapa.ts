@@ -89,6 +89,7 @@ interface MapaDaGuarda {
   setMaxZoom?: (zoom: number) => unknown;
   getSize?: () => { x?: number; y?: number } | undefined;
   getZoom?: () => number | undefined;
+  getCenter?: () => unknown;
   getMinZoom?: () => number | undefined;
   getMaxZoom?: () => number | undefined;
   getContainer?: () => HTMLElement | undefined;
@@ -111,6 +112,10 @@ interface MapaDaGuarda {
   keyboard?: InteracaoDoMapa;
   /** O Leaflet já tem centro e zoom (`setView` feito). */
   _loaded?: boolean;
+  /** Do Leaflet: o centro em que a moldura não passa dos limites, naquele zoom. */
+  _limitCenter?(centro: unknown, zoom: unknown, limites: unknown): unknown;
+  /** Do Leaflet: há um zoom animado em andamento. */
+  _animatingZoom?: boolean;
   __agsusMapGuarded?: boolean;
   __agsusOverviewMode?: boolean;
   __agsusRemovido?: boolean;
@@ -315,20 +320,25 @@ function hardenMapInstance(L: LeafletDaGuarda, map: MapaDaGuarda) {
         (valor) => Number(valor) || 0,
       ),
     );
-    originalSetMinZoom(
-      Math.min(
-        HEALTH_MAP_MIN_ZOOM,
-        zoomQueCabe({
-          largura: tamanho.x,
-          altura: tamanho.y,
-          folga,
-          limites: [
-            [caixa.getSouth(), caixa.getWest()],
-            [caixa.getNorth(), caixa.getEast()],
-          ],
-        }),
-      ),
+    const minimo = Math.min(
+      HEALTH_MAP_MIN_ZOOM,
+      zoomQueCabe({
+        largura: tamanho.x,
+        altura: tamanho.y,
+        folga,
+        limites: [
+          [caixa.getSouth(), caixa.getWest()],
+          [caixa.getNorth(), caixa.getEast()],
+        ],
+      }),
     );
+    /*
+      Moldura que cresce sobe o mínimo, e o Leaflet aproximava animando: ao
+      abrir, o mapa encolhia e crescia sozinho. Aqui ele só vai para lá.
+    */
+    if (map._loaded && map.getCenter && Number(map.getZoom?.()) < minimo)
+      originalSetView(map.getCenter(), minimo, { animate: false });
+    originalSetMinZoom(minimo);
   };
 
   /*
@@ -451,9 +461,16 @@ function hardenMapInstance(L: LeafletDaGuarda, map: MapaDaGuarda) {
           clampZoom(map, zoom),
           { ...options, animate: false },
         );
+      /*
+        O `setView` do Leaflet recua o centro para a moldura não passar dos
+        limites; o voo não, e no pouso o mapa saltava de volta (17 px). Aqui o
+        voo já parte para o centro em que vai ficar.
+      */
+      const zoomFinal = clampZoom(map, zoom);
+      const centro = clampLatLng(L, center, maxBounds);
       return originalFlyTo(
-        clampLatLng(L, center, maxBounds),
-        clampZoom(map, zoom),
+        map._limitCenter?.(centro, zoomFinal, maxBounds) ?? centro,
+        zoomFinal,
         {
           duration: 0.35,
           ...options,
@@ -567,9 +584,13 @@ function hardenMapInstance(L: LeafletDaGuarda, map: MapaDaGuarda) {
     O `remove()` do Leaflet apaga os panes. Um estabilizar ou reenquadrar que
     chegasse depois (o StrictMode desmonta logo após montar; trocar de área
     também) lia `_leaflet_pos` de um pane que já não existe.
+
+    O fim da animação de zoom é um prazo de 250 ms que o `remove()` não cancela
+    (Leaflet 1.9.4) e cai no mesmo erro; ele desiste quando o zoom já acabou.
   */
   map.on("unload", () => {
     map.__agsusRemovido = true;
+    map._animatingZoom = false;
     window.clearTimeout(map.__agsusStabilizeTimer);
   });
 }

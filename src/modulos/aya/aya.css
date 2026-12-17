@@ -80,11 +80,21 @@
   transform: translateY(calc(20% + 8px));
 }
 /*
+  Com um botão da tela embaixo dela (data-cede, ceder-lugar.ts), recua para a
+  lateral sem esperar a pessoa arrastá-la; o mouse em cima não a traz de
+  volta para cima do botão.
+*/
+.aya-arara[data-cede][data-borda],
+.aya-arara[data-cede][data-borda]:hover {
+  transform: translateX(var(--aya-recuo));
+}
+/*
   Com o foco do teclado, a arara escondida sai inteira para dentro da tela:
   o anel de foco e o rosto ficam à mostra (o mouse em cima só a traz um
   pouco para fora).
 */
-.aya-arara[data-borda]:focus-visible {
+.aya-arara[data-borda]:focus-visible,
+.aya-arara[data-cede][data-borda]:focus-visible {
   transform: none;
 }
 .aya-arara[data-borda="direita"] .mascote {

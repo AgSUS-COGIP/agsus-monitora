@@ -56,8 +56,8 @@ import {
   funaiEstudoUrl,
   tooltipDaTerraEmEstudo,
 } from "../src/modules/indigenous-territories-layer.ts";
+import { aplicarCoordenada } from "../src/lib/mapas/aplicar-coordenada.ts";
 import {
-  aplicarCoordenada,
   filaDeCoordenadasDosProjetos,
   gravidadeDoLugar,
   pontosEditaveisDosProjetos,
@@ -131,6 +131,7 @@ import {
 } from "../src/lib/mapas/mapa-saude-indigena/dados-do-mapa.ts";
 import { leafletDoMapa } from "../src/modulos/mapa-saude-indigena/tipos-do-leaflet.ts";
 import { criarLeafletFalso } from "./modulos/leaflet-falso.js";
+import { criarLeque } from "../src/modulos/mapa-saude-indigena/leaflet.ts";
 import {
   BRASIL_BOUNDS,
   boundsDoGeoJson,
@@ -152,6 +153,9 @@ import {
   RAIO_MAXIMO as RAIO_DA_BOLHA,
   RAIO_MAXIMO,
   RAIO_MINIMO,
+  RAIO_MINIMO_NO_CELULAR,
+  escalaDasBolhas,
+  tamanhoNaEscala,
   agruparCoincidentes,
   agruparPorCelula,
   criarRegistroDeDescarte,
@@ -1741,6 +1745,10 @@ bloco("enquadramento-do-brasil", () => {
         [-15.78, -47.93],
       ];
       expect(enquadramentoDoRecorte({ pontos }).modo).toBe("brasil");
+      // Os dados que chegam depois não mudam a vista do país: o mapa não mexe.
+      expect(enquadramentoDoRecorte({ pontos }).chave).toBe(
+        enquadramentoDoRecorte({ pontos: [] }).chave,
+      );
       expect(
         enquadramentoDoRecorte({ pontos: [], filtroAtivo: true }).modo,
       ).toBe("brasil");
@@ -1913,7 +1921,7 @@ bloco("enquadramento-do-mapa", () => {
         cssDoModulo.indexOf("}", cssDoModulo.indexOf(".mapa-si-mapa {")),
       );
       expect(modulo).toContain("width: 100%");
-      expect(modulo).toContain("height: 100%");
+      expect(modulo).toContain("flex: 1 1 0");
     });
 
     it("não usa zoom nem transform para caber", () => {
@@ -2882,7 +2890,11 @@ bloco("fronteiras-da-visao-geral", () => {
         expect(estado.obter().indicadores.reabertas).toBe(5),
       );
       // Os editais da área vão junto, para a leitura dos cargos.
-      expect(buscar).toHaveBeenCalledWith("sede", ["e1", "e2"]);
+      expect(buscar).toHaveBeenCalledWith(
+        "sede",
+        ["e1", "e2"],
+        expect.any(Function),
+      );
       expect(estado.obter().indicadores).toMatchObject({
         vagas: 10,
         contratadas: 4,
@@ -2893,6 +2905,38 @@ bloco("fronteiras-da-visao-geral", () => {
         estado.obter().linhasDaArea.find((l) => l.id === "e1")
           .textos_da_reabertura,
       ).toEqual(["5 vagas reabertas no edital 2/2026"]);
+    });
+
+    it("a prévia da cópia guardada entra na tela antes do banco responder", async () => {
+      const snapshot = {
+        linhas: [{ ...linha, id: "e1", vagas_total: 10, contratados: 4 }],
+        areaAtual: "sede",
+        carregado: true,
+      };
+      const guardado = { etapas: [], listas: [{ edital_id: "e1" }] };
+      let soltarBanco = (_valor) => {};
+      const buscar = vi.fn((_area, _editais, aoPrevia) => {
+        aoPrevia?.(guardado);
+        return new Promise((resolver) => {
+          soltarBanco = resolver;
+        });
+      });
+      const estado = criarEstadoDaVisaoGeral({
+        dados: { obter: () => snapshot, assinar: () => () => {} },
+        armazenamento: null,
+      });
+      let avisos = 0;
+      estado.assinar(() => avisos++);
+      estado.definirBuscaDoAcompanhamento(buscar);
+      // Com a cópia, não espera o banco: as vagas já saem sem o "aguardando".
+      await vi.waitFor(() =>
+        expect(estado.obter().aguardandoVagas).toBe(false),
+      );
+      const antesDoBanco = avisos;
+      // O banco devolve o mesmo pacote da prévia: a tela não redesenha.
+      soltarBanco(guardado);
+      await new Promise((resolver) => setTimeout(resolver, 0));
+      expect(avisos).toBe(antesDoBanco);
     });
 
     it("o acompanhamento pergunta pela versão que já tem; inalterado, volta o mesmo", async () => {
@@ -2998,6 +3042,45 @@ bloco("fronteiras-da-visao-geral", () => {
           )
           .map(([, argumentos]) => argumentos.p_versao),
       ).toEqual([null, "c1"]);
+    });
+
+    it("com a cópia guardada, entrega a prévia antes do banco; banco inalterado, o mesmo objeto", async () => {
+      const cargos = {
+        vagas: [{ monitoramento_id: "e1", cargo: "Enfermeiro" }],
+        versao: "c1",
+      };
+      const rpc = vi.fn(async (nome) => {
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [{ edital_id: "e1" }], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: cargos, error: null };
+        return { data: { etapas: [], listas: [], versao: "v1" }, error: null };
+      });
+      const buscar = buscarAcompanhamentoNoSupabase({ rpc });
+      // Sem cópia ainda: nenhuma prévia.
+      const semCopia = vi.fn();
+      const primeiro = await buscar("area-da-previa", ["e1"], semCopia);
+      expect(semCopia).not.toHaveBeenCalled();
+
+      let soltarBanco = () => {};
+      const bancoLento = new Promise((resolver) => {
+        soltarBanco = resolver;
+      });
+      rpc.mockImplementation(async (nome) => {
+        await bancoLento;
+        if (nome === "listar_editais_criticos_manuais")
+          return { data: [{ edital_id: "e1" }], error: null };
+        if (nome === "listar_vagas_por_cargo_da_visao_geral_se_mudou")
+          return { data: { inalterado: true, versao: "c1" }, error: null };
+        return { data: { inalterado: true, versao: "v1" }, error: null };
+      });
+      const previas = [];
+      const resposta = buscar("area-da-previa", ["e1"], (p) => previas.push(p));
+      // A prévia sai com o banco ainda parado: a cópia, os cargos e a marcação.
+      await vi.waitFor(() => expect(previas).toHaveLength(1));
+      expect(previas[0]).toBe(primeiro);
+      soltarBanco();
+      expect(await resposta).toBe(primeiro);
     });
 
     it("banco sem a leitura dos cargos com versão: a de sempre", async () => {
@@ -3716,6 +3799,76 @@ bloco("leque-de-marcadores", () => {
       expect(calcularLeque(entrada.map((p) => ({ ...p })))).toEqual(
         calcularLeque(entrada),
       );
+    });
+
+    it("no celular (zoom 3) os grupos são os mesmos do computador (zoom 4)", () => {
+      // Oito sedes do Norte e do Centro-Oeste, em pixels do zoom 4.
+      const computador = [
+        [1285, 2081],
+        [1365, 2083],
+        [1311, 2132],
+        [1320, 2149],
+        [1368, 2181],
+        [1410, 2205],
+        [1454, 2202],
+        [1455, 2230],
+      ].map(([x, y]) => ({ x, y }));
+      const celular = computador.map(({ x, y }) => ({ x: x / 2, y: y / 2 }));
+      const grupos = (pontos, zoom) =>
+        agruparNaTela(pontos, 2 * RAIO_DO_LEQUE * escalaDasBolhas(zoom));
+      expect(grupos(celular, 3)).toEqual(grupos(computador, 4));
+      // Sem a escala, um grupo só arrastava sedes distantes para o mesmo lugar.
+      expect(agruparNaTela(celular).length).toBeLessThan(
+        grupos(celular, 3).length,
+      );
+    });
+
+    it("a bolha encolhe com o mapa pequeno, sem sumir, e volta ao aproximar", () => {
+      const cheio = { radius: RAIO_MAXIMO, weight: 3 };
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(4))).toEqual(cheio);
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(7))).toEqual(cheio);
+      expect(tamanhoNaEscala(cheio, escalaDasBolhas(3))).toEqual({
+        radius: RAIO_MAXIMO / 2,
+        weight: 1.5,
+      });
+      expect(
+        tamanhoNaEscala(
+          { radius: RAIO_MINIMO, weight: 1.5 },
+          escalaDasBolhas(2),
+        ),
+      ).toEqual({ radius: RAIO_MINIMO_NO_CELULAR, weight: 1 });
+      expect(escalaDasBolhas(undefined)).toBe(1);
+    });
+
+    it("o mapa aplica a escala a cada zoom, sempre a partir do tamanho cheio", () => {
+      let zoom = 3;
+      let aoZoom;
+      const mapa = {
+        getZoom: () => zoom,
+        latLngToLayerPoint: () => ({ x: 10, y: 10 }),
+        on: (_evento, fn) => {
+          aoZoom = fn;
+        },
+        off: vi.fn(),
+      };
+      const marcador = {
+        options: { radius: 12, weight: 2 },
+        setLatLng: vi.fn(),
+        setStyle: vi.fn((estilo) => Object.assign(marcador.options, estilo)),
+      };
+      const leque = criarLeque({}, mapa, {
+        hasLayer: () => true,
+        removeLayer: vi.fn(),
+      });
+      leque.adicionar(marcador, -3, -60);
+      leque.aplicar();
+      expect(marcador.options).toEqual({ radius: 6, weight: 1 });
+      zoom = 5;
+      aoZoom();
+      expect(marcador.options).toEqual({ radius: 12, weight: 2 });
+      zoom = 3;
+      aoZoom();
+      expect(marcador.options).toEqual({ radius: 6, weight: 1 });
     });
 
     it("ignora pontos sem coordenada de tela", () => {

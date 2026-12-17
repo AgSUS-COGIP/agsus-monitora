@@ -1,5 +1,11 @@
 import { comSequencia } from "../../lib/cronograma/sequencia-do-cronograma.ts";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ChangeEvent } from "react";
 import { RESPONSAVEIS_DE_EDITAL } from "../../lib/editais/responsavel-do-edital.ts";
 import {
@@ -226,9 +232,12 @@ export function ModalDoEdital({
     linha as LinhaComFunil | null,
     agora(),
   );
-  const [formularioInicial] = useState(() =>
+  const [formularioInicial, setFormularioInicial] = useState(() =>
     formularioDoEdital(linha, unidades, linhas),
   );
+  // O cronograma, ao chegar, refaz a foto com o formulário de agora.
+  const inicialAtual = useRef(formularioInicial);
+  inicialAtual.current = formularioInicial;
   const [formulario, setFormulario] = useState(formularioInicial);
   const [cronograma, setCronograma] = useState<CronogramaDoFormulario>(() => ({
     ...CRONOGRAMA_VAZIO,
@@ -284,7 +293,7 @@ export function ModalDoEdital({
     function chegou(carregado: CronogramaDoFormulario) {
       if (!vivo) return;
       setCronograma(carregado);
-      setBase(estadoComparavel(formularioInicial, carregado));
+      setBase(estadoComparavel(inicialAtual.current, carregado));
     }
     estado
       .lerCronograma(id)
@@ -301,7 +310,42 @@ export function ModalDoEdital({
     return () => {
       vivo = false;
     };
-  }, [estado, id, formularioInicial]);
+  }, [estado, id]);
+
+  /*
+    As unidades registradas por área chegam depois de abrir. O edital cuja
+    unidade só está nelas (SESMT, AgSUS Acolhedora…) abria com a unidade vazia
+    e não salvava: quando chegam, a unidade gravada volta ao campo, sem contar
+    como mudança. Se a pessoa já escolheu outra, fica a dela.
+  */
+  useEffect(() => {
+    if (!unidadesPorArea.length || formularioInicial.unidade) return;
+    const comAsRegistradas = formularioDoEdital(
+      linha,
+      unidades,
+      linhas,
+      unidadesPorArea,
+    );
+    if (!comAsRegistradas.unidade) return;
+    const campos = {
+      unidade: comAsRegistradas.unidade,
+      idUnidade: comAsRegistradas.idUnidade,
+      siglaUnidade: comAsRegistradas.siglaUnidade,
+      tipoUnidade: comAsRegistradas.tipoUnidade,
+      uf: comAsRegistradas.uf,
+    };
+    setFormularioInicial((atual) => ({ ...atual, ...campos }));
+    setFormulario((atual) => (atual.unidade ? atual : { ...atual, ...campos }));
+    setBase((foto) => {
+      const lida = JSON.parse(foto) as { formulario: object };
+      return JSON.stringify({
+        ...lida,
+        formulario: { ...lida.formulario, ...campos },
+      });
+    });
+    // Só quando as unidades chegam; o resto é a foto de quando abriu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unidadesPorArea]);
 
   /*
     O formulário mexido vai para o rascunho a cada mudança; voltar ao que

@@ -254,8 +254,9 @@ function normalizarAprovado(valor: unknown): AprovadoSemEntrevista {
 /*
   De quando são os números do painel (D6): as linhas da planilha são da
   última carga; as do sistema (convocações e notas lançadas no MONITORA)
-  estão como no momento em que o pacote foi montado. "Conferido" sozinho, ao
-  lado de números que mudam pelo sistema, enganava.
+  estão como no momento em que o pacote foi montado. A hora da planilha
+  sozinha, ao lado de números que mudam pelo sistema, enganava: com as duas
+  fontes, a do sistema vem primeiro e a da planilha é nomeada.
 */
 export function textoDasFontesDoPainel(
   dados: Pick<DadosDoPainel, "ultimaCarga" | "geradoEm" | "entrevistas">,
@@ -264,11 +265,10 @@ export function textoDasFontesDoPainel(
   const planilha = quandoFoi(dados.ultimaCarga?.em, agora);
   const temSistema = dados.entrevistas.some((e) => e.origem === "sistema");
   const sistema = temSistema ? quandoFoi(dados.geradoEm, agora) : "";
-  const partes = [
-    planilha ? `Planilha conferida ${planilha}` : "",
-    sistema ? `sistema ${sistema}` : "",
-  ].filter(Boolean);
-  return partes.length ? partes.join(" · ") : null;
+  if (sistema && planilha)
+    return `Atualizado ${sistema} · planilha ${planilha}`;
+  const unica = sistema || planilha;
+  return unica ? `Atualizado ${unica}` : null;
 }
 
 /** O payload de `get_entrevistas_da_area` no formato do painel. */

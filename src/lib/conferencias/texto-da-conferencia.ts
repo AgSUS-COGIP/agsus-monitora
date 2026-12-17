@@ -1,13 +1,13 @@
 /*
-  O texto da hora no topo das telas que vêm de carga (Análises, Seleção,
-  Entrevistas): quando a carga conferiu os dados pela última vez e, se
-  houver, quando eles mudaram. Antes a tela mostrava só "Atualizado em" com a
-  hora do dado mais novo, e na segunda de manhã parecia parada ("Atualizado
-  em 04/10, 13:05") embora a carga tivesse rodado e só não achado mudança.
+  A data de atualização das telas, num formato só e uma vez por tela (no topo):
+  quando os dados foram lidos ou conferidos e, se houver, quando mudaram. Só a
+  hora do dado mais novo enganava: na segunda de manhã a tela parecia parada
+  ("Atualizado em 04/10, 13:05") embora a carga tivesse rodado sem achar
+  mudança.
 
   - hoje: "às 09:32"; outro dia: "em 04/10, 13:05" (horário de Brasília);
-  - conferido e mudança: "Conferido às 09:32 · última mudança em 04/10, 13:05";
-  - só um dos dois: "Conferido às …" ou "Atualizado em …";
+  - com mudança anterior: "Atualizado às 09:32 · última mudança em 04/10, 13:05";
+  - só um dos dois: "Atualizado às …" / "Atualizado em …";
   - nenhum: null (a tela decide o texto).
 */
 
@@ -44,17 +44,17 @@ export function quandoFoi(valor: unknown, agora: Date = new Date()): string {
   return `em ${dia(data).slice(0, 5)}, ${hora(data)}`;
 }
 
-export function textoDaConferencia({
-  conferidoEm,
+/** A data do topo: `em` (leitura ou conferência) e `mudancaEm` (dado mais novo). */
+export function textoDaAtualizacao({
+  em,
   mudancaEm,
   agora = new Date(),
-}: { conferidoEm?: unknown; mudancaEm?: unknown; agora?: Date } = {}):
-  string | null {
-  const conferido = quandoFoi(conferidoEm, agora);
+}: { em?: unknown; mudancaEm?: unknown; agora?: Date } = {}): string | null {
+  const atualizado = quandoFoi(em, agora);
   const mudanca = quandoFoi(mudancaEm, agora);
-  if (conferido && mudanca && lerData(mudancaEm)! < lerData(conferidoEm)!)
-    return `Conferido ${conferido} · última mudança ${mudanca}`;
-  if (conferido) return `Conferido ${conferido}`;
-  if (mudanca) return `Atualizado ${mudanca}`;
-  return null;
+  if (!atualizado) return mudanca ? `Atualizado ${mudanca}` : null;
+  const mudouAntes = mudanca && lerData(mudancaEm)! < lerData(em)!;
+  return mudouAntes && mudanca !== atualizado
+    ? `Atualizado ${atualizado} · última mudança ${mudanca}`
+    : `Atualizado ${atualizado}`;
 }

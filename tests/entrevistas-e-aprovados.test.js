@@ -3403,7 +3403,7 @@ bloco("entrevistas-do-painel", () => {
     it("só a planilha: a hora da última carga", () => {
       const dados = normalizarPayload(PAYLOAD);
       expect(textoDasFontesDoPainel(dados, agora)).toBe(
-        "Planilha conferida em 29/09, 10:30",
+        "Atualizado em 29/09, 10:30",
       );
     });
     it("com entrevistas do sistema: também a hora do pacote, que elas acompanham", () => {
@@ -3416,7 +3416,7 @@ bloco("entrevistas-do-painel", () => {
         ],
       });
       expect(textoDasFontesDoPainel(dados, agora)).toBe(
-        "Planilha conferida em 29/09, 10:30 · sistema às 14:00",
+        "Atualizado às 14:00 · planilha em 29/09, 10:30",
       );
       expect(dados.entrevistas.at(-1).origem).toBe("sistema");
     });
@@ -4539,13 +4539,13 @@ bloco("lista-convocacao-rules", () => {
         ],
         { ampla: 1, pretos_pardos: 1 },
       );
-      // A ordem original: ANA (AC) e BIA (PP) nas imediatas; a reserva segue o
-      // ciclo AC, PP (CAIO, EDU, DANI).
-      expect(nomes(linhas)).toEqual(["ANA", "BIA", "CAIO", "EDU", "DANI"]);
+      // A ordem original: ANA (AC) e BIA (PP) nas imediatas; a reserva segue os
+      // percentuais (25% de PP, e uma das duas vagas já foi dela): CAIO, DANI, EDU.
+      expect(nomes(linhas)).toEqual(["ANA", "BIA", "CAIO", "DANI", "EDU"]);
       const imediatas = linhas.filter((linha) => linha.imediata);
       expect(nomes(imediatas)).toEqual(["ANA", "EDU"]);
-      const edu = linhas[3];
-      expect(edu.posicao).toBe(4);
+      const edu = linhas[4];
+      expect(edu.posicao).toBe(5);
       expect(edu.categoria).toBe("pretos_pardos");
       expect(edu.categoriaReservada).toBeNull();
       expect(edu.noLugarDe).toEqual({ nome: "BIA", posicao: 2 });

@@ -29,8 +29,8 @@ ficam aqui, com a Aya. Fontes: `src/modulos/selecao/`, `src/lib/selecao/selecao-
 ## Aprovados e contratados na Seleção
 
 **perguntas:** aprovados na selecao | contratados na selecao | nao contratados
-**resposta:** Na Seleção, os aprovados vêm da lista de aprovados vigente de cada edital. Os contratados são os candidatos dessa lista com a situação Contratado ou Migração, e os não contratados são aprovados menos contratados. Quem foi contratado pela outra linha do mesmo edital (ampla concorrência e cota) é a mesma pessoa e conta uma vez só: a linha "Contratado em outra lista" não entra nem nos aprovados nem nos contratados. Sem lista de aprovados, a vaga não soma aprovados nem contratados. Nas vagas de outras bancas (sem código da vaga), a ligação com a lista é pelo nome do cargo, sem diferenciar acento, maiúsculas ou pontuação.
-**fonte:** supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001130000_selecao_aprovados_outras_bancas.sql; supabase/migrations/20261110203000_selecao_conta_uma_vez_quem_esta_em_outra_lista.sql
+**resposta:** Na Seleção, os aprovados vêm da lista de aprovados vigente de cada edital, inclusive a lista vencida dos editais concluídos. Edital desativado, cancelado ou de treinamento não entra no painel (nem as vagas, nem os inscritos, aprovados e contratados). Os contratados são os candidatos dessa lista com a situação Contratado ou Migração, e os não contratados são aprovados menos contratados. Quem foi contratado pela outra linha do mesmo edital (ampla concorrência e cota) é a mesma pessoa e conta uma vez só: a linha "Contratado em outra lista" não entra nem nos aprovados nem nos contratados. Sem lista de aprovados, a vaga não soma aprovados nem contratados. Nas vagas de outras bancas (sem código da vaga), a ligação com a lista é pelo nome do cargo, sem diferenciar acento, maiúsculas ou pontuação.
+**fonte:** supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001130000_selecao_aprovados_outras_bancas.sql; supabase/migrations/20261110203000_selecao_conta_uma_vez_quem_esta_em_outra_lista.sql; supabase/migrations/20261215180000_selecao_sem_editais_invalidos.sql
 
 ## Taxa de contratação
 
@@ -47,7 +47,7 @@ ficam aqui, com a Aya. Fontes: `src/modulos/selecao/`, `src/lib/selecao/selecao-
 ## Alertas da coluna Observação
 
 **perguntas:** alertas identificados no recorte | observacao da selecao | alertas da selecao
-**resposta:** Na Seleção, os alertas identificados no recorte são as observações da coluna Observação da planilha Auditoria. Cada observação aparece uma vez, sem diferenciar maiúsculas, com quantas vagas a têm e em quais unidades e editais.
+**resposta:** Na Seleção, os alertas identificados no recorte vêm da coluna Observação da planilha Auditoria. A tela mostra só o tipo do alerta (remanejados, interessados, candidato retirado da aba de aptos, nota mínima que mudou e outros), sem o texto da planilha, porque ele traz nomes de candidatos; o que não se reconhece aparece como "Observação na planilha". Cada tipo aparece uma vez, com quantas vagas o têm e em quais unidades e editais.
 **fonte:** src/lib/selecao/selecao-do-painel.ts
 
 ## Quem vê a Seleção
@@ -60,6 +60,6 @@ ficam aqui, com a Aya. Fontes: `src/modulos/selecao/`, `src/lib/selecao/selecao-
 ## Vaga ou número que não bate na Seleção
 
 **perguntas:** por que a vaga nao aparece na selecao | numero da selecao nao bate | vaga sumiu da selecao | contratados da selecao diferente | selecao desatualizada
-**resposta:** A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Conferido às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.
+**resposta:** A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Atualizado às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.
 **fonte:** supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001100000_selecao_area_pelos_editais.sql; src/lib/selecao/selecao-do-painel.ts; .github/workflows/sincronizar-selecao.yml
 **abrir:** selecao

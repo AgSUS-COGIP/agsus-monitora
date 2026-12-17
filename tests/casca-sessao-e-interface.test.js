@@ -4220,6 +4220,23 @@ bloco("novas-tentativas", () => {
       expect(base).toHaveBeenCalledTimes(2);
     });
 
+    // Revisão de 15/12/2026: com o banco frio, a 1ª abertura da Visão geral dava 500.
+    it("RPC de leitura cortada por tempo repete uma vez só; gravação e outro 500, não", async () => {
+      const LEITURA = "https://x.supabase.co/rest/v1/rpc/listar_algo";
+      const corte = () => resposta(500, { code: "57014" });
+      const opcoes = { method: "POST", body: "{}" };
+      const deu = montar([corte(), resposta(200)]);
+      expect((await deu.fetch(LEITURA, opcoes)).status).toBe(200);
+      expect(deu.esperas).toEqual([1000]);
+      const naoDeu = montar([corte(), corte(), resposta(200)]);
+      expect((await naoDeu.fetch(LEITURA, opcoes)).status).toBe(500);
+      expect(naoDeu.base).toHaveBeenCalledTimes(2);
+      const gravacao = montar([corte(), resposta(200)]);
+      expect((await gravacao.fetch(RPC, opcoes)).status).toBe(500);
+      const outro = montar([resposta(500, { code: "P0001" }), resposta(200)]);
+      expect((await outro.fetch(LEITURA, opcoes)).status).toBe(500);
+    });
+
     it("gravação (POST de RPC) nunca é repetida às cegas", async () => {
       const { base, fetch } = montar([resposta(503), resposta(200)]);
       expect((await fetch(RPC, { method: "POST", body: "{}" })).status).toBe(
@@ -5731,6 +5748,40 @@ bloco("rotas", () => {
       for (const fora of ["/api/", "/assets/", "/auth/", "/icons/", "/data/"])
         expect(areas.source.startsWith(fora)).toBe(false);
     });
+
+    it("o endereço antigo leva as telas ao novo e deixa a /api nos dois", () => {
+      const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
+      const [redirecionamento] = vercel.redirects;
+      expect(vercel.redirects).toEqual([
+        {
+          source: "/:caminho((?!api/|assets/|versao\\.json$).*)",
+          has: [{ type: "host", value: "agsus-monitora.vercel.app" }],
+          destination: "https://yeende.vercel.app/:caminho*",
+          permanent: false,
+        },
+      ]);
+      // Quem chama /api/... com a chave pelo endereço antigo fica onde está: ao
+      // seguir um redirecionamento para outro host, o Authorization se perde.
+      const parametro = redirecionamento.source.slice("/:caminho(".length, -1);
+      const caminho = new RegExp(`^/(?:${parametro})$`);
+      for (const tela of [
+        "/",
+        "/saude-indigena/editais",
+        "/auth/callback.html",
+      ])
+        expect(caminho.test(tela), tela).toBe(true);
+      // Os arquivos e o versao.json também: a aba já aberta no endereço antigo
+      // segue funcionando e vê o aviso de versão nova; ao recarregar, muda.
+      for (const fica of [
+        "/api/editais",
+        "/api/aprovados",
+        "/api/funai-wms",
+        "/assets/index-abc123.js",
+        "/versao.json",
+      ])
+        expect(caminho.test(fica), fica).toBe(false);
+      expect(caminho.test("/versao-json")).toBe(true);
+    });
   });
 });
 
@@ -5990,13 +6041,50 @@ bloco("selecao-do-painel", () => {
     it("cada observação uma vez (sem diferenciar caixa), com onde aparece", () => {
       expect(observacoesDoRecorte(vagas)).toEqual([
         {
-          texto: "1 Interessado",
+          texto: "1 interessado",
           vagas: 2,
           unidades: ["DSEI Xingu", "DSEI Yanomami"],
           editais: ["06/2026"],
         },
       ]);
       expect(observacoesDoRecorte([vagas[2]])).toEqual([]);
+    });
+
+    // A planilha traz nomes: só o tipo do alerta chega à tela, à busca e ao Excel.
+    it("mostra o tipo do alerta, nunca o texto da planilha", () => {
+      for (const [planilha, tela] of [
+        ["2 remanejados (Ana Exemplo e Bruno Ficticio)", "2 remanejados"],
+        ["85 candidatos remanejadados", "85 remanejados"],
+        [
+          "1 Candidato remanejado da vaga 900232",
+          "1 remanejado da vaga 900232",
+        ],
+        [
+          "1 Candidato remanejado para ava vaga 900099",
+          "1 remanejado para a vaga 900099",
+        ],
+        [
+          "Candidata Ana Exemplo foi retirada da aba de aptos",
+          "Candidato retirado da aba de aptos",
+        ],
+        [
+          "Candidato Bruno Ficticio estava com questionario pendente e está na aba aptos",
+          "Candidato eliminado ou pendente na aba de aptos",
+        ],
+        [
+          "Candidato Bruno Ficticio foi trocado pelo candidato Caio Exemplo",
+          "Candidato trocado por outro",
+        ],
+        ["3 Interessados", "3 interessados"],
+        ["Falar com Ana Exemplo", "Observação na planilha"],
+      ]) {
+        const [vaga] = normalizarPayload({
+          vagas: [{ id: "a", observacao: planilha }],
+        }).vagas;
+        expect(vaga.observacao).toBe(tela);
+        expect(vaga.busca).not.toContain("exemplo");
+        expect(vaga.busca).not.toContain("ficticio");
+      }
     });
   });
 

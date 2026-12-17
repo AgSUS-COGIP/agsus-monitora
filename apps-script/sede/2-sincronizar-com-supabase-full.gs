@@ -39,6 +39,11 @@ const ANALISES_SYNC_CFG = {
     { name: 'DIM_EDITAIS', entidade: 'DIM_EDITAIS' },
     { name: 'FATO_ANALISES', entidade: 'FATO_ANALISES' }
   ],
+  // [celula-com-erro] Campos da FATO que identificam a analise ou dizem a situacao dela: com #REF!
+  // neles o envio inteiro e recusado (vazio trocaria ou desativaria o registro no banco).
+  CAMPOS_SEM_ERRO_DE_CELULA: ['grupo', 'unidade', 'edital', 'codigo_vaga', 'id', 'candidato', 'status_consolidado'],
+  ABA_CELULAS_COM_ERRO: 'CELULAS_COM_ERRO',
+  MAX_CELULAS_LOCALIZADAS: 10,
   DATE_ONLY_HEADERS: [
     'data_inicio_analise',
     'data_fim_analise',
@@ -779,6 +784,7 @@ function buildAnalisesStagingRows_(ss, syncId) {
     Logger.log('Aba ' + cfg.name + ': ' + table.rows.length + ' linha(s).');
 
     if (cfg.entidade === 'FATO_ANALISES') {
+      registrarCelulasComErroAnalises_(table.celulasComErro); // [celula-com-erro]
       Logger.log('Resumo PDF FATO_ANALISES antes do envio: ' + JSON.stringify(summarizePdfRowsForAnalises_(table.rows), null, 2));
     }
 
@@ -819,6 +825,9 @@ function readSheetObjectsForAnalises_(sheet, entidade) {
   const required = entidade === 'FATO_ANALISES' ? ['id', 'candidato', 'origem_arquivo_id', 'status_consolidado'] : ['grupo', 'unidade', 'edital', 'ativo'];
   required.forEach(function(h) { if (!seen.has(h)) throw new Error('Cabeçalho obrigatório ausente em ' + sheet.getName() + ': ' + h); });
   const rows = [];
+  // [celula-com-erro] Uma celula com #REF! nao para mais o envio de todos: vai vazia e entra no aviso.
+  const ehFato = entidade === 'FATO_ANALISES' || normalizeHeaderAnalises_(sheet.getName()) === 'fato_analises';
+  const celulasComErro = [];
 
   for (let r = 1; r < displayValues.length; r++) {
     const displayRow = displayValues[r];
@@ -832,10 +841,12 @@ function readSheetObjectsForAnalises_(sheet, entidade) {
         if (String(displayRow[colIndex] || '').trim()) throw new Error('Coluna sem cabeçalho em ' + sheet.getName() + ', linha ' + (r + 1));
         return;
       }
-      if (/^#(?:REF!|VALUE!|N\/A|DIV\/0!|NAME\?|NUM!|ERROR!|NOME\?|VALOR!)$/.test(String(displayRow[colIndex] || '').trim())) {
-        throw new Error('Erro de célula em ' + sheet.getName() + ', linha ' + (r + 1) + ', campo ' + header);
+      const comErro = celulaComErroAnalises_(displayRow[colIndex]);
+      if (comErro) {
+        if (!ehFato) throw new Error('Erro de célula em ' + sheet.getName() + ', linha ' + (r + 1) + ', campo ' + header);
+        celulasComErro.push({ linha: r + 1, campo: header, payload: payload });
       }
-      const valor = normalizeValueForAnalises_(header, rawRow[colIndex], displayRow[colIndex]);
+      const valor = comErro ? null : normalizeValueForAnalises_(header, rawRow[colIndex], displayRow[colIndex]);
       if (repetidos.has(header) && Object.prototype.hasOwnProperty.call(payload, header)) {
         const vazio = function(v) { return v === null || v === undefined || String(v).trim() === ''; };
         if (vazio(valor)) return;
@@ -846,14 +857,110 @@ function readSheetObjectsForAnalises_(sheet, entidade) {
       payload[header] = valor;
     });
 
-    if (entidade === 'FATO_ANALISES' || normalizeHeaderAnalises_(sheet.getName()) === 'fato_analises') {
+    if (ehFato) {
       ensureFatoAnalisesPdfFields_(payload);
     }
 
     rows.push({ linha_origem: r + 1, payload: payload });
   }
 
-  return { headers: headers.filter(Boolean), rows: rows };
+  // Campo que identifica a analise: recusa, mas antes deixa escrito onde esta o erro.
+  const recusada = celulasComErro.filter(function(c) { return erroDeCelulaRecusaAnalises_(c.campo); })[0];
+  if (recusada) {
+    registrarCelulasComErroAnalises_(celulasComErro);
+    throw new Error('Erro de célula em ' + sheet.getName() + ', linha ' + recusada.linha + ', campo ' + recusada.campo +
+      '. Este campo identifica a análise: corrija na planilha da vaga (aba ' + ANALISES_SYNC_CFG.ABA_CELULAS_COM_ERRO + ').');
+  }
+
+  return { headers: headers.filter(Boolean), rows: rows, celulasComErro: celulasComErro };
+}
+
+// [celula-com-erro] O que a planilha mostra quando a formula quebra. Pura.
+function celulaComErroAnalises_(display) {
+  return /^#(?:REF!|VALUE!|N\/A|DIV\/0!|NAME\?|NUM!|ERROR!|NOME\?|VALOR!)$/.test(String(display == null ? '' : display).trim());
+}
+
+function erroDeCelulaRecusaAnalises_(campo) {
+  return ANALISES_SYNC_CFG.CAMPOS_SEM_ERRO_DE_CELULA.indexOf(campo) !== -1;
+}
+
+/**
+ * [celula-com-erro] Escreve na aba CELULAS_COM_ERRO onde estao as celulas quebradas (vaga, campo,
+ * celula na planilha da vaga e link; sem nome de candidato). Sem erro, limpa a aba se ela existir.
+ * E so um aviso: se falhar, o envio segue.
+ */
+function registrarCelulasComErroAnalises_(celulas) {
+  const lista = celulas || [];
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const nome = ANALISES_SYNC_CFG.ABA_CELULAS_COM_ERRO;
+    let aba = ss.getSheetByName(nome);
+    if (!lista.length && !aba) return;
+
+    const conferido = Utilities.formatDate(new Date(), ANALISES_SYNC_CFG.FUSO_HORARIO, 'dd/MM/yyyy HH:mm');
+    const cabecalho = ['conferido_em', 'edital', 'codigo_vaga', 'vaga', 'campo', 'situacao', 'celula_na_planilha_da_vaga', 'linha_na_fato', 'planilha_da_vaga'];
+    const achadas = {};
+    const linhas = lista.map(function(c) {
+      const p = c.payload || {};
+      const chave = p.origem_arquivo_id + '|' + p.id;
+      if (!Object.prototype.hasOwnProperty.call(achadas, chave)) {
+        achadas[chave] = Object.keys(achadas).length < ANALISES_SYNC_CFG.MAX_CELULAS_LOCALIZADAS
+          ? localizarCelulasNaOrigemAnalises_(p.origem_arquivo_id, p.id)
+          : '';
+      }
+      Logger.log('Aviso: célula com erro em FATO_ANALISES, linha ' + c.linha + ', campo ' + c.campo +
+        ' (vaga ' + (p.codigo_vaga || '?') + '; origem: ' + (achadas[chave] || 'não localizada') + ').');
+      return [
+        conferido, p.edital || '', p.codigo_vaga || '', p.nome_vaga || '', c.campo,
+        erroDeCelulaRecusaAnalises_(c.campo) ? 'Envio parado até corrigir' : 'Enviada com este campo vazio',
+        achadas[chave], c.linha,
+        p.origem_arquivo_id ? 'https://docs.google.com/spreadsheets/d/' + p.origem_arquivo_id + '/edit' : ''
+      ];
+    });
+
+    if (!aba) aba = ss.insertSheet(nome, ss.getSheets().length);
+    aba.clearContents();
+    aba.getRange(1, 1, 1, cabecalho.length).setValues([cabecalho]);
+    if (linhas.length) aba.getRange(2, 1, linhas.length, cabecalho.length).setValues(linhas);
+    else aba.getRange(2, 1).setValue('Nenhuma célula com erro em ' + conferido + '.');
+  } catch (err) {
+    Logger.log('Aviso das células com erro não foi gravado: ' + (err && err.message ? err.message : err));
+  }
+}
+
+/** [celula-com-erro] Celulas quebradas na linha desta inscricao, na planilha da vaga (ex.: "ABA!N59"). So le. */
+function localizarCelulasNaOrigemAnalises_(arquivoId, id) {
+  const procurado = String(id == null ? '' : id).trim();
+  if (!arquivoId || !procurado) return '';
+  try {
+    const abas = SpreadsheetApp.openById(String(arquivoId)).getSheets();
+    for (let a = 0; a < abas.length; a++) {
+      const valores = abas[a].getDataRange().getDisplayValues();
+      for (let r = 0; r < valores.length; r++) {
+        if (!valores[r].some(function(v) { return String(v).trim() === procurado; })) continue;
+        const celulas = [];
+        valores[r].forEach(function(v, c) {
+          if (celulaComErroAnalises_(v)) celulas.push(letraDaColunaAnalises_(c) + (r + 1));
+        });
+        if (celulas.length) return abas[a].getName() + '!' + celulas.join(', ');
+      }
+    }
+  } catch (err) {
+    Logger.log('Planilha da vaga não pôde ser aberta para localizar a célula: ' + (err && err.message ? err.message : err));
+  }
+  return '';
+}
+
+/** Indice da coluna (0 = A) para a letra da planilha. Pura. */
+function letraDaColunaAnalises_(indice) {
+  let n = indice + 1;
+  let letras = '';
+  while (n > 0) {
+    const resto = (n - 1) % 26;
+    letras = String.fromCharCode(65 + resto) + letras;
+    n = Math.floor((n - 1 - resto) / 26);
+  }
+  return letras;
 }
 
 function ensureFatoAnalisesPdfFields_(payload) {

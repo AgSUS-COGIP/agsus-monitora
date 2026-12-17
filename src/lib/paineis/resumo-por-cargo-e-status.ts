@@ -5,6 +5,7 @@ import type {
 } from "../aprovados/tipos-da-lista-de-convocacao.ts";
 import {
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   STATUS_CONVOCADO,
   statusEfetivo,
 } from "../aprovados/lista-aprovados-rules.ts";
@@ -39,7 +40,7 @@ import {
       Nunca "aprovados menos o resto".
     - Outras situações: o que sobra, com o motivo — Convocado, A convocar
       (vaga imediata ainda não chamada), Documentação Rejeitada, Contratado em
-      outra lista e Não classificado (fora da fila sem status que a explique).
+      outra lista, Contratado em outro edital e Não classificado (fora da fila sem status que a explique).
 
   LISTA VIGENTE: o pacote da tela já traz só a versão vigente de cada edital.
   A lista inativada (lista_ativa falso, ex.: vencida) fica fora e é contada à
@@ -80,6 +81,7 @@ export const MOTIVOS_DE_OUTRAS = Object.freeze([
   "aConvocar",
   "documentacaoRejeitada",
   "contratadoEmOutraLista",
+  "contratadoEmOutroEdital",
   "naoClassificado",
 ] as const);
 export type MotivoDeOutras = (typeof MOTIVOS_DE_OUTRAS)[number];
@@ -108,7 +110,7 @@ export const DICA_DA_COLUNA: Readonly<Record<ColunaDoResumo, string>> =
     reserva:
       "Cadastro de reserva: na fila de convocação, fora das vagas imediatas e ainda não chamados",
     outras:
-      "Convocados, a convocar, documentação rejeitada, contratados em outra lista e não classificados",
+      "Convocados, a convocar, documentação rejeitada, contratados em outra lista ou em outro edital e não classificados",
   });
 
 export const ROTULO_DO_MOTIVO: Readonly<Record<MotivoDeOutras, string>> =
@@ -117,6 +119,7 @@ export const ROTULO_DO_MOTIVO: Readonly<Record<MotivoDeOutras, string>> =
     aConvocar: "A convocar (vaga imediata)",
     documentacaoRejeitada: "Documentação rejeitada",
     contratadoEmOutraLista: "Contratado em outra lista",
+    contratadoEmOutroEdital: "Contratado em outro edital",
     naoClassificado: "Não classificado",
   });
 
@@ -294,6 +297,8 @@ export function categoriaDoVinculo(
     return { categoria: "outras", motivo: "documentacaoRejeitada" };
   if (status === STATUS_CONTRATADO_EM_OUTRA_LISTA)
     return { categoria: "outras", motivo: "contratadoEmOutraLista" };
+  if (status === STATUS_CONTRATADO_EM_OUTRO_EDITAL)
+    return { categoria: "outras", motivo: "contratadoEmOutroEdital" };
   if (!status && situacaoNaFila === "Cadastro de reserva")
     return { categoria: "reserva", motivo: null };
   if (!status && situacaoNaFila === "A convocar")
@@ -316,6 +321,7 @@ export function contagemVazia(): ContagemDoResumo {
       aConvocar: 0,
       documentacaoRejeitada: 0,
       contratadoEmOutraLista: 0,
+      contratadoEmOutroEdital: 0,
       naoClassificado: 0,
     },
     subJudice: 0,

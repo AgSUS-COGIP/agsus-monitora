@@ -11,7 +11,7 @@ publicação no histórico de Operação, de onde uma versão pode ser restaurad
 ## Página inicial nas Configurações
 
 **perguntas:** configuracao da pagina inicial | o que a secao pagina inicial define | para que serve pagina inicial | para que serve a secao pagina inicial | configurar pagina inicial | titulo da pagina inicial | subtitulo da pagina inicial
-**resposta:** Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos seis indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.
+**resposta:** Em Configurações, a seção Página inicial define o título e o subtítulo que abrem a página inicial, o aviso global, os textos do painel de filtros e o rótulo de cada um dos sete indicadores do topo. O título é obrigatório. A prévia ao lado mostra a página como ela vai ficar; os números da prévia são só marcadores.
 **fonte:** interface do Yeendé
 
 ## Aviso global
@@ -22,8 +22,8 @@ publicação no histórico de Operação, de onde uma versão pode ser restaurad
 
 ## Textos dos filtros e rótulos dos indicadores
 
-**perguntas:** texto do botao de filtros | mostrar filtros | ocultar filtros | rotulo dos indicadores | rotulos dos kpis
-**resposta:** Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel de filtros do mapa e da tabela, e o texto do botão que abre os filtros (Mostrar) e que os fecha (Ocultar). O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Processos, Vagas, Contratações, Ociosas, Críticos e Inscritos.
+**perguntas:** texto do painel de filtros | titulo dos filtros | texto do botao de filtros | rotulo dos indicadores | rotulos dos kpis
+**resposta:** Em Configurações › Página inicial, o grupo Filtros define o título e o subtítulo do painel que abre pelo botão Filtros, no topo da página. O texto do botão é fixo. O grupo Indicadores define o rótulo de cada número do topo da página inicial, na mesma ordem em que aparecem: Vagas imediatas, Contratadas, Em seleção, Ociosas, Contratações além das vagas imediatas, Críticos e Inscritos.
 **fonte:** interface do Yeendé
 
 ## Tela de acesso nas Configurações

@@ -2109,6 +2109,21 @@ bloco("modulos/aya-trilhas", async () => {
       expect($(".aya-oferta")).toBeNull();
     });
 
+    /*
+      Bug (revisão de 15/12/2026): indo para uma tela sem tour, o convite ficava
+      com o nome da anterior; e ele voltava a cada tela, por cima do conteúdo.
+    */
+    it("o convite sai ao mudar de tela e não volta na mesma entrada", async () => {
+      localStorage.setItem(CHAVE_OFERTA_DE_PRIMEIROS_PASSOS, "1");
+      localStorage.removeItem("agsus_aya_convites_de_tour_v1");
+      await montar();
+      expect($(".aya-oferta--balao")).not.toBeNull();
+      await act(async () => definirPaginaDaAya("tela-sem-tour", "Outra"));
+      expect($(".aya-oferta")).toBeNull();
+      await act(async () => definirPaginaDaAya("approved", "Aprovados"));
+      expect($(".aya-oferta")).toBeNull();
+    });
+
     it("aceitar começa a trilha", async () => {
       await montar();
       await clicar(botao("Mostrar"));
@@ -2203,6 +2218,7 @@ bloco("modulos/aya", async () => {
   afterEach(async () => {
     await act(async () => controlador?.desmontar());
     raiz?.remove();
+    vi.useRealTimers();
   });
 
   describe("abrir e fechar", () => {
@@ -2546,6 +2562,15 @@ bloco("modulos/aya", async () => {
     }
 
     it("fechada mostra só o rosto; aberta, o painel mostra a arara inteira, maior", async () => {
+      // Os quadros de animação são do relógio simulado: a entrada leva dois.
+      vi.useFakeTimers({
+        toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+      });
+      const doisQuadros = () =>
+        act(async () => {
+          vi.advanceTimersToNextFrame();
+          vi.advanceTimersToNextFrame();
+        });
       await montar();
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("rosto");
       expect(mascoteDoBotao().getAttribute("width")).toBe("56");
@@ -2557,15 +2582,12 @@ bloco("modulos/aya", async () => {
       // No painel, a arara ilustrada (3D), inteira.
       const doPainel = $(".aya-avatar .mascote--ilustrada");
       expect(doPainel.style.getPropertyValue("--mascote-tamanho")).toBe("88px");
-      await act(async () => {
-        await new Promise((resolver) => setTimeout(resolver, 80));
-      });
+      expect(doPainel.getAttribute("data-enquadramento")).toBe("rosto");
+      await doisQuadros();
       expect(doPainel.getAttribute("data-enquadramento")).toBe("corpo");
       await clicar(botao("Fechar a Aya"));
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("corpo");
-      await act(async () => {
-        await new Promise((resolver) => setTimeout(resolver, 80));
-      });
+      await doisQuadros();
       expect(mascoteDoBotao().getAttribute("data-enquadramento")).toBe("rosto");
     });
 
@@ -3132,6 +3154,17 @@ bloco("modulos/mascote", async () => {
       expect(quadro()).toBe("rosto");
       await avancar(100);
       expect(quadro()).toBe("corpo");
+    });
+
+    it("desmontada antes do primeiro quadro, não pede mais nenhum", async () => {
+      const pedirQuadro = vi.spyOn(window, "requestAnimationFrame");
+      await montar({ tamanho: 88, enquadramentoInicial: "rosto" });
+      expect(pedirQuadro).toHaveBeenCalled();
+      await act(async () => raiz.unmount());
+      pedirQuadro.mockClear();
+      await avancar(100);
+      expect(pedirQuadro).not.toHaveBeenCalled();
+      pedirQuadro.mockRestore();
     });
 
     it("com movimento reduzido, a troca é direta (sem a entrada pelo outro)", async () => {

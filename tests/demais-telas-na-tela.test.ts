@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { bloco } from "./apoio/bloco.ts";
+import { criarMotor } from "../src/modulos/jogo-da-aya/motor.ts";
+import type { TelaDoJogo } from "../src/modulos/jogo-da-aya/motor.ts";
+import { JogoDaAya } from "../src/modulos/jogo-da-aya/jogo-da-aya.tsx";
+import { criarEstadoDoJogo } from "../src/modulos/jogo-da-aya/estado.ts";
+import type { Partida } from "../src/lib/jogo-da-aya/progresso.ts";
 import * as reactDaBarraNs from "react";
 import * as alcanceDaBarraNs from "../src/lib/base/alcance-da-selecao.ts";
 import { BarraDeSelecao } from "../src/ui/barra-de-selecao.tsx";
@@ -3718,5 +3723,418 @@ bloco("modulos/avaliacao-documental-revogar-decisao-de-lote", () => {
     expect(aoRevogar).toHaveBeenCalledWith(
       "Não avaliado na planilha do edital",
     );
+  });
+});
+
+bloco("modulos/jogo-da-aya", () => {
+  /*
+    O Arquivo Sem Fim sem canvas (o jsdom não desenha): o motor roda a
+    partida inteira e a tela mostra menu, título e escolha por cima.
+  */
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("uma partida: andar 1, porta, bênção, chefe no 5 e a queda", () => {
+    const telas: TelaDoJogo[] = [];
+    const partidas: Partida[] = [];
+    let i = 0;
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (tela) => telas.push(tela),
+      aoTerminarPartida: (p) => partidas.push(p),
+      aleatorio: () => [0.13, 0.71, 0.42, 0.88, 0.05, 0.56][i++ % 6] ?? 0,
+    });
+    motor.comecar();
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "titulo",
+      andar: 1,
+      maisRapido: 0,
+    });
+    motor.avancar(101);
+    expect(motor.retrato()).toMatchObject({ estado: "jogo", andar: 1 });
+    expect(motor.retrato().surgimentos).toBeGreaterThan(0);
+
+    motor.paraTeste.derrotarTodos();
+    motor.avancar(10);
+    expect(motor.retrato()).toMatchObject({ estado: "limpo", porta: true });
+    motor.paraTeste.levarAya(160, 2);
+    motor.avancar(1);
+    const escolha = telas.at(-1);
+    expect(escolha?.tipo).toBe("escolha");
+    expect(escolha?.tipo === "escolha" && escolha.opcoes).toHaveLength(3);
+    motor.escolher(0);
+    expect(telas.at(-1)).toMatchObject({ tipo: "titulo", andar: 2 });
+
+    motor.paraTeste.irAoAndar(5);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "titulo",
+      chefe: true,
+      nome: "O Arquivo-Vivo",
+    });
+    motor.avancar(101);
+    expect(motor.retrato().chefe).toEqual({ vida: 70, max: 70, fase: 1 });
+    motor.paraTeste.derrotarTodos();
+    motor.avancar(80);
+    expect(motor.retrato()).toMatchObject({ chefe: null, porta: true });
+
+    // Os 4 corações do começo.
+    for (let golpe = 0; golpe < 4; golpe += 1) {
+      motor.paraTeste.ferirAya();
+      motor.avancar(12);
+    }
+    expect(motor.retrato().estado).toBe("caindo");
+    motor.avancar(300);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "morte",
+      andar: 5,
+      chefesVencidos: 1,
+    });
+    expect(partidas).toEqual([
+      expect.objectContaining({ andar: 5, chefesVencidos: 1 }),
+    ]);
+    motor.destruir();
+  });
+
+  it("perigos: o vento empurra, a brasa queima quem fica e a gaveta secreta dá coração", () => {
+    const novo = () =>
+      criarMotor(document.createElement("canvas"), {
+        aoMudarTela: () => {},
+        aoTerminarPartida: () => {},
+        aleatorio: () => 0.3,
+      });
+    const tocar = (m: ReturnType<typeof novo>) => {
+      m.apertar("bicar", true);
+      m.apertar("bicar", false);
+      m.avancar(25);
+    };
+
+    /* andar 2, Sala dos Documentos: a rajada empurra a Aya para o lado */
+    const m = novo();
+    m.comecar();
+    m.paraTeste.irAoAndar(2);
+    m.avancar(101);
+    m.paraTeste.derrotarTodos();
+    expect(m.retrato().perigo).toBe("vento");
+    m.paraTeste.levarAya(160, 100);
+    m.avancar(358);
+    const antes = m.retrato().aya.x;
+    m.avancar(40);
+    expect(m.retrato().aya.x).toBeGreaterThan(antes + 15);
+
+    /* e a gaveta no pilar 1 (aleatório 0,3): três bicadas abrem */
+    expect(m.retrato().gaveta).toBe("fechada");
+    m.paraTeste.levarAya(224, 86);
+    tocar(m);
+    tocar(m);
+    expect(m.retrato().gaveta).toBe("fechada");
+    tocar(m);
+    const r = m.retrato();
+    expect(r.gaveta).toBe("aberta");
+    // Vida cheia: o coração aumenta o máximo.
+    m.paraTeste.levarAya(r.premio?.x ?? 0, r.premio?.y ?? 0);
+    m.avancar(2);
+    expect(m.retrato()).toMatchObject({
+      gaveta: "pega",
+      segredos: 1,
+      vidaMaxima: 5,
+      vida: 5,
+    });
+    m.destruir();
+
+    /* andar 3, Cartório dos Recursos: a brasa acende onde a Aya está */
+    const b = novo();
+    b.comecar();
+    b.paraTeste.irAoAndar(3);
+    b.avancar(101);
+    b.paraTeste.derrotarTodos();
+    b.paraTeste.levarAya(160, 120);
+    b.avancar(61);
+    expect(b.retrato().brasas).toBe(2);
+    const vida = b.retrato().vida;
+    // Parada no aviso, ainda não queima; quando acende, queima.
+    b.avancar(60);
+    expect(b.retrato().vida).toBe(vida);
+    b.avancar(20);
+    expect(b.retrato().vida).toBe(vida - 1);
+    b.destruir();
+  });
+
+  it("no escuro: passa de sala pela porta, pega as chaves, o foco espanta o Arquivo-Vivo e o alçapão só abre com as três", () => {
+    const telas: TelaDoJogo[] = [];
+    const partidas: Partida[] = [];
+    const m = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (t) => telas.push(t),
+      aoTerminarPartida: (p) => partidas.push(p),
+      aleatorio: () => 0.3,
+    });
+    m.comecarNoEscuro();
+    expect(telas.at(-1)).toMatchObject({ tipo: "titulo", escuro: true });
+    m.avancar(101);
+    let e = m.retrato().escuro;
+    if (!e) throw new Error("sem o modo no escuro");
+    expect(e.sala).toBe(e.inicio);
+    expect(m.retrato()).toMatchObject({ vida: 3, vidaMaxima: 3 });
+    /* o Arquivo-Vivo fica longe enquanto o teste anda */
+    m.paraTeste.porOVivo(e.saida, 160, 40, 99999);
+
+    /* sai pela primeira porta que a sala tem e cai na sala vizinha */
+    const portas = e.portas[e.inicio];
+    if (!portas) throw new Error("sem portas");
+    const lado = (["cima", "esquerda", "direita"] as const).find(
+      (l) => portas[l] >= 0,
+    );
+    if (!lado) throw new Error("sala sem porta");
+    if (lado === "cima") m.paraTeste.levarAya(160, 30);
+    else m.paraTeste.levarAya(lado === "esquerda" ? 30 : 290, 93);
+    m.apertar(lado, true);
+    m.avancar(40);
+    m.apertar(lado, false);
+    expect(m.retrato().escuro?.sala).toBe(portas[lado]);
+
+    /* sem as três chaves, o alçapão não abre */
+    m.paraTeste.irParaSala(e.saida);
+    m.paraTeste.porOVivo(e.inicio, 160, 40, 99999);
+    m.paraTeste.levarAya(160, 93);
+    m.avancar(3);
+    expect(m.retrato().estado).toBe("jogo");
+
+    /* o foco segurado na direção dele o deixa tonto, e ele foge */
+    m.paraTeste.levarAya(80, 130);
+    m.apertar("direita", true);
+    m.avancar(1);
+    m.apertar("direita", false);
+    m.avancar(10);
+    const aya = m.retrato().aya;
+    m.paraTeste.porOVivo(e.saida, aya.x + 60, aya.y + 6, 0);
+    m.apertar("pena", true);
+    m.avancar(45);
+    m.apertar("pena", false);
+    expect(m.retrato().escuro?.vivo.fase).toBe("tonto");
+    expect(m.retrato().escuro?.pilha).toBeLessThan(100);
+    expect(m.retrato().vida).toBe(3);
+
+    /* as três chaves */
+    for (const s of e.chaves) {
+      m.paraTeste.irParaSala(s);
+      m.paraTeste.porOVivo(e.inicio, 160, 40, 99999);
+      const ch = m.retrato().escuro?.chave;
+      if (!ch) throw new Error("sala sem chave");
+      m.paraTeste.levarAya(ch.x, ch.y);
+      m.avancar(2);
+    }
+    e = m.retrato().escuro;
+    expect(e?.pegas).toBe(3);
+
+    /* agora o alçapão abre: a Aya sai do escuro */
+    m.paraTeste.irParaSala(e?.saida ?? 0);
+    m.paraTeste.porOVivo(e?.inicio ?? 0, 160, 40, 99999);
+    m.paraTeste.levarAya(160, 93);
+    m.avancar(60);
+    expect(telas.at(-1)).toMatchObject({
+      tipo: "fimDoEscuro",
+      venceu: true,
+      chaves: 3,
+    });
+    /* o escuro não conta como partida dos andares */
+    expect(partidas).toEqual([]);
+
+    /* de novo: parado, ele alcança a Aya; três vezes e acabou */
+    m.comecarNoEscuro();
+    m.avancar(101);
+    const sala = m.retrato().escuro?.sala ?? 0;
+    for (let vez = 0; vez < 3; vez += 1) {
+      const a = m.retrato().aya;
+      m.paraTeste.porOVivo(sala, a.x + 30, a.y, 0);
+      m.avancar(160);
+    }
+    m.avancar(60);
+    expect(telas.at(-1)).toMatchObject({ tipo: "fimDoEscuro", venceu: false });
+    m.destruir();
+  });
+
+  it("no escuro: ele ouve o dash, a Aya se esconde no arquivo, perde o fôlego e acha pilha", () => {
+    const novo = () => {
+      const m = criarMotor(document.createElement("canvas"), {
+        aoMudarTela: () => {},
+        aoTerminarPartida: () => {},
+        aleatorio: () => 0.3,
+      });
+      m.comecarNoEscuro();
+      m.avancar(101);
+      const e = m.retrato().escuro;
+      if (!e) throw new Error("sem o modo no escuro");
+      return { m, e };
+    };
+    const tocar = (m: ReturnType<typeof novo>["m"], acao: "bicar" | "dash") => {
+      m.apertar(acao, true);
+      m.avancar(1);
+      m.apertar(acao, false);
+    };
+    /* em frente à gaveta do primeiro arquivo da sala */
+    const naGaveta = (m: ReturnType<typeof novo>["m"]) => {
+      const p = m.retrato().escuro?.pilares[0];
+      if (!p) throw new Error("sala sem arquivo");
+      m.paraTeste.levarAya(
+        (p[0] ?? 0) + (p[2] ?? 0) / 2,
+        (p[1] ?? 0) + (p[3] ?? 0) + 5,
+      );
+    };
+
+    /* o dash faz barulho: da sala vizinha, ele vem */
+    const a = novo();
+    const portas = a.e.portas[a.e.inicio];
+    const vizinha = [portas?.cima, portas?.esquerda, portas?.direita].find(
+      (v) => (v ?? -1) >= 0,
+    );
+    if (vizinha === undefined) throw new Error("sem vizinha");
+    a.m.paraTeste.porOVivo(vizinha, 160, 40, 99999);
+    tocar(a.m, "dash");
+    expect(a.m.retrato().escuro?.vivo.alvo).toBe(a.e.inicio);
+    a.m.avancar(50);
+    expect(a.m.retrato().escuro?.vivo).toMatchObject({
+      sala: a.e.inicio,
+      fase: "caca",
+    });
+    a.m.destruir();
+
+    /* escondida longe da vista dele: ele procura, desiste e vai embora */
+    const b = novo();
+    naGaveta(b.m);
+    tocar(b.m, "bicar");
+    expect(b.m.retrato().escuro?.escondida).toBe(0);
+    b.m.paraTeste.porOVivo(b.e.inicio, 280, 150, 0);
+    b.m.avancar(3);
+    expect(b.m.retrato().escuro?.vivo.fase).toBe("procura");
+    b.m.avancar(305);
+    expect(b.m.retrato().escuro?.vivo.fase).toBe("foge");
+    expect(b.m.retrato()).toMatchObject({ vida: 3 });
+    b.m.avancar(20);
+    tocar(b.m, "bicar");
+    expect(b.m.retrato().escuro?.escondida).toBe(-1);
+    b.m.destruir();
+
+    /* escondida na frente dele: ele viu, abre a gaveta e alcança a Aya */
+    const c = novo();
+    naGaveta(c.m);
+    const aya = c.m.retrato().aya;
+    c.m.paraTeste.porOVivo(c.e.inicio, aya.x + 30, aya.y + 10, 0);
+    tocar(c.m, "bicar");
+    c.m.avancar(60);
+    expect(c.m.retrato().escuro?.escondida).toBe(-1);
+    expect(c.m.retrato().vida).toBe(2);
+    c.m.destruir();
+
+    /* sem fôlego, ela arfa, sai do arquivo e ele ouve da sala vizinha */
+    const d = novo();
+    d.m.paraTeste.porOVivo(vizinha, 160, 40, 99999);
+    naGaveta(d.m);
+    tocar(d.m, "bicar");
+    d.m.avancar(470);
+    expect(d.m.retrato().escuro?.escondida).toBe(0);
+    d.m.avancar(20);
+    expect(d.m.retrato().escuro).toMatchObject({ escondida: -1 });
+    expect(d.m.retrato().escuro?.vivo.alvo).toBe(d.e.inicio);
+    d.m.destruir();
+
+    /* o foco gasta a pilha; a pilha achada devolve */
+    const f = novo();
+    f.m.paraTeste.porOVivo(f.e.saida, 160, 40, 99999);
+    f.m.apertar("pena", true);
+    f.m.avancar(100);
+    f.m.apertar("pena", false);
+    const gasta = f.m.retrato().escuro?.pilha ?? 0;
+    expect(gasta).toBeLessThan(60);
+    f.m.paraTeste.irParaSala(f.e.pilhas[0] ?? 0);
+    f.m.paraTeste.porOVivo(f.e.saida, 160, 40, 99999);
+    const pc = f.m.retrato().escuro?.pilhaNoChao;
+    if (!pc) throw new Error("sala sem pilha");
+    f.m.paraTeste.levarAya(pc.x, pc.y);
+    f.m.avancar(2);
+    expect(f.m.retrato().escuro?.pilha).toBeGreaterThan(gasta + 40);
+    expect(f.m.retrato().escuro?.pilhaNoChao).toBeNull();
+    f.m.destruir();
+  });
+
+  it("o toque rápido (apertar e soltar entre dois quadros) ainda bica", () => {
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: () => {},
+      aoTerminarPartida: () => {},
+      aleatorio: () => 0.5,
+    });
+    motor.comecar();
+    motor.avancar(101);
+    motor.apertar("bicar", true);
+    motor.apertar("bicar", false);
+    motor.avancar(1);
+    expect(motor.retrato().bicando).toBe(true);
+    /* passada a bicada, sem novo toque, não bica de novo */
+    motor.avancar(30);
+    expect(motor.retrato().bicando).toBe(false);
+    motor.destruir();
+  });
+
+  it("a pausa para a partida e o menu não pausa", () => {
+    const telas: TelaDoJogo[] = [];
+    const motor = criarMotor(document.createElement("canvas"), {
+      aoMudarTela: (tela) => telas.push(tela),
+      aoTerminarPartida: () => {},
+      aleatorio: () => 0.5,
+    });
+    expect(motor.pausar()).toBe(false);
+    motor.comecar();
+    motor.avancar(101);
+    motor.apertar("direita", true);
+    expect(motor.pausar()).toBe(true);
+    expect(telas.at(-1)).toMatchObject({ tipo: "pausa", andar: 1 });
+    expect(motor.jogando()).toBe(false);
+    const parada = motor.retrato().aya;
+    motor.avancar(60);
+    expect(motor.retrato().aya).toEqual(parada);
+    motor.continuar();
+    expect(telas.at(-1)).toEqual({ tipo: "jogo" });
+    expect(motor.jogando()).toBe(true);
+    /* a tecla segurada antes da pausa foi solta: a Aya não sai andando */
+    motor.avancar(30);
+    expect(motor.retrato().aya.x).toBeCloseTo(parada.x, 0);
+    motor.destruir();
+  });
+
+  it("o modal abre no menu, começa no andar 1 e o Esc pausa e depois fecha", async () => {
+    const estado = criarEstadoDoJogo({
+      cliente: () => null,
+      armazenamento: () => null,
+    });
+    const aoFechar = vi.fn();
+    document.body.innerHTML = '<div id="jogo"></div>';
+    let desmontar = () => {};
+    await act(async () => {
+      ({ desmontar } = desenharNoTeste(
+        document.getElementById("jogo"),
+        createElement(JogoDaAya, { aoFechar, estado }),
+      ));
+    });
+    await esperar();
+    const dialogo = achar('[role="dialog"].jogo-aya');
+    expect(dialogo.getAttribute("aria-label")).toBe(
+      "Arquivo Sem Fim, o jogo da Aya",
+    );
+    expect(dialogo.textContent).toContain(
+      "Progresso guardado só neste navegador.",
+    );
+    const comecar = [...dialogo.querySelectorAll("button")].find(
+      (b) => b.textContent === "Começar",
+    );
+    await clicar(comecar);
+    expect(dialogo.textContent).toContain("Andar 1");
+    expect(dialogo.textContent).toContain("Corredor da Triagem");
+    /* com a partida rodando, Esc pausa; pausada, Esc fecha (keydown de verdade é cancelável) */
+    await teclar(document, "Escape", { cancelable: true });
+    expect(aoFechar).not.toHaveBeenCalled();
+    expect(dialogo.textContent).toContain("Pausado");
+    expect(achar('button[aria-label="Continuar"]')).toBeTruthy();
+    await teclar(document, "Escape");
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+    await act(async () => desmontar());
   });
 });

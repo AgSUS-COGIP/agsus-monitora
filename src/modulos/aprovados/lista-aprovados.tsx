@@ -26,13 +26,14 @@ import {
 import { CHAVE_DO_CABECALHO } from "../../lib/base/cabecalho-dos-documentos.ts";
 import { estadoDasConfiguracoes } from "../configuracoes/estado.ts";
 import { PLANILHAS } from "../../lib/base/planilhas.ts";
-import { formatarDataHora } from "../../lib/cronograma/cronograma-do-edital.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import {
   AtivosEHistorico,
   classes,
   ContagemDaAba,
   ErroAoCarregar,
+  Tela,
   TopoDoPainel,
   usarNavegacaoDaLista,
   type PropriedadesDaNavegacaoDaFicha,
@@ -68,6 +69,7 @@ import { ModalListasDoEdital } from "./modal-listas-do-edital.tsx";
 import { GavetaDoCandidato } from "./gaveta-do-candidato.tsx";
 import { ModalDaCarta } from "./carta-de-convocacao/modal-da-carta.tsx";
 import { ModelosDaCarta } from "./carta-de-convocacao/modelos-da-carta.tsx";
+import { ModalDoDocumento } from "./documentos/modal-do-documento.tsx";
 import { plural } from "./partes.tsx";
 import { SeloDeAvisos } from "../conferencias/avisos-de-conferencia.tsx";
 import {
@@ -95,8 +97,8 @@ import "./carta-de-convocacao/carta.css";
   rótulo)` pelo registro das telas (botão de listas da tabela).
 
   Padrão das telas de src/modulos/: topo com as duas visões (abas com o visual
-  do controle segmentado), a data da carga e Atualizar; KPIs compactos;
-  filtros recolhíveis; skeleton antes da primeira carga e, se ela falha, um
+  do controle segmentado), a data da carga, Filtros e Atualizar; KPIs
+  compactos; skeleton antes da primeira carga e, se ela falha, um
   aviso com "Tentar novamente".
 
   Os dados (candidatos, listas, configuração de convocação) e as ações vivem em
@@ -145,9 +147,7 @@ function textoDoStatus({
   if (!carregado) return "Carregando dados…";
   if (acao) return "Atualizando…";
   if (copiaDe) return rotuloDaCopia(copiaDe);
-  return carregadoEm
-    ? `Atualizado em ${formatarDataHora(carregadoEm)}`
-    : "Base carregada";
+  return textoDaAtualizacao({ em: carregadoEm }) || "Base carregada";
 }
 
 /*
@@ -271,6 +271,20 @@ function ModalAberto({
         podeEditarModelos={canChangeCandidateStatus(dados.perfil)}
       />
     );
+  if (modal.tipo === "documento")
+    return (
+      <ModalDoDocumento
+        key={modal.abertura}
+        estado={estado}
+        tipo={modal.documento}
+        editalInicial={modal.editalId}
+        escolhidos={modal.candidatoIds}
+        candidatos={daArea.candidatos}
+        convocacoes={dados.convocacoes}
+        configs={dados.configs}
+        modelos={dados.modelos}
+      />
+    );
   if (modal.tipo === "modelos-carta")
     return (
       <ModelosDaCarta
@@ -376,6 +390,8 @@ export function ListaAprovados({
   const dadosDasPendencias = usarPendencias(pendencias);
   const [editalDaPendencia, setEditalDaPendencia] = useState("");
   const { carregado, erroAoCarregar, perfil } = dados;
+  // Os documentos para o SEI: Editor em Aprovados, como a carta.
+  const podeGerarDocumento = canChangeCandidateStatus(perfil);
   /*
     Só as listas e os candidatos dos editais da área escolhida no menu — o
     seletor de edital, os filtros, as duas abas e o sub judice partem daqui.
@@ -548,7 +564,7 @@ export function ListaAprovados({
   );
 
   return (
-    <div className="ui-tela aprovados-tela">
+    <Tela className="aprovados-tela">
       <TopoDoPainel
         tour="aprovados-topo"
         visoes={
@@ -622,6 +638,26 @@ export function ListaAprovados({
           >
             <i className="fa-solid fa-download" aria-hidden="true" /> Exportar
           </button>
+          {podeGerarDocumento ? (
+            <button
+              id="approvedDocumentoBtn"
+              data-tour="aprovados-documento"
+              className="btn secondary"
+              type="button"
+              disabled={!carregado || !listasDaVista.some((l) => l.ativo)}
+              onClick={() =>
+                estado.abrirDocumento("APROVADOS", {
+                  editalId:
+                    efetivos.editalId.length === 1
+                      ? String(efetivos.editalId[0])
+                      : "",
+                })
+              }
+            >
+              <i className="fa-solid fa-file-lines" aria-hidden="true" /> Lista
+              para o SEI
+            </button>
+          ) : null}
           <VerEmRelatorios
             relatorio="resumo-por-cargo"
             editais={efetivos.editalId}
@@ -647,7 +683,14 @@ export function ListaAprovados({
           }}
         />
       ) : null}
-      {carregado && aba === "aprovados" ? (
+      {/*
+        O recorte das listas vale para Aprovados e Convocação: a fila de
+        convocação não mistura as listas inativas (15/12/2026). "Para
+        entrevistas" tem outra fonte (Conduzir entrevistas): sem o controle.
+      */}
+      {carregado &&
+      (aba === "aprovados" ||
+        (aba === "convocacao" && tipo !== "entrevista")) ? (
         <AtivosEHistorico
           vista={vista}
           aoMudar={mudarVista}
@@ -696,8 +739,8 @@ export function ListaAprovados({
         ativa={aba === "convocacao"}
         estado={estado}
         perfil={perfil}
-        candidatos={candidatos}
-        listas={listas}
+        candidatos={candidatosDaVista}
+        listas={listasDaVista}
         configs={dados.configs}
         modelos={dados.modelos}
         convocacoes={dados.convocacoes}
@@ -736,7 +779,7 @@ export function ListaAprovados({
           aoFechar={() => setExportar(false)}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

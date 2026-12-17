@@ -183,6 +183,7 @@ export function vagasDaConvocacao(
     convocacao.modelos,
     convocacao.editalId,
     codigo,
+    { seguirFila: false },
   );
   const vagas = vagasPorCodigo(quadro, modelo);
   const total = Object.values(vagas).reduce((s, n) => s + n, 0);

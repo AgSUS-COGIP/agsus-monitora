@@ -5,9 +5,23 @@
   (ui.css). Só tokens: o tema escuro vem deles.
 */
 
+/* O vão entre os blocos de cada aba é o da tela (.ui-tela), um só. */
+.aprovados-tela > .approved-tabpanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.aprovados-tela > .approved-tabpanel > * {
+  margin-block: 0;
+}
 /* As tabelas das duas abas, no card da TabelaInfinita (.ui-tabela-rolagem). */
 .ui-tabela-rolagem table.approved-table {
   min-width: 920px;
+}
+/* Os nomes dos indicadores daqui são longos ("Contratados em outro edital"):
+   com mais largura por cartão, nenhum sai cortado (.ui-kpis em ui.css). */
+.ui-kpis.approved-kpis {
+  --kpis-minimo: 176px;
 }
 .approved-table .num {
   text-align: right;
@@ -205,6 +219,16 @@
 /* No cartão do celular (tabelas-em-cartoes.ts), rótulo e ícones à esquerda, como os outros campos. */
 table.mobile-card-table td.approved-actions {
   text-align: start;
+}
+/* No cartão compacto, a caixa de seleção fica na linha do nome. */
+@media (max-width: 900px) {
+  table.mobile-card-table.approved-table.cartao-compacto td:first-child {
+    display: flex;
+    align-items: center;
+  }
+  table.mobile-card-table.approved-table.cartao-compacto .approved-name {
+    min-width: 0;
+  }
 }
 .approved-no-action {
   color: var(--text-secondary);

@@ -308,19 +308,19 @@ export function Mascote({
   const temEntrada = entrada !== null;
   useEffect(() => {
     if (!temEntrada) return undefined;
-    const proximo = (passo: () => void) =>
-      janela?.requestAnimationFrame
-        ? janela.requestAnimationFrame(passo)
-        : setTimeout(passo, 16);
-    let cancelado = false;
-    proximo(() =>
-      proximo(() => {
-        if (!cancelado) setEntrada(null);
-      }),
-    );
-    return () => {
-      cancelado = true;
+    // Desmontou antes: o quadro pendente é cancelado, sem pedir o seguinte.
+    let cancelar = () => {};
+    const proximo = (passo: () => void) => {
+      if (janela?.requestAnimationFrame) {
+        const pedido = janela.requestAnimationFrame(passo);
+        cancelar = () => janela.cancelAnimationFrame?.(pedido);
+      } else {
+        const tempo = setTimeout(passo, 16);
+        cancelar = () => clearTimeout(tempo);
+      }
     };
+    proximo(() => proximo(() => setEntrada(null)));
+    return () => cancelar();
   }, [temEntrada, janela]);
 
   // Piscar (3–7 s sorteados; às vezes duas vezes) — também com movimento reduzido.

@@ -196,8 +196,6 @@ export type ChaveDoIndicador =
 export type TextosDaVisaoGeral = {
   filtros: string;
   filtrosSubtitulo: string;
-  mostrarFiltros: string;
-  ocultarFiltros: string;
   indicadores: string;
   rotulos: Record<ChaveDoIndicador, string>;
   tabela: string;
@@ -220,6 +218,11 @@ export type BuscaDoAcompanhamento = (
   area: string,
   /** Os editais da área (para os cargos das vagas reabertas). */
   editais?: readonly string[],
+  /**
+   * Chamada antes da rede com o que já está guardado (a cópia do navegador),
+   * para a tela mostrar na hora; a resposta da busca vem depois e vale mais.
+   */
+  aoPrevia?: (guardado: unknown) => void,
 ) => unknown | PromiseLike<unknown>;
 export type ClienteDoAcompanhamento = {
   rpc: {
@@ -282,6 +285,8 @@ export type SnapshotDaVisaoGeral = Readonly<
     linhasDaArea: readonly LinhaDaVisaoGeral[];
     etapasPorEdital: Map<string, EtapaDoAcompanhamento[]> | null;
     comListas: boolean;
+    /** O acompanhamento desta carga deu erro: a tela pode estar com a cópia guardada. */
+    acompanhamentoFalhou: boolean;
     opcoes: FiltrosDaVisaoGeral;
     filtradas: readonly LinhaDaVisaoGeral[];
     temRecorte: boolean;

@@ -72,6 +72,10 @@ quando o app abre). Substitui os antigos `arara-guide.js`, `arara-speaking-effec
   02/10/2026; o `mailto:` segue montado, sem botão): `aya/chamado-da-aya.ts`. Respostas: `aya/busca-da-aya.ts`.
 - Borda (qual vale ao soltar, setas, posição guardada): `aya/borda-da-aya.ts`; o deslocamento de quem
   está escondida fica em `aya.css`.
+- Ceder o lugar (16/12/2026): com um botão da tela embaixo dela, a arara recua para a lateral
+  (`data-cede`, 28px à vista) quando a rolagem para, e volta com o lugar livre. A regra está em
+  `aya/lugar-da-aya.ts` e a leitura da página em `src/modulos/aya/ceder-lugar.ts`. Escondida na borda,
+  posta no meio da tela ou com o foco do teclado, não recua; nada fica guardado.
 - Estados da mascote (prioridade, movimento reduzido, comemorações desligadas, tempos sorteados):
   `aya/estado-da-aya.ts`. Qualquer tela pede `definirEstadoDaAya("comemorando", 3000)` ou o evento
   `aya:estado` (`{ detail: { estado, duracaoMs } }`); os fogos (`src/modulos/comemoracao/`) já
@@ -104,4 +108,5 @@ chega como `unknown` e passa pelas leituras que já existiam; o resultado de cad
 - [[textos-da-interface]] — explicação é com a Aya, não na tela
 - [[robos-e-agenda]] — a mesma lista de cargas em atenção
 - [[modulo-configuracoes]] — prévia da mascote
+- [[modulo-jogo-da-aya]] — três cliques na Aya do painel abrem o jogo escondido
 - [[acessibilidade-e-mobile]] — foco preso, Esc, leitor de tela e movimento reduzido

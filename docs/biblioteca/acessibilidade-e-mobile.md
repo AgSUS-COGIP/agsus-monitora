@@ -1,7 +1,7 @@
 ---
 tipo: regra
 area: front
-atualizado: 2026-11-23
+atualizado: 2026-12-17
 ---
 
 # Acessibilidade e mobile
@@ -62,15 +62,15 @@ tocada.
 
 **Comportamento esperado** (Design System, seção 16):
 
-| Elemento           | Desktop                | Tablet (768–1023px)                       | Celular (< 768px)                    |
-| ------------------ | ---------------------- | ----------------------------------------- | ------------------------------------ |
-| Barra lateral      | expandida ou recolhida | gaveta sobreposta                         | gaveta sobreposta                    |
-| Padding da página  | 32px                   | 24px                                      | 16px                                 |
-| Indicadores        | 4 colunas              | 2 colunas                                 | 1 coluna                             |
-| Ações do cabeçalho | visíveis               | principal visível; demais em "Mais ações" | idem                                 |
-| Filtros            | em linha               | busca e "Filtros (n)"                     | busca e "Filtros (n)"                |
-| Tabelas            | completas              | rolagem horizontal, 1ª coluna fixa        | rolagem horizontal ou lista de itens |
-| Modais e gavetas   | centralizado / 480px   | centralizado / 480px                      | tela cheia ou folha inferior         |
+| Elemento           | Desktop                | Tablet (768–1023px)                       | Celular (< 768px)                           |
+| ------------------ | ---------------------- | ----------------------------------------- | ------------------------------------------- |
+| Barra lateral      | expandida ou recolhida | gaveta sobreposta                         | gaveta sobreposta                           |
+| Padding da página  | 32px                   | 24px                                      | 16px                                        |
+| Indicadores        | 4 colunas              | 2 colunas                                 | 1 coluna                                    |
+| Ações do cabeçalho | visíveis               | principal visível; demais em "Mais ações" | idem                                        |
+| Filtros            | "Filtros (n)" no topo  | "Filtros (n)" no topo                     | "Filtros (n)" no topo, fora de "Mais ações" |
+| Tabelas            | completas              | rolagem horizontal, 1ª coluna fixa        | rolagem horizontal ou lista de itens        |
+| Modais e gavetas   | centralizado / 480px   | centralizado / 480px                      | tela cheia ou folha inferior                |
 
 - Toque (`pointer: coarse`): controles com no mínimo 44 × 44px, em qualquer tela (React ou
   legado). A regra está no fim de `ui.css` (botões, botão só com ícone, abas, segmentados, chips,
@@ -95,7 +95,10 @@ Como o sistema faz:
   da célula têm 44 × 44px; a célula tem 8/12px (tokens) no celular e no desktop.
 - **Tabelas em cartões (≤ 900px):** `src/app/casca/tabelas-em-cartoes.ts` põe os rótulos do modo
   cartão; por isso toda tabela nova avisa `agsus:content-updated` depois de desenhar
-  (`TabelaInfinita` já avisa). `CardDaLista` rola de lado no celular.
+  (`TabelaInfinita` já avisa, e ali desenha 10 cartões por vez, só em "Carregar mais"). `CardDaLista` rola de lado no celular.
+- **Cartão compacto:** com a classe `cartao-compacto` (Editais e Lista de aprovados), os campos vão
+  dois a dois e quem rola é a página. A célula com `data-cartao="inteiro"` ocupa a largura; com
+  `"fora"`, some do cartão.
 - CSS de celular em `src/styles/mobile-*.css` ([[css]]).
 - A barra lateral vira gaveta abaixo de 900px ([[modulo-barra-lateral]]).
 - A legenda do mapa nacional é recolhível e começa fechada abaixo de 768px.

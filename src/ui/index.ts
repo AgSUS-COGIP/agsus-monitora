@@ -136,11 +136,13 @@ export {
 export { Popover } from "./popover.tsx";
 export { AvisoDeRascunho, SituacaoDoRascunho } from "./rascunho-guardado.tsx";
 export {
+  BotaoDeFiltros,
   ChipDeFiltro,
   ChipsDeFiltro,
   PainelDeFiltros,
 } from "./painel-de-filtros.tsx";
 export type {
+  PropriedadesDoBotaoDeFiltros,
   PropriedadesDoChipDeFiltro,
   PropriedadesDosChipsDeFiltro,
   PropriedadesDoPainelDeFiltros,
@@ -204,6 +206,8 @@ export type {
   PropriedadesDaTabelaInfinita,
   TabelaNoServidor,
 } from "./tabela-infinita.tsx";
+export { Tela } from "./tela.tsx";
+export type { PropriedadesDaTela } from "./tela.tsx";
 export { TopoDoPainel } from "./topo-do-painel.tsx";
 export {
   gravarNaSessao,

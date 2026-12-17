@@ -9,7 +9,7 @@ atualizado: 2026-11-23
 O mapa da área Saúde Indígena em React, em `src/modulos/mapa-saude-indigena/`, desenhado pela aba
 Mapa (`src/modulos/mapa/`, rota `/saude-indigena/mapa[/<dsei>]`) com o estado da Visão geral. O legado não desenha mais mapa nenhum. O de Projetos é
 o módulo irmão ([[modulo-mapa-de-projetos]]), com as mesmas regras: reaproveita daqui o painel do
-mapa nacional, `leaflet.ts` (leque, enquadramento), a legenda flutuante, a tela cheia e `.mapa-si-*`.
+mapa nacional, `leaflet.ts` (leque, enquadramento), a legenda, a tela cheia e `.mapa-si-*`.
 Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-contratos]].
 
 ## Controles e tela cheia
@@ -17,13 +17,22 @@ Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-con
 - Os controles (Brasil, Tela cheia) ficam no cabeçalho, acima do mapa e da lista lateral. Na aba o
   mapa é a página e não se recolhe ("Recolher mapa", `recolher.tsx`, ficou só no de Projetos). Em
   tela cheia, o painel cobre o shell, mantém "Sair da tela cheia" visível e bloqueia a rolagem até
-  sair (botão ou Esc). A legenda começa recolhida.
+  sair (botão ou Esc). Nada fica por cima do desenho além do
+  zoom, da escala e dos créditos: os botões do fundo e das Terras Indígenas vão na faixa acima
+  (`src/lib/mapas/controles-fora-do-mapa.ts`) e a legenda, na faixa embaixo.
+- **O mapa abre parado.** As duas faixas são montadas antes do Leaflet, com a legenda do fundo
+  guardado (`usarModoDoFundo`), para a altura do desenho não mudar depois; e a moldura que cresce
+  sobe o zoom mínimo sem animar (`liberarZoomParaCaber`, `guarda-do-mapa.ts`). Para conferir, meça
+  o maior `path` do mapa quadro a quadro na abertura: ele aparece uma vez e não muda.
 - **Não há editor de coordenadas neste mapa.** Os pontos vêm do SIGEPSI e se corrigem lá. O editor
   comum ([[coordenadas]]) é só do mapa de Projetos. `TopoDoMapa` e `classesDoPainel`
   (`painel-do-mapa.tsx`) aceitam `modo` opcional.
 - **Dicas e popups.** `criarMapa` liga `manterDicasDentroDoMapa` (`src/lib/mapas/dica-dentro-do-mapa.ts`):
   perto da borda a dica troca de direção, com largura máxima relativa ao mapa (`.dica-no-mapa`);
   o popup tem `autoPan` com folga, `keepInView` e tamanhos relativos ao mapa.
+- **Bolhas no celular.** Abaixo do zoom 4 (o Brasil no computador) as bolhas e o leque encolhem
+  com o mapa (`escalaDasBolhas`, `src/lib/mapas/mapa-render.ts`); sem isso o leque juntava 24 dos 34
+  DSEIs longe das sedes. Vale também para Projetos.
 - **Cartão da bolha e do losango.** `dicaDaBolha` e `dicaDaCasaiNacional` devolvem, além das
   linhas, `numeros` (editais, vagas, contratadas, ociosas e % preenchidas, `numerosDoCartao`) e
   `preenchimento` (a barra, na cor de `situacaoDoPreenchimento`); `conteudoEmElemento` desenha a
@@ -48,7 +57,7 @@ Tipos e fronteiras dos dados (e o que saiu do legado): [[mapa-saude-indigena-con
   de cada vez), `mapa-nacional.tsx` (bolhas, CASAIs nacionais, leque, "Territórios por vagas") e `mapa-do-dsei.tsx` (unidades agrupadas
   por proximidade + leque, sede, vínculos externos, filtros por tipo, Terras Indígenas e povos).
 - Peças comuns aos dois mapas: `leaflet.ts`, `painel-do-mapa.tsx`, `legenda.tsx`
-  (`<LegendaFlutuante>`), `tela-cheia.tsx` (com um modal aberto por cima, o Esc é do modal; a
+  (`<LegendaDoMapa>`), `tela-cheia.tsx` (com um modal aberto por cima, o Esc é do modal; a
   trava de rolagem contada é `src/lib/base/trava-de-rolagem.ts`, que a edição de Projetos e a busca
   global também usam), `usar-ultimo.ts`. O Mapa só existe na Saúde Indígena: `/sede/mapa` e
   `/projetos/mapa` abrem a Visão geral da área (`soNaArea` em `src/lib/navegacao/rotas.ts`).
@@ -179,7 +188,7 @@ Terceiro botão do seletor do fundo, só no `#map` (`map-base-layer-switcher.ts`
 - Nenhum azulejo (nem ao abrir a página já nesse modo), contêiner com `map-simple-mode` e o fundo
   liso do CSS. `mapa-simples.tsx` desenha a silhueta do Brasil e os 34 DSEIs (pane
   `agsus-mapa-simples`, abaixo das Terras Indígenas) com o número no meio.
-- Legenda aberta com "Colorir por" (`% preenchidas`, `Vagas ociosas`, `Cor do DSEI`, lembrado em
+- Legenda com "Colorir por" (`% preenchidas`, `Vagas ociosas`, `Cor do DSEI`, lembrado em
   `agsus_mapa_simples_colorir_v1`) e o interruptor "Sedes e CASAIs" (desligados de início).
 - As Terras Indígenas desligam ao entrar, sem mudar a preferência guardada, e voltam ao sair; a
   regra mora na camada (`indigenous-territories-layer.ts`, que segue o aviso do seletor).

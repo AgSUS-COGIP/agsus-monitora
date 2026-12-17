@@ -22,6 +22,7 @@ import {
 } from "../../lib/aprovados/anexos-do-candidato.ts";
 import {
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   STATUS_DO_CANDIDATO,
   alteracaoJudicial,
   canDesfazerAlteracaoSubJudice,
@@ -359,8 +360,17 @@ export function ModalDeStatus({
                 id="approvedOutraListaHint"
                 className="approved-field-hint"
               >
-                Não conta nos contratados nem ocupa vaga desta lista. Matrícula
-                opcional: a da contratação pela outra linha.
+                Só para a pessoa repetida neste edital, já contratada pela outra
+                linha: sai da fila. Matrícula opcional.
+              </small>
+            ) : null}
+            {status === STATUS_CONTRATADO_EM_OUTRO_EDITAL ? (
+              <small
+                id="approvedOutroEditalHint"
+                className="approved-field-hint"
+              >
+                Continua na fila e pode ser chamado; se recusar, marque
+                Desistente. Matrícula opcional.
               </small>
             ) : null}
           </div>

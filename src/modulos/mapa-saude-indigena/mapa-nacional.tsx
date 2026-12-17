@@ -27,7 +27,7 @@ import {
 } from "../../lib/mapas/mapa-saude-indigena/chaves.ts";
 import { EVENTO_DAS_TERRAS } from "../../modules/indigenous-territories-layer.ts";
 import { classes } from "../../ui/index.ts";
-import { LegendaFlutuante, LegendaNacional } from "./legenda.tsx";
+import { LegendaDoMapa, LegendaNacional } from "./legenda.tsx";
 import {
   indicadoresDosDseis,
   numeroDoDseiDoMapa,
@@ -274,7 +274,7 @@ export function MapaNacional({
     O "Mapa DSEIs" (terceiro botão do seletor do fundo): os 34 DSEIs
     chapados e numerados, coloridos pelos números desta mesma lista.
   */
-  const simples = usarModoDoFundo(mapa) === MODO_SIMPLES;
+  const simples = usarModoDoFundo(mapa, idDoMapa) === MODO_SIMPLES;
   const [colorirPor, definirColorirPor] = usarColorirPor();
   // A ordem da lista: padrão por fundo até a pessoa escolher (ordem-da-lista.tsx).
   const [ordem, definirOrdem] = usarOrdemDosTerritorios(simples);
@@ -583,16 +583,16 @@ export function MapaNacional({
           idDoMapa={idDoMapa}
           rotulo="Mapa do Brasil com processos seletivos por DSEI e CASAIs nacionais"
         >
-          {mapa && simples ? (
-            <LegendaFlutuante abertaDeInicio>
+          {L && simples ? (
+            <LegendaDoMapa>
               <LegendaDoMapaSimples
                 pintura={pintura}
                 aoColorir={definirColorirPor}
                 mostrarPontos={mostrarPontos}
                 aoMostrarPontos={definirMostrarPontos}
               />
-            </LegendaFlutuante>
-          ) : mapa ? (
+            </LegendaDoMapa>
+          ) : L ? (
             <LegendaNacional mapa={mapa} temAbrangencia={temAbrangencia} />
           ) : null}
         </MolduraDoMapa>

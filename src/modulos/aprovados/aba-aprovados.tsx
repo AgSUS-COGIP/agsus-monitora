@@ -16,6 +16,7 @@ import {
 import {
   OPCOES_DO_FILTRO_DE_STATUS,
   STATUS_CONTRATADO_EM_OUTRA_LISTA,
+  STATUS_CONTRATADO_EM_OUTRO_EDITAL,
   STATUS_CONVOCADO,
   filterApprovedCandidates,
   nomeDosCandidatosFiltrados,
@@ -268,10 +269,19 @@ const LinhaDoAprovado = memo(function LinhaDoAprovado({
         <NomeDoCandidato candidato={row} aoAbrir={estado.abrirCandidato} />
       </td>
       <td data-coluna="vaga">{text(row.codigo_vaga) || "-"}</td>
-      <td data-coluna="cargo" title={text(row.cargo) || undefined}>
+      <td
+        data-coluna="cargo"
+        data-cartao="inteiro"
+        title={text(row.cargo) || undefined}
+      >
         {cargoDaVaga(row.cargo) || "-"}
       </td>
-      <td data-coluna="lotacao">{localidadeDoCargo(row.cargo) || "-"}</td>
+      <td
+        data-coluna="lotacao"
+        data-cartao={localidadeDoCargo(row.cargo) ? undefined : "fora"}
+      >
+        {localidadeDoCargo(row.cargo) || "-"}
+      </td>
       <td data-coluna="edital">
         {text(row.edital) || "-"}
         {text(row.unidade) ? (
@@ -446,6 +456,66 @@ export function AbaAprovados({
       role="tabpanel"
       aria-labelledby="approvedTabAprovados"
     >
+      <PainelDeFiltros
+        ativo={ativa}
+        tour="aprovados-filtros"
+        idDoTitulo="approvedFiltrosTitulo"
+        className="approved-filters"
+        quantos={quantos}
+        podeLimpar={quantos > 0 || Boolean(busca)}
+        aoLimpar={aoLimparFiltros}
+      >
+        <div className="ui-grade-de-campos">
+          <Campo rotulo="Edital" idDoControle="approvedFilterEdital">
+            <MultiSelectBusca
+              id="approvedFilterEdital"
+              placeholder="Todos os editais"
+              opcoes={opcoes.editais}
+              selecionados={filtros.editalId}
+              aoMudar={(valores) => aoMudarFiltro("editalId", valores)}
+            />
+          </Campo>
+          {opcoes.localidades.length ? (
+            <Campo rotulo="Localidade" idDoControle="approvedFilterLocalidade">
+              <MultiSelectBusca
+                id="approvedFilterLocalidade"
+                placeholder="Todas as localidades"
+                opcoes={opcoes.localidades}
+                selecionados={filtros.localidade}
+                aoMudar={(valores) => aoMudarFiltro("localidade", valores)}
+              />
+            </Campo>
+          ) : null}
+          <Campo rotulo="Cargo" idDoControle="approvedFilterCargo">
+            <MultiSelectBusca
+              id="approvedFilterCargo"
+              placeholder="Todos os cargos"
+              opcoes={opcoes.cargos}
+              selecionados={filtros.cargo}
+              aoMudar={(valores) => aoMudarFiltro("cargo", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Modalidade" idDoControle="approvedFilterModalidade">
+            <MultiSelectBusca
+              id="approvedFilterModalidade"
+              placeholder="Todas as modalidades"
+              opcoes={opcoes.modalidades}
+              selecionados={filtros.modalidade}
+              aoMudar={(valores) => aoMudarFiltro("modalidade", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Situação" idDoControle="approvedFilterStatus">
+            <MultiSelectBusca
+              id="approvedFilterStatus"
+              placeholder="Todas as situações"
+              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
+              selecionados={filtros.status}
+              aoMudar={(valores) => aoMudarFiltro("status", valores)}
+            />
+          </Campo>
+        </div>
+      </PainelDeFiltros>
+
       <GradeDeKpis
         tour="aprovados-kpis"
         className="approved-kpis"
@@ -517,66 +587,16 @@ export function AbaAprovados({
           resumo.contratadoEmOutraLista,
           STATUS_CONTRATADO_EM_OUTRA_LISTA,
         )}
+        {kpi(
+          "approvedKpiContratadoEmOutroEdital",
+          "contratado-em-outro-edital",
+          "neutro",
+          "fa-id-card",
+          "Contratados em outro edital",
+          resumo.contratadoEmOutroEdital,
+          STATUS_CONTRATADO_EM_OUTRO_EDITAL,
+        )}
       </GradeDeKpis>
-
-      <PainelDeFiltros
-        tour="aprovados-filtros"
-        idDoTitulo="approvedFiltrosTitulo"
-        className="approved-filters"
-        quantos={quantos}
-        podeLimpar={quantos > 0 || Boolean(busca)}
-        aoLimpar={aoLimparFiltros}
-      >
-        <div className="ui-grade-de-campos">
-          <Campo rotulo="Edital" idDoControle="approvedFilterEdital">
-            <MultiSelectBusca
-              id="approvedFilterEdital"
-              placeholder="Todos os editais"
-              opcoes={opcoes.editais}
-              selecionados={filtros.editalId}
-              aoMudar={(valores) => aoMudarFiltro("editalId", valores)}
-            />
-          </Campo>
-          {opcoes.localidades.length ? (
-            <Campo rotulo="Localidade" idDoControle="approvedFilterLocalidade">
-              <MultiSelectBusca
-                id="approvedFilterLocalidade"
-                placeholder="Todas as localidades"
-                opcoes={opcoes.localidades}
-                selecionados={filtros.localidade}
-                aoMudar={(valores) => aoMudarFiltro("localidade", valores)}
-              />
-            </Campo>
-          ) : null}
-          <Campo rotulo="Cargo" idDoControle="approvedFilterCargo">
-            <MultiSelectBusca
-              id="approvedFilterCargo"
-              placeholder="Todos os cargos"
-              opcoes={opcoes.cargos}
-              selecionados={filtros.cargo}
-              aoMudar={(valores) => aoMudarFiltro("cargo", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Modalidade" idDoControle="approvedFilterModalidade">
-            <MultiSelectBusca
-              id="approvedFilterModalidade"
-              placeholder="Todas as modalidades"
-              opcoes={opcoes.modalidades}
-              selecionados={filtros.modalidade}
-              aoMudar={(valores) => aoMudarFiltro("modalidade", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Situação" idDoControle="approvedFilterStatus">
-            <MultiSelectBusca
-              id="approvedFilterStatus"
-              placeholder="Todas as situações"
-              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
-              selecionados={filtros.status}
-              aoMudar={(valores) => aoMudarFiltro("status", valores)}
-            />
-          </Campo>
-        </div>
-      </PainelDeFiltros>
 
       {filtros.candidatos?.length ? (
         <p className="approved-filtro-do-aviso" data-filtro-do-aviso>
@@ -647,7 +667,7 @@ export function AbaAprovados({
         idDoTitulo="approvedTabelaTitulo"
         titulo="Candidatos aprovados"
         className="approved-page-card"
-        classeDaTabela="approved-table"
+        classeDaTabela="approved-table cartao-compacto"
         idDoCorpo="approvedRows"
         busca={{
           placeholder: BUSCAR_NESTA_TABELA,

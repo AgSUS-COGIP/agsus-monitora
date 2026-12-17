@@ -25,6 +25,11 @@ import { retratoParaDocumento } from "./dados-dos-documentos.ts";
 
   A escolha fica na regra do edital (regra.documento.colunas[chave], a lista
   ordenada dos códigos); sem a chave, o padrão.
+
+  Os documentos da Lista de aprovados (chaves APROVADOS e CONVOCADOS,
+  lib/aprovados/documentos/) usam as mesmas regras, com colunas próprias:
+    APROVADOS   CLASSIFICAÇÃO | NOME | MODALIDADE | NOTA FINAL | SITUAÇÃO
+    CONVOCADOS  Nº | NOME | VAGA | MODALIDADE | CLASSIFICAÇÃO | DATA LIMITE
 */
 import { PARCIAIS_DA_DOCUMENTAL } from "./catalogo.ts";
 
@@ -35,6 +40,11 @@ const PREFIXO_DA_PARCIAL = "PARCIAL_";
 const OBRIGATORIAS = new Set(["CLASSIFICACAO", "NOME", "JUSTIFICATIVA"]);
 const NO_FIM = new Set(["JUSTIFICATIVA"]);
 const SEM_MODALIDADE_NO_PADRAO = new Set(["ENTREVISTA", "PROVISORIA", "LOTE"]);
+/* Cabeçalhos em caixa alta, como nas publicações do resultado final. */
+const CAIXA_ALTA = new Set(["FINAL", "APROVADOS", "CONVOCADOS"]);
+
+/** Classificação, Nome e Justificativa não saem do documento. */
+export const colunaObrigatoria = (id: string) => OBRIGATORIAS.has(id);
 
 /** "PARCIAL_FORMACAO" ← "FORMACAO". */
 export const colunaDaParcial = (codigo: string) =>
@@ -62,6 +72,17 @@ function partesDaChave(chave: unknown) {
 export function colunasPadrao(chave: unknown) {
   const { tipo, eliminados } = partesDaChave(chave);
   if (tipo === "CONVOCACAO") return null;
+  if (tipo === "APROVADOS")
+    return ["CLASSIFICACAO", "NOME", "MODALIDADE", "NOTA", "SITUACAO"];
+  if (tipo === "CONVOCADOS")
+    return [
+      "NUMERO",
+      "NOME",
+      "VAGA",
+      "MODALIDADE",
+      "CLASSIFICACAO",
+      "DATA_LIMITE",
+    ];
   if (eliminados) return ["NOME", "NOTA", "JUSTIFICATIVA"];
   return SEM_MODALIDADE_NO_PADRAO.has(tipo)
     ? ["CLASSIFICACAO", "NOME", "NOTA"]
@@ -72,12 +93,12 @@ export function colunasPadrao(chave: unknown) {
 export function rotuloDaColuna(id: string, tipo: string, eliminados = false) {
   const parcial = parcialDaColuna(id);
   if (parcial) return rotuloDaParcial(parcial);
-  const caixaAlta = tipo === "FINAL" && !eliminados;
+  const caixaAlta = CAIXA_ALTA.has(tipo) && !eliminados;
   switch (id) {
     case "CLASSIFICACAO":
       return caixaAlta ? "CLASSIFICAÇÃO" : "Classificação";
     case "NOME":
-      return !eliminados && (tipo === "FINAL" || tipo === "ENTREVISTA")
+      return !eliminados && (caixaAlta || tipo === "ENTREVISTA")
         ? "NOME"
         : "Nome";
     case "MODALIDADE":
@@ -97,6 +118,12 @@ export function rotuloDaColuna(id: string, tipo: string, eliminados = false) {
       return caixaAlta ? "NOTA DA ENTREVISTA" : "Nota da entrevista";
     case "JUSTIFICATIVA":
       return "Justificativa";
+    case "NUMERO":
+      return "Nº";
+    case "VAGA":
+      return "VAGA";
+    case "DATA_LIMITE":
+      return "DATA LIMITE";
     default:
       return id;
   }

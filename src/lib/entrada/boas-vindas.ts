@@ -40,8 +40,10 @@ export function chaveDoDia(data: Date = new Date()): string {
 }
 
 /**
- * Próxima etapa da área e total de editais com etapa nos `dias` dias (7: de hoje a
- * hoje + 6, decisão de 11/11/2026; antes contava 8), com o dia
+ * Editais com etapa hoje (a que está em andamento, `cronograma_atividade_atual`),
+ * próxima etapa da área (a que começa depois de hoje: é o que o banco manda) e
+ * total de editais com etapa nos `dias` dias (7: de hoje a hoje + 6, contando
+ * a de hoje; decisão de 11/11/2026, antes contava 8), com o dia
  * de Brasília (como a tabela e o cronograma, não o relógio do computador) e
  * sem os editais cancelados (a etapa deles não vai acontecer).
  */
@@ -55,17 +57,23 @@ export function resumirEtapasDosEditais(
   const editais = (Array.isArray(linhas) ? linhas : []) as ({
     cronograma_proxima_data?: unknown;
     cronograma_proxima_atividade?: unknown;
+    cronograma_atividade_atual?: unknown;
     edital?: unknown;
     status?: unknown;
   } | null)[];
+  let noDia = 0;
   let naSemana = 0;
   let proxima: { data: string; atividade: string; edital: string } | null =
     null;
   for (const linha of editais) {
     if (!linha || /^cancelad/i.test(texto(linha.status))) continue;
     const data = texto(linha.cronograma_proxima_data).slice(0, 10);
-    if (!dataPlausivel(data) || data < inicio) continue;
-    if (data <= fim) naSemana++;
+    const temProxima = dataPlausivel(data) && data >= inicio;
+    const temHoje =
+      Boolean(texto(linha.cronograma_atividade_atual)) || data === inicio;
+    if (temHoje) noDia++;
+    if (temHoje || (temProxima && data <= fim)) naSemana++;
+    if (!temProxima) continue;
     if (!proxima || data < proxima.data) {
       proxima = {
         data,
@@ -74,7 +82,14 @@ export function resumirEtapasDosEditais(
       };
     }
   }
-  return { naSemana, proxima };
+  return { hoje: noDia, naSemana, proxima };
+}
+
+/** "5 editais têm etapa hoje." ou vazio. */
+export function resumoDeHoje(quantidade: number): string {
+  if (!quantidade) return "";
+  if (quantidade === 1) return "1 edital tem etapa hoje.";
+  return `${quantidade.toLocaleString("pt-BR")} editais têm etapa hoje.`;
 }
 
 export function resumoDoDia(quantidade: number): string {
