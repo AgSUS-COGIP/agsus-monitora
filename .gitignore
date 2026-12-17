@@ -25,3 +25,6 @@ supabase/.temp/
 
 # SQL montado para um Supabase novo (npm run db:banco-novo)
 supabase/banco-novo/estrutura-completa.sql
+
+# Cópia anônima do banco (scripts/gerar-copia-anonima.mjs)
+/copia-anonima/

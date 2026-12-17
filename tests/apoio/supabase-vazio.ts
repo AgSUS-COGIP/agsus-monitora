@@ -19,7 +19,9 @@ export async function supabaseVazio(): Promise<PGlite> {
     grant usage on schema public to anon, authenticated, service_role;
     create schema auth;
     create table auth.users (
-      id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb,
+      instance_id uuid, id uuid primary key, aud text, role text, email text,
+      confirmation_token text, recovery_token text, email_change_token_new text, email_change text,
+      raw_user_meta_data jsonb, raw_app_meta_data jsonb,
       last_sign_in_at timestamptz, created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
