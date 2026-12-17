@@ -47,7 +47,7 @@ npm start            # serve o dist/ existente (node server/servidor.ts)
 docker compose up --build -d   # PORTA=... muda a porta na máquina
 ```
 
-Variáveis: `HOST` (padrão `127.0.0.1`; o container usa `0.0.0.0`), `PORT` (padrão `8000`) `DIST`
+Variáveis: `HOST` (padrão `127.0.0.1`; o container usa `0.0.0.0`), `PORT` (padrão `8000`), `DIST`
 (padrão `dist`), `DIST_API` (padrão `dist-api`) e `ANEXOS_URL`.
 
 ## TypeScript sem compilação
