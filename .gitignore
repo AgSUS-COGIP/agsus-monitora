@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 dist/
+dist-api/
 .npm-cache/
 
 # Artefatos das corridas do Playwright

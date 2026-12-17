@@ -3,6 +3,7 @@
 .env.*
 node_modules
 dist
+dist-api
 .cache
 test-results
 playwright-report

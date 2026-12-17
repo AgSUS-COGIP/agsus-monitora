@@ -1,12 +1,31 @@
+# As variáveis vêm do `.env` da raiz (fora do Git). As VITE_* entram no build e vão para o
+# navegador; as outras só existem no servidor e nunca levam o prefixo VITE_.
 services:
   monitora:
     build:
       context: .
-      # As variáveis VITE_* entram no build (vão para o navegador). Vêm do `.env` da raiz.
+      target: runtime
       args:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    environment:
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      EDITAIS_API_CHAVE: ${EDITAIS_API_CHAVE:-}
+      SIGEPSI_API_TOKEN: ${SIGEPSI_API_TOKEN:-}
+      ANEXOS_URL: http://anexos:8001
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${PORTA:-8000}:8000"
+    restart: unless-stopped
+
+  # Só a rede do compose alcança: a porta não é publicada.
+  anexos:
+    build:
+      context: .
+      target: anexos
+    environment:
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
     restart: unless-stopped
