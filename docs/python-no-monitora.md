@@ -185,6 +185,11 @@ Limites conhecidos (a acertar com os dados reais, depois do ensaio):
 - Job: `scripts/paineis/pacotes.py` (`--seco` só monta e resume; `--caches`). Lê `paineis_ler_pendentes`
   e `paineis_ler_fontes` e grava por `paineis_gravar_pacote` (as três só service_role; a de gravação só
   valida o formato, nunca troca um pacote mais novo e apaga só as marcas que a leitura viu).
+- Análises, só o que mudou (`20261217230000`): na Saúde Indígena, 96% do pacote (7,8 de 8,1 MB em
+  17/12/2026) são os editais inativos, que quase nunca mudam. O job manda essa parte com `linhas_md5` no
+  lugar de `linhas`; igual ao guardado, o banco não regrava as linhas. Diferente, não grava nada e responde
+  `faltam`, e o job manda o pacote inteiro. O limite da `service_role` é de 30 s por comando; antes, a
+  gravação chegou a 25,6 s e estourou em 15/12 e 17/12/2026.
 - Quando roda: pedido pela rodada do pg_cron dos pacotes (`.github/workflows/pacotes-dos-paineis.yml`,
   chave **Pacotes dos painéis**); o banco monta como antes na reserva ([agenda-dos-robos.md](agenda-dos-robos.md)).
 - Testes: `tests/python/test_pacotes_dos_paineis.py`, com o caso dourado
