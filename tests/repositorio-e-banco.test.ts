@@ -49,6 +49,15 @@ import {
   lerCabecalho,
   lerRepositorio,
 } from "../scripts/checar-links-da-biblioteca.mjs";
+import {
+  converterLinks,
+  gerarVersaoLimpa,
+  linksQuebrados,
+  tirarComandos,
+  tirarTestes,
+  tituloDaNota,
+} from "../scripts/versao-limpa/gerar.mjs";
+import * as regrasDaVersaoLimpa from "../scripts/versao-limpa/regras.mjs";
 import { PGlite } from "@electric-sql/pglite";
 import { moldeDeBanco } from "./apoio/molde-de-banco.ts";
 import { execFileSync } from "node:child_process";
@@ -4305,5 +4314,125 @@ bloco("nome-do-responsavel-sem-cadastro", () => {
     // E a migration pode voltar: a guarda reconhece o corpo de antes.
     await db.exec(sql("migrations"));
     expect(await nomear(db, "MARIA TESTE")).toBe("Maria Teste");
+  });
+});
+
+bloco("versao-limpa-do-gitlab", () => {
+  /*
+  A versão que vai para o GitLab da AgSUS (scripts/gerar-versao-limpa.mjs): mesmo código, sem
+  os arquivos de uso interno. O último teste gera a versão deste repositório inteiro: falha
+  quando uma nota nova cita arquivo que não vai ou quando uma regra perde o trecho que trocava.
+*/
+  const notas = new Map([["css", { titulo: "CSS", area: "front" }]]);
+
+  it("o título da nota vira o texto do link", () => {
+    expect(tituloDaNota("# Módulo: Acessos, perfis e permissões\n")).toBe(
+      "Acessos, perfis e permissões",
+    );
+    expect(tituloDaNota("# Planilhas: catálogo e cargas\n")).toBe(
+      "Planilhas: catálogo e cargas",
+    );
+    expect(
+      tituloDaNota("# Classificação por dentro: banco, contratos e testes\n"),
+    ).toBe("Classificação por dentro");
+    expect(tituloDaNota("# Dados pessoais (LGPD)\n")).toBe("Dados pessoais");
+  });
+
+  it("[[nota]] vira link no Markdown e caminho no código; nome desconhecido fica", () => {
+    expect(converterLinks("Veja [[css]].", "src/ui/README.md", notas)).toBe(
+      "Veja [CSS](../../docs/biblioteca/css.md).",
+    );
+    expect(converterLinks("[[css|estilo]]", "README.md", notas)).toBe(
+      "[estilo](docs/biblioteca/css.md)",
+    );
+    expect(converterLinks("// [[css]]", "src/a.ts", notas)).toBe(
+      "// docs/biblioteca/css.md",
+    );
+    expect(converterLinks("[[sumiu]]", "README.md", notas)).toBe("[[sumiu]]");
+  });
+
+  it("tira o teste pelo nome e o import do que não vai; nome que sumiu é erro", () => {
+    const fonte = [
+      'import { a } from "../scripts/interno.mjs";',
+      'import { b } from "../src/b.ts";',
+      'bloco("fica", () => { it.each([1])("sai %s", () => {}); it("outro", () => b); });',
+      'bloco("sai inteiro", () => a);',
+      "",
+    ].join("\n");
+    const limpo = tirarTestes(
+      fonte,
+      "tests/x.test.ts",
+      ["sai %s", "sai inteiro"],
+      (alvo: string) => alvo === "scripts/interno.mjs",
+    );
+    expect(limpo).not.toMatch(/interno|sai/);
+    expect(limpo).toContain('it("outro"');
+    expect(() => tirarTestes(fonte, "tests/x.test.ts", ["nada"])).toThrow(
+      /nada/,
+    );
+  });
+
+  it("tira o comando do package.json também de dentro dos outros", () => {
+    const pacote = JSON.stringify({
+      scripts: { tudo: "npm run a && npm run b && npm run ab", a: "x", b: "y" },
+    });
+    expect(JSON.parse(tirarComandos(pacote, ["a"])).scripts).toEqual({
+      tudo: "npm run b && npm run ab",
+      b: "y",
+    });
+  });
+
+  it("acusa link que não chega a lugar nenhum, fora de bloco de código", () => {
+    const existe = (alvo: string) => alvo === "docs/a.md";
+    expect(
+      linksQuebrados(
+        "[a](a.md#x) [b](b.md) [c](https://x.y) `[d](d.md)`",
+        "docs/i.md",
+        existe,
+      ),
+    ).toEqual(["docs/i.md → b.md"]);
+  });
+
+  it("a versão limpa deste repositório sai inteira, com o código idêntico", () => {
+    const origem = new Map(
+      execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+        .split("\0")
+        .filter((caminho) => caminho && fs.existsSync(caminho))
+        .map((caminho) => [caminho, readFileSync(caminho)] as const),
+    );
+    const modelos = new Map(
+      Object.keys(regrasDaVersaoLimpa.MODELOS).map(
+        (nome) =>
+          [
+            nome,
+            readFileSync(`scripts/versao-limpa/modelos/${nome}`, "utf8"),
+          ] as const,
+      ),
+    );
+    const saida: Map<string, Buffer> = gerarVersaoLimpa(
+      origem,
+      modelos,
+      regrasDaVersaoLimpa,
+    );
+    const nomes = [...saida.keys()];
+    expect(
+      nomes.filter((n) => /(^|\/)\.(claude|obsidian|github)\//.test(n)),
+    ).toEqual([]);
+    expect(nomes).toContain("CONTRIBUTING.md");
+    expect(nomes).toContain("src/lib/README.md");
+    // Fora comentário que cita nota ou documento, o código do sistema não muda.
+    const mudou = nomes.filter(
+      (n) =>
+        /^(src|api|server|python)\/.*\.(tsx?|js|css|py)$/.test(n) &&
+        !saida.get(n)?.equals(origem.get(n) ?? Buffer.alloc(0)),
+    );
+    const semCitacao = (texto: string) =>
+      texto
+        .replace(/\[\[([a-z0-9-]+)\]\]/g, "docs/biblioteca/$1.md")
+        .replace(/CLAUDE\.md/g, "README.md");
+    for (const n of mudou)
+      expect(saida.get(n)?.toString(), n).toBe(
+        semCitacao(origem.get(n)?.toString() ?? ""),
+      );
   });
 });
