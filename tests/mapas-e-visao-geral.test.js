@@ -56,8 +56,8 @@ import {
   funaiEstudoUrl,
   tooltipDaTerraEmEstudo,
 } from "../src/modules/indigenous-territories-layer.ts";
+import { aplicarCoordenada } from "../src/lib/mapas/aplicar-coordenada.ts";
 import {
-  aplicarCoordenada,
   filaDeCoordenadasDosProjetos,
   gravidadeDoLugar,
   pontosEditaveisDosProjetos,
