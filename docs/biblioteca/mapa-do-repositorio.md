@@ -30,7 +30,7 @@ supabase/               migrations/, rollback/, ensaios/, tests/ e o retrato esq
 apps-script/            código das planilhas de análises (colado no Google; apps-script/LEIA-ME.md)
 public/                 copiado para o site: assets/ e data/ (JSON GERADO por scripts/)
 tests/                  Vitest (um *.test.ts/*.test.js por assunto, em blocos), Playwright e pytest
-server/servidor.ts      servidor web (TypeScript, Node 24, sem dependências)
+server/                 servidor web (TypeScript, Node 24, sem dependências), rotas /api e leitor de anexos (Python)
 prototipos/             protótipos estáticos (ex.: parecer em blocos)
 docs/                   biblioteca, documentos longos de referência e base de conhecimento da AYA
 .github/workflows/      CI e robôs

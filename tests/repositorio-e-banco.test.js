@@ -52,6 +52,7 @@ import { ESLint } from "eslint";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
 import { gunzipSync } from "node:zlib";
+import { load as carregarYaml } from "js-yaml";
 import {
   caminhoDoEstatico,
   criarServidor,
@@ -3711,5 +3712,57 @@ bloco("verificadores-de-contrato", () => {
       expect(ignorados).toMatch(/^\.env\.\*$/m);
       expect(ignorados).toMatch(/^!\.env\.example$/m);
     });
+  });
+});
+
+bloco("robos-no-gitlab", () => {
+  /*
+  O `.gitlab-ci.yml` é a versão GitLab dos robôs do GitHub Actions. Dois robôs ligados
+  leriam a Empregare ao mesmo tempo: aqui todo robô exige ROBOS_LIGADOS.
+*/
+  const ci = carregarYaml(readFileSync(".gitlab-ci.yml", "utf8"));
+  const doGithub = readdirSync(".github/workflows")
+    .map((arquivo) => arquivo.replace(/\.yml$/, ""))
+    .filter((nome) => !["build-and-smoke", "fumaca-do-site"].includes(nome));
+  const script = (nome) => ci[nome].script.join("\n");
+
+  it.each(doGithub)("%s existe e só roda ligado e pedido pelo nome", (nome) => {
+    const regras = ci[nome].rules.map((regra) => regra.if);
+    expect(regras).toHaveLength(1);
+    expect(regras[0]).toContain('$ROBOS_LIGADOS == "sim"');
+    expect(regras[0]).toContain(`$ROBO == "${nome}"`);
+    expect(ci[nome].resource_group).toBeTruthy();
+  });
+
+  it.each(doGithub)("%s roda os mesmos programas do GitHub", (nome) => {
+    const programas = (texto) =>
+      new Set(texto.match(/scripts\/[\w/-]+\.(?:py|mjs)/g) ?? []);
+    const texto = readFileSync(`.github/workflows/${nome}.yml`, "utf8");
+    const aqui = programas(script(nome));
+    for (const programa of programas(texto.slice(texto.indexOf("jobs:"))))
+      expect(aqui, programa).toContain(programa);
+    for (const programa of aqui) expect(existsSync(programa)).toBe(true);
+  });
+
+  it("nenhum job roda robô sem a trava, e o e-mail tem a própria", () => {
+    const soltos = Object.entries(ci).filter(
+      ([nome, job]) =>
+        !nome.startsWith(".") &&
+        job?.script &&
+        /scripts\/.*\.(py|mjs)/.test(job.script.join("\n")) &&
+        !job.rules.every((regra) => regra.if.includes("$ROBOS_LIGADOS")),
+    );
+    expect(soltos).toEqual([]);
+    expect(ci["envios-de-convocacao"].rules[0].if).toContain(
+      '$EMAILS_LIGADOS == "sim"',
+    );
+  });
+
+  it("não liga robô nem traz segredo no arquivo", () => {
+    const texto = readFileSync(".gitlab-ci.yml", "utf8").replace(/^#.*$/gm, "");
+    expect(texto).not.toMatch(/(ROBOS|EMAILS)_LIGADOS:/);
+    expect(texto).not.toMatch(
+      /(SENHA|SERVICE_ROLE_KEY|SERVICE_ACCOUNT_JSON|PASSWORD):/,
+    );
   });
 });
