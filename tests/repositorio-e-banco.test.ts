@@ -4088,6 +4088,23 @@ bloco("copia-anonima", () => {
     expect(conferir(NOME)).toBe("nome");
   });
 
+  it("coluna obrigatória que aponta para outra tabela tem a outra tabela na cópia", async () => {
+    const { rows } = await origem.query<{ de: string; para: string }>(`
+      select distinct n.nspname || '.' || t.relname as de, np.nspname || '.' || p.relname as para
+        from pg_constraint c
+        join pg_class t on t.oid = c.conrelid join pg_namespace n on n.oid = t.relnamespace
+        join pg_class p on p.oid = c.confrelid join pg_namespace np on np.oid = p.relnamespace
+        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey) and a.attnotnull
+       where c.contype = 'f' and n.nspname in ('public', 'private')`);
+    expect(rows.length).toBeGreaterThan(50);
+    expect(
+      rows.filter(
+        ({ de, para }) =>
+          LEVA.includes(de) && !LEVA.includes(para) && !/^auth\./.test(para),
+      ),
+    ).toEqual([]);
+  });
+
   it("a data de nascimento nunca sai igual, nem por sorteio", () => {
     const colunas = [
       { nome: "DT_NASCIMENTO", tipo: "date", limite: null, gerada: false },

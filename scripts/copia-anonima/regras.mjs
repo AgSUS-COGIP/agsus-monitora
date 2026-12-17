@@ -89,6 +89,9 @@ export const LEVA = [
   "public.RL_REGRA_CRITERIO_DESEMPATE",
   "public.TB_REGRA_AGENDA_ENTREVISTA",
   "public.TH_REGRA_AGENDA_ENTREVISTA",
+  // Rodadas dos robôs que os inscritos e a pré-classificação citam (chave estrangeira)
+  "public.TL_SYNC_EMPREGARE",
+  "public.TL_PRE_CLASSIFICACAO",
   // Candidatos
   "public.TB_ANALISE_CURRICULAR",
   "public.TB_EMPREGARE_VAGA",
