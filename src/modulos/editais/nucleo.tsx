@@ -24,7 +24,7 @@ import {
   semTreinamento,
 } from "../../lib/editais/edital-de-treinamento.ts";
 import { SeloDeTreinamento } from "../../componentes/selo-de-treinamento.tsx";
-import { formatarDataHora } from "../../lib/cronograma/cronograma-do-edital.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import {
   alertaDoTipo,
   filtrarEditais,
@@ -221,7 +221,7 @@ function textoDoStatus(nucleo: EstadoDoNucleo, carregado: boolean) {
       ? "Alertas indisponíveis"
       : "Carregando dados…";
   if (nucleo.atualizandoResumo) return "Atualizando…";
-  return `Atualizado em ${formatarDataHora(nucleo.carregadoEm)}`;
+  return textoDaAtualizacao({ em: nucleo.carregadoEm });
 }
 
 function LinhaDoEdital({

@@ -18,10 +18,7 @@ import type {
   CelulaParaExportar,
   TabelaParaExportar,
 } from "../base/exportacao-da-tabela.ts";
-import {
-  dataHoraBR,
-  normalizarBusca,
-} from "../entrevistas/entrevistas-do-painel.ts";
+import { normalizarBusca } from "../entrevistas/entrevistas-do-painel.ts";
 import { formatNumberBR } from "../base/formatters";
 import { tipoDaObservacao } from "./observacao-da-selecao.ts";
 
@@ -35,7 +32,6 @@ import type {
   OpcoesDosFiltros,
   VagaDaSelecao,
 } from "../../modulos/selecao/tipos.ts";
-export { dataHoraBR };
 
 /** JSON externo só é lido após verificar que é um objeto. */
 function registro(valor: unknown): Record<string, unknown> {

@@ -15,15 +15,14 @@ import { obterDadosDoMonitoramento } from "../../componentes/dados-do-monitorame
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import {
   calcularIndicadores,
-  dataHoraBR,
   FILTROS_VAZIOS,
   filtrarVagas,
   observacoesDoRecorte,
   opcoesDosFiltros,
 } from "../../lib/selecao/selecao-do-painel.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
-import { Aviso } from "../../ui/index.ts";
-import { textoDaConferencia } from "../../lib/conferencias/texto-da-conferencia.ts";
+import { Aviso, Tela } from "../../ui/index.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { criarEstadoDaSelecao, MENSAGEM_SEM_ACESSO } from "./estado.ts";
 import {
   ativosDoRecorte,
@@ -70,10 +69,7 @@ function textoDoStatus(e: SnapshotDaSelecao) {
   if (!e.carregado) return "Carregando dados…";
   if (e.atualizando) return "Atualizando…";
   if (e.copiaDe) return rotuloDaCopia(e.copiaDe);
-  return (
-    textoDaConferencia({ conferidoEm: e.dados?.ultimaCarga?.em }) ||
-    `Atualizado em ${dataHoraBR(e.carregadoEm)}`
-  );
+  return textoDaAtualizacao({ em: e.dados?.ultimaCarga?.em || e.carregadoEm });
 }
 
 /*
@@ -147,7 +143,7 @@ function TelaDaArea({
   const recarregar = () => void estado.carregar(area);
 
   return (
-    <div className="ui-tela selecao-tela">
+    <Tela className="selecao-tela">
       <Topo
         status={textoDoStatus(e)}
         aoAtualizar={recarregar}
@@ -223,7 +219,7 @@ function TelaDaArea({
           />
         </>
       )}
-    </div>
+    </Tela>
   );
 }
 

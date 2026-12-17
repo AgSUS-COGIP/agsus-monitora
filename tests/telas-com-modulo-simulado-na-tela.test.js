@@ -29,6 +29,9 @@ import {
   escolher,
   esperar,
   teclar,
+  abrirFiltros,
+  filtrosDaTela,
+  filtrosNoTopo,
 } from "./componentes/interacoes.ts";
 import { montarTela, desenharNoTeste } from "./montar-tela.ts";
 import { proximoEstado } from "../src/lib/recursos/resposta-do-recurso.ts";
@@ -453,7 +456,7 @@ bloco("modulos/analises", async () => {
         [...topo.querySelectorAll("button:not([data-acao='mais-acoes'])")].map(
           (b) => b.textContent.trim(),
         ),
-      ).toEqual(["Atualizar", "Exportar em Excel"]);
+      ).toEqual(["Filtros", "Atualizar", "Exportar em Excel"]);
       expect(document.querySelectorAll(".status-discreto")).toHaveLength(1);
       for (const texto of [
         "Somente consulta",
@@ -536,15 +539,35 @@ bloco("modulos/analises", async () => {
   });
 
   describe("filtros", () => {
+    it("os filtros ficam no painel que o botão do topo abre, sem faltar nenhum", async () => {
+      await montar(supabaseFalso());
+      const { painel, rotulos } = filtrosDaTela(secao);
+      expect(rotulos).toEqual([
+        "Situação do processo",
+        "Unidade",
+        "Edital",
+        "Código da vaga",
+        "Status",
+        "Responsável",
+        "Categoria",
+        "Modalidade de concorrência",
+        "Validação da janela",
+        "Data da análise: de",
+        "Data da análise: até",
+        "Buscar em toda a página",
+      ]);
+      expect(painel.hidden).toBe(true);
+      await abrirFiltros(secao);
+      expect(painel.hidden).toBe(false);
+    });
+
     it("seleção múltipla em cascata, chip que tira, resumo e Limpar tudo", async () => {
       await montar(supabaseFalso());
-      const resumo = () =>
-        secao.querySelector(".ui-filtros-resumo").textContent;
-      expect(resumo()).toContain("Ativo · nenhum filtro adicional");
+      expect(filtrosNoTopo(secao)).toBe("Filtros");
 
       await marcarNoFiltro("unidade", "DSEI Xingu");
       expect(candidatos()).toEqual(["Bruno Lima", "Clara Souza"]);
-      expect(resumo()).toContain("Ativo · 1 filtro adicional");
+      expect(filtrosNoTopo(secao)).toBe("Filtros (1)");
       // Cascata: o edital só oferece o da unidade escolhida.
       const opcoesDoEdital = [
         ...document
@@ -564,6 +587,9 @@ bloco("modulos/analises", async () => {
       expect(linhasDaFila()).toHaveLength(1);
       await clicar(secao.querySelector('[data-acao="limpar-filtros"]'));
       expect(linhasDaFila()).toHaveLength(4);
+      // Nada a limpar: o Limpar sai do topo e, no painel aberto, fica desativado.
+      expect(secao.querySelector('[data-acao="limpar-filtros"]')).toBeNull();
+      await abrirFiltros(secao);
       expect(secao.querySelector('[data-acao="limpar-filtros"]').disabled).toBe(
         true,
       );
@@ -666,9 +692,8 @@ bloco("modulos/analises", async () => {
       await esperar();
       expect(candidatos()).toEqual(["De inativo"]);
       expect(recorte()).toContain("Situação do processo: Inativo");
-      expect(secao.querySelector(".ui-filtros-resumo").textContent).toContain(
-        "Inativo ·",
-      );
+      // Sair do escopo padrão conta como filtro.
+      expect(filtrosNoTopo(secao)).toBe("Filtros (1)");
 
       await escolher(
         document.getElementById("analises-filtro-escopo"),
@@ -775,9 +800,10 @@ bloco("modulos/analises", async () => {
       // 10/2026 no resumo: 1 Aprovado e 1 Pendente (as fichas diziam 414 e 1.098).
       expect(kpis).toContain("Concluído50%");
       expect(kpis).toContain("Faltam1");
-      // O momento é o do "Conferido às" do topo, e o recorte é só do edital.
-      expect(card().querySelector("[data-momento]").textContent).toMatch(
-        /^Conferido às \d{2}:\d{2} · só o 10\/2026$/,
+      // A data fica só no topo; o card diz que o recorte é só do edital.
+      expect(status().textContent).toMatch(/^Atualizado às \d{2}:\d{2}/);
+      expect(card().querySelector("[data-momento]").textContent).toBe(
+        "Só o 10/2026",
       );
     });
 
@@ -1215,6 +1241,7 @@ bloco("modulos/analises", async () => {
         1,
       );
       // Limpar tudo limpa também a busca da fila.
+      await abrirFiltros(secao);
       await clicar(secao.querySelector('[data-acao="limpar-filtros"]'));
       expect(secao.querySelector(".ui-tabela-busca").value).toBe("");
     });
@@ -1912,6 +1939,26 @@ bloco("modulos/entrevistas", async () => {
   });
 
   describe("Resultados", () => {
+    it("os filtros ficam no painel que o botão do topo abre, sem faltar nenhum", async () => {
+      await montar(supabaseFalso({ data: PAYLOAD, error: null }));
+      const { painel, rotulos } = filtrosDaTela(secao);
+      expect(rotulos).toEqual([
+        "Buscar em toda a página",
+        "Unidade (DSEI)",
+        "Edital",
+        "Vaga",
+        "Cargo",
+        "Parecer",
+        "Comparecimento",
+        "Modalidade",
+        "Situação da ligação",
+        "Andamento",
+      ]);
+      expect(painel.hidden).toBe(true);
+      await abrirFiltros(secao);
+      expect(painel.hidden).toBe(false);
+    });
+
     it("carrega a área, mostra KPIs, a última carga e a tabela", async () => {
       const supabase = supabaseFalso({ data: PAYLOAD, error: null });
       await montar(supabase);
@@ -1929,7 +1976,7 @@ bloco("modulos/entrevistas", async () => {
       expect(kpi("media")).toBe("6,00");
       expect(kpi("sem-entrevista")).toBe("1");
       // A última carga aparece uma vez só, discreta, no topo.
-      expect(status().textContent).toBe("Planilha conferida em 29/09, 10:30");
+      expect(status().textContent).toBe("Atualizado em 29/09, 10:30");
       expect(document.querySelectorAll(".status-discreto")).toHaveLength(1);
       expect(linhasDaTabela()).toHaveLength(2);
       expect(document.querySelector(".ui-tabela tbody img")).toBeNull();
@@ -2313,7 +2360,7 @@ bloco("modulos/entrevistas", async () => {
             ".ui-topo-acoes button:not([data-acao='mais-acoes'])",
           ),
         ].map((b) => b.textContent.trim()),
-      ).toEqual(["Atualizar", "Exportar em Excel", "Salvar em PDF"]);
+      ).toEqual(["Filtros", "Atualizar", "Exportar em Excel", "Salvar em PDF"]);
       expect(topo.querySelector('[aria-label*="tema"]')).toBeNull();
       expect(topo.querySelector('[aria-label*="tela cheia"]')).toBeNull();
       expect(document.querySelectorAll(".status-discreto")).toHaveLength(1);
@@ -2887,12 +2934,15 @@ bloco("modulos/recursos", async () => {
       await montar(supabaseFalso());
       const topo = secao.querySelector("header.ui-topo");
       expect(topo.querySelector("h1, h2")).toBeNull();
-      expect(status().textContent).toMatch(/^Atualizado em 20\/09\/2026/);
+      expect(status().textContent).toMatch(
+        /^Atualizado às \d{2}:\d{2} · última mudança em 20\/09, \d{2}:\d{2}$/,
+      );
       expect(
         [...topo.querySelectorAll("button:not([data-acao='mais-acoes'])")].map(
           (b) => b.textContent.trim(),
         ),
       ).toEqual([
+        "Filtros",
         "Atualizar",
         "Exportar em Excel",
         "Salvar em PDF",
@@ -3293,14 +3343,28 @@ bloco("modulos/recursos", async () => {
         "Recorte ativo: Pendência: Prazo de resposta vencido",
       );
       expect(contagem()).toBe("1 de 2");
-      expect(document.querySelector(".ui-filtros-resumo").textContent).toBe(
-        "Todos · 1 filtro adicional",
-      );
+      expect(filtrosNoTopo(secao)).toBe("Filtros (1)");
       expect(document.querySelector(".ui-chip").textContent).toContain(
         "Prazo de resposta vencido",
       );
       await clicar(botaoDoKpi);
       expect(contagem()).toBe("2 recursos");
+    });
+
+    it("os filtros ficam no painel que o botão do topo abre, sem faltar nenhum", async () => {
+      await montar(supabaseFalso());
+      const { painel, rotulos } = filtrosDaTela(secao);
+      expect(rotulos).toEqual([
+        "Edital",
+        "Origem",
+        "Analista",
+        "Situação",
+        "Pendência",
+        "Buscar em toda a página",
+      ]);
+      expect(painel.hidden).toBe(true);
+      await abrirFiltros(secao);
+      expect(painel.hidden).toBe(false);
     });
 
     it("“Mais opções” mostra a busca em toda a página, que vira filtro", async () => {
@@ -3719,7 +3783,15 @@ bloco("modulos/recursos", async () => {
         [...topo.querySelectorAll("button:not([data-acao='mais-acoes'])")].map(
           (b) => b.textContent.trim(),
         ),
-      ).toEqual(["Atualizar", "Ver no painel", "Novo recurso"]);
+      ).toEqual(["Filtros", "Atualizar", "Ver no painel", "Novo recurso"]);
+      expect(filtrosDaTela(secao).rotulos).toEqual([
+        "Edital",
+        "Origem",
+        "Analista",
+        "Situação",
+        "Pendência",
+        "Buscar em toda a página",
+      ]);
       expect(secao.querySelector(".recursos-kpis")).toBeNull();
       expect(secao.querySelector("canvas")).toBeNull();
       expect(secao.querySelector("#analiseRecursosFilaTitulo")).not.toBeNull();
@@ -5554,13 +5626,13 @@ bloco("modulos/selecao", async () => {
             ".ui-topo-acoes button:not([data-acao='mais-acoes'])",
           ),
         ].map((b) => b.textContent.trim()),
-      ).toEqual(["Atualizar", "Exportar em Excel", "Salvar em PDF"]);
+      ).toEqual(["Filtros", "Atualizar", "Exportar em Excel", "Salvar em PDF"]);
       expect(topo.querySelector('[aria-label*="tema"]')).toBeNull();
       expect(topo.querySelector('[aria-label*="tela cheia"]')).toBeNull();
-      // "Conferido …": a última carga, discreta e uma vez só.
-      expect(status().textContent).toBe("Conferido em 01/10, 09:02");
+      // A última carga, discreta e uma vez só.
+      expect(status().textContent).toBe("Atualizado em 01/10, 09:02");
       expect(document.querySelectorAll(".status-discreto")).toHaveLength(1);
-      expect(document.body.textContent.match(/Conferido em \d/g)).toHaveLength(
+      expect(document.body.textContent.match(/Atualizado em \d/g)).toHaveLength(
         1,
       );
       for (const texto of [
@@ -5713,15 +5785,27 @@ bloco("modulos/selecao", async () => {
   });
 
   describe("filtros", () => {
+    it("os filtros ficam no painel que o botão do topo abre, sem faltar nenhum", async () => {
+      await montar(supabaseFalso({ data: PAYLOAD, error: null }));
+      const { painel, rotulos } = filtrosDaTela(secao);
+      expect(rotulos).toEqual([
+        "Nome DSEI",
+        "Edital",
+        "Nome do cargo",
+        "Número da vaga",
+      ]);
+      expect(painel.hidden).toBe(true);
+      await abrirFiltros(secao);
+      expect(painel.hidden).toBe(false);
+    });
+
     it("filtra por DSEI na escolha múltipla; KPIs, recorte e opções acompanham; o chip tira", async () => {
       await montar(supabaseFalso({ data: PAYLOAD, error: null }));
       await clicar(opcaoDoFiltro("filtro-unidades", "DSEI Xingu"));
       expect(linhas()).toHaveLength(1);
       expect(kpi("inscritos")).toBe("83");
       expect(recorte()).toBe("Recorte ativo: Nome DSEI: DSEI Xingu");
-      expect(secao.querySelector(".ui-filtros-resumo").textContent).toContain(
-        "1 filtro adicional",
-      );
+      expect(filtrosNoTopo(secao)).toBe("Filtros (1)");
       // Escolhido o DSEI, o filtro de edital só oferece os editais dele.
       expect(opcaoDoFiltro("filtro-editais", "96/2025")).toBeUndefined();
       await clicar(secao.querySelector(".ui-chips .ui-chip"));
@@ -6420,7 +6504,7 @@ bloco("modulos/visao-geral", async () => {
       armazenamento,
       baixar,
       aberta,
-      agora: () => new Date(2026, 9, 1, 9, 30).getTime(),
+      agora: () => Date.parse("2026-10-01T08:30:00-03:00"),
     });
     secao = document.createElement("section");
     secao.id = "page-dashboard";
@@ -6435,7 +6519,7 @@ bloco("modulos/visao-geral", async () => {
         obterPerfil: () => perfilDaTela || (comPerfil ? perfil : null),
         supabase,
         comemoracoesLigadas: () => comemoracoes,
-        agora: () => new Date(2026, 9, 1, 9, 30),
+        agora: () => new Date("2026-10-01T08:30:00-03:00"),
         ...(carregadorDeMunicipios ? { carregadorDeMunicipios } : {}),
       });
     });
@@ -6522,7 +6606,7 @@ bloco("modulos/visao-geral", async () => {
       // O rótulo antigo (imediatas + CR) não vale para Contratadas.
       expect(kpi("contratadas").textContent).toContain("Contratadas");
       expect(secao.querySelector(".status-discreto").textContent).toBe(
-        "Atualizado às 09:30",
+        "Atualizado às 08:30",
       );
     });
 
