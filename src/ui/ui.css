@@ -1801,6 +1801,10 @@ th[aria-sort="descending"] .ui-ordenar i {
     padding-inline: var(--space-2);
     font-size: var(--text-button);
   }
+  /* Só uma ação larga por topo: com dois botões, quem cresce é o Atualizar. */
+  .ui-topo-filtros > .btn {
+    flex-grow: 0;
+  }
   .ui-topo-filtros > .ui-filtros-resumo {
     flex: 1 0 100%;
   }
