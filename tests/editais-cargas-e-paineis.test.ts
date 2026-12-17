@@ -2,6 +2,7 @@
 import { bloco } from "./apoio/bloco.ts";
 import { pedidoSobDemanda } from "../src/lib/carga/pedido-sob-demanda.ts";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   describe,
   expect,
@@ -8739,5 +8740,225 @@ bloco("lib/cancelar-edital", () => {
     expect(mensagemDoDesfazer("88/2026", { lista_devolvida: false })).toBe(
       "Cancelamento do 88/2026 desfeito.",
     );
+  });
+});
+
+bloco("pacote-das-analises-so-o-que-mudou", () => {
+  /*
+    Migration 20261217230000: a parte dos editais inativos (96% do pacote das Análises da Saúde
+    Indígena) vai com o md5 das linhas no lugar delas. Igual ao guardado, só muda o que acompanha;
+    diferente, nada é gravado e a resposta diz que parte falta. Postgres de verdade (PGlite): as
+    tabelas e FC_LINHAS_VALIDAS do retrato do banco e a função de antes, do rollback.
+  */
+  const NOME = "20261217230000_pacote_das_analises_so_o_que_mudou.sql";
+  const ler = (arquivo: string) =>
+    readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+  const trecho = (sql: string, inicio: string, fim: string) => {
+    const i = sql.indexOf(inicio);
+    if (i < 0) throw new Error(`não achei: ${inicio}`);
+    return sql.slice(i, sql.indexOf(fim, i) + fim.length);
+  };
+
+  const banco = moldeDeBanco(async () => {
+    const db = lembrarBanco(await PGlite.create());
+    const retrato = ler("supabase/esquema-atual.sql");
+    await db.exec(`
+      create role service_role;
+      create schema private;
+      create table public."TB_AREA" ("CO_AREA" text primary key);
+      insert into public."TB_AREA" values ('saude-indigena'), ('sede');
+    `);
+    for (const tabela of [
+      'UNLOGGED TABLE private."TA_PAINEL_ANALISE"',
+      'TABLE private."TL_ALTERACAO_CACHE"',
+    ])
+      await db.exec(trecho(retrato, `CREATE ${tabela} (`, "\n);"));
+    await db.exec(
+      `alter table private."TA_PAINEL_ANALISE" add primary key ("CO_AREA", "TP_ESCOPO")`,
+    );
+    await db.exec(
+      trecho(retrato, 'CREATE FUNCTION private."FC_LINHAS_VALIDAS"', "\n$_$;"),
+    );
+    await db.exec(
+      trecho(
+        ler(`supabase/rollback/${NOME}`),
+        "CREATE OR REPLACE FUNCTION public.paineis_gravar_pacote",
+        "\n$_$;",
+      ),
+    );
+    return db;
+  });
+
+  const linha = (n: number, nome = `Pessoa ${n}`) => [
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    "DSEI Teste",
+    "1/2026",
+    "V1",
+    "Cargo",
+    nome,
+    ...Array.from({ length: 9 }, () => null),
+  ];
+  type Parte = Record<string, unknown>;
+  const parte = (linhas: unknown[], editais: unknown[] = []): Parte => ({
+    linhas,
+    editais,
+    atualizado_em: null,
+    concluidas_por_ano: {},
+  });
+  const pacote = (inativo: Parte, ativo = parte([linha(1)])) => ({
+    ativo,
+    inativo,
+    desativadas: parte([]),
+  });
+  const md5 = (linhas: unknown[]) =>
+    createHash("md5").update(JSON.stringify(linhas), "utf8").digest("hex");
+  const soMd5 = (hash: string, editais: unknown[] = []): Parte => {
+    const { linhas: _linhas, ...resto } = parte([], editais);
+    return { ...resto, linhas_md5: hash };
+  };
+
+  /* `minutos`: há quanto tempo a leitura foi feita (a função só aceita a da última hora). */
+  const gravar = async (
+    db: PGlite,
+    conteudo: unknown,
+    minutos: number,
+    marcas: number[] = [],
+  ) => {
+    const r = await db.query<{ r: Record<string, unknown> }>(
+      `select public.paineis_gravar_pacote('ANALISES', 'saude-indigena',
+         now() - make_interval(mins => $1), $2::bigint[], $3::text::json, 'teste') as r`,
+      [minutos, marcas, JSON.stringify(conteudo)],
+    );
+    return definido(r.rows[0]).r;
+  };
+  const guardado = async (db: PGlite, escopo: string) =>
+    definido(
+      (
+        await db.query<Record<string, unknown>>(
+          `select "DS_LINHAS" as linhas, "QT_LINHAS" as qt, "DS_EDITAIS" as editais, "DS_VERSAO_DADOS" as versao
+             from private."TA_PAINEL_ANALISE" where "CO_AREA" = 'saude-indigena' and "TP_ESCOPO" = $1`,
+          [escopo],
+        )
+      ).rows[0],
+    );
+  const marcar = async (db: PGlite) => {
+    await db.exec(
+      `insert into private."TL_ALTERACAO_CACHE" ("CO_ALTERACAO_CACHE", "TP_CACHE", "CO_AREA", "NO_TABELA_ORIGEM")
+       values (7, 'ANALISES', 'saude-indigena', 'TB_TESTE')`,
+    );
+  };
+  const marcas = async (db: PGlite) =>
+    (await db.query(`select 1 from private."TL_ALTERACAO_CACHE"`)).rows.length;
+
+  const INATIVAS = [linha(10, 'Ítalo "Á" d\'Água'), linha(11)];
+  const comPacote = async () => {
+    const db = await banco();
+    await db.exec(ler(`supabase/migrations/${NOME}`));
+    await gravar(db, pacote(parte(INATIVAS)), 30);
+    await marcar(db);
+    return db;
+  };
+
+  it("md5 igual: as linhas ficam, o resto acompanha e as marcas lidas saem", async () => {
+    const db = await comPacote();
+    const antes = await guardado(db, "inativo");
+    const editais = [{ edital: "2/2026" }];
+    const r = await gravar(
+      db,
+      pacote(soMd5(md5(INATIVAS), editais), parte([linha(1), linha(2)])),
+      20,
+      [7],
+    );
+    expect(r).toMatchObject({ gravados: 3, marcas_apagadas: 1 });
+    expect(r).not.toHaveProperty("faltam");
+    const depois = await guardado(db, "inativo");
+    expect(depois).toMatchObject({ linhas: INATIVAS, qt: 2, editais });
+    expect(depois.versao).not.toBe(antes.versao);
+    expect(await guardado(db, "ativo")).toMatchObject({
+      qt: 2,
+      versao: depois.versao,
+    });
+    expect(await marcas(db)).toBe(0);
+  });
+
+  it("md5 diferente: nada é gravado, as marcas ficam e a resposta pede a parte", async () => {
+    const db = await comPacote();
+    const antes = [await guardado(db, "ativo"), await guardado(db, "inativo")];
+    const novas = [...INATIVAS, linha(12)];
+    const r = await gravar(
+      db,
+      pacote(soMd5(md5(novas)), parte([linha(1), linha(2)])),
+      20,
+      [7],
+    );
+    expect(r).toMatchObject({
+      gravados: 0,
+      marcas_apagadas: 0,
+      faltam: ["inativo"],
+    });
+    expect([
+      await guardado(db, "ativo"),
+      await guardado(db, "inativo"),
+    ]).toEqual(antes);
+    expect(await marcas(db)).toBe(1);
+    // O pacote inteiro, em seguida, entra.
+    expect(await gravar(db, pacote(parte(novas)), 20, [7])).toMatchObject({
+      gravados: 3,
+      marcas_apagadas: 1,
+    });
+    expect(await guardado(db, "inativo")).toMatchObject({ qt: 3 });
+  });
+
+  it("área sem pacote guardado pede a parte inteira", async () => {
+    const db = await banco();
+    await db.exec(ler(`supabase/migrations/${NOME}`));
+    expect(await gravar(db, pacote(soMd5(md5(INATIVAS))), 20)).toMatchObject({
+      gravados: 0,
+      faltam: ["inativo"],
+    });
+  });
+
+  it("leitura mais velha que o pacote guardado não muda nada", async () => {
+    const db = await comPacote();
+    const antes = await guardado(db, "inativo");
+    expect(
+      await gravar(db, pacote(soMd5(md5(INATIVAS), [{ edital: "x" }])), 40),
+    ).toMatchObject({ gravados: 0 });
+    expect(await guardado(db, "inativo")).toEqual(antes);
+  });
+
+  it("recusa md5 malformado, md5 junto das linhas e parte sem nenhum dos dois", async () => {
+    const db = await comPacote();
+    const hash = md5(INATIVAS);
+    const { linhas: _linhas, ...semNada } = parte([]);
+    for (const ruim of [
+      soMd5("abc"),
+      { ...soMd5(hash), linhas_md5: null },
+      { ...soMd5(hash), linhas: INATIVAS },
+      semNada,
+    ])
+      await expect(gravar(db, pacote(ruim), 20)).rejects.toThrow(
+        /inválido no escopo inativo/,
+      );
+  });
+
+  it("o ensaio passa, e o rollback devolve a função de antes", async () => {
+    const db = await banco();
+    const corpo = async () =>
+      definido(
+        (
+          await db.query<{ src: string }>(
+            `select prosrc as src from pg_proc where proname = 'paineis_gravar_pacote'`,
+          )
+        ).rows[0],
+      ).src;
+    const antes = await corpo();
+    await gravar(db, pacote(parte(INATIVAS)), 30);
+    await db.exec(ler(`supabase/ensaios/${NOME}`));
+    expect(await corpo()).toBe(antes);
+    await db.exec(ler(`supabase/migrations/${NOME}`));
+    expect(await corpo()).not.toBe(antes);
+    await db.exec(ler(`supabase/rollback/${NOME}`));
+    expect(await corpo()).toBe(antes);
   });
 });
