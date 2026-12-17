@@ -136,7 +136,8 @@ casaisNacionais, lidoEm }` (a lista de DSEIs do mapa e as CASAIs nacionais, loca
   19/11/2026 as duas respondem 401 ao token** (só aceitam sessão de usuário do SIGEPSI): falta a
   liberação da equipe do SIGEPSI. Nunca lê `/api/mapa-dseis` (força de trabalho, dado pessoal) e
   só repassa os campos que `src/lib/mapas/mapa-saude-indigena/territorio-do-sigepsi.ts` copia.
-  Fonte lida fica 10 min na instância; negada, 1 min. O acesso das unidades não passa por aqui:
+  Fonte lida fica 10 min na instância; negada, 1 min. O navegador só guarda (10 min) a resposta com
+  as duas fontes; faltando uma, `no-store`, para a falha não durar mais que ela. O acesso das unidades não passa por aqui:
   vem da `/localizacoes/todas`, em `dseis.ts`.
 
 ### Regras das funções

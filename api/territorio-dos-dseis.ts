@@ -25,7 +25,7 @@
 
   Cache na instância: fonte lida fica CACHE_MS; fonte negada, ESPERA_DA_FALHA
   (não martela o SIGEPSI, mas a liberação aparece logo). Cache do navegador
-  privado (a rota exige login).
+  privado só para respostas completas (a rota exige login).
 */
 
 import {
@@ -72,12 +72,13 @@ function responder(
   res: RespostaDaVercel,
   status: number,
   corpo: unknown,
+  cacheavel = false,
 ): void {
   res.status(status);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader(
     "Cache-Control",
-    status < 400 ? "private, max-age=600" : "private, no-store",
+    cacheavel ? `private, max-age=${CACHE_MS / 1000}` : "private, no-store",
   );
   res.end(JSON.stringify(corpo));
 }
@@ -174,5 +175,10 @@ export default async function handler(
   });
   corpo.lidoEm = new Date(Math.min(...lidas.map((l) => l.em))).toISOString();
   // Cada fonte diz se veio; a resposta é 200 mesmo com fonte negada.
-  return responder(res, 200, corpo);
+  return responder(
+    res,
+    200,
+    corpo,
+    lidas.every(({ fonte }) => fonte.ok),
+  );
 }
