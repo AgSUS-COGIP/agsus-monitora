@@ -234,10 +234,10 @@ const POR_NOME = [
     "nome",
   ],
   [
-    /^(CO_CANDIDATO(_EMPREGARE|_INFORMADO)?|NU_PROCESSO.*|processo_sei|matricula|codigo_candidato|inscricao|DS_VINCULO|DS_PLANILHA_ID)$/i,
+    /^(CO_CANDIDATO(_EMPREGARE|_INFORMADO)?|NU_PROCESSO.*|processo_sei|matricula|codigo_candidato|inscricao|DS_PLANILHA_ID)$/i,
     "codigo",
   ],
-  [/hash/i, "hash"],
+  [/hash|^DS_VINCULO$/i, "hash"],
   [/link|url|caminho|_path$|file_id|arquivo_id|avatar/i, "nulo"],
   // Códigos, situações, siglas, datas e horas
   [/^(CO|TP|ST|SG|DT|HR|NU|QT|VL|PC|CG)_/, "manter"],

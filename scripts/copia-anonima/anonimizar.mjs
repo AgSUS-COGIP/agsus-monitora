@@ -151,10 +151,13 @@ export function criarAnonimizador(chave = randomBytes(32)) {
   }
 
   const trocarUuids = (texto) => texto.replace(UUID, uuid);
+  /** Texto que fica: só identificador e e-mail são trocados dentro dele. */
+  const manterTexto = (texto) =>
+    trocarUuids(texto).replace(ENDERECO_DE_EMAIL, (e) => email(e));
 
   /** Regra ou modelo do sistema: fica igual, menos os identificadores. */
   function config(valor) {
-    if (typeof valor === "string") return trocarUuids(valor);
+    if (typeof valor === "string") return manterTexto(valor);
     if (Array.isArray(valor)) return valor.map(config);
     if (valor && typeof valor === "object")
       return Object.fromEntries(
@@ -210,9 +213,7 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     if (valor === null || valor === undefined) return valor;
     switch (tratamento) {
       case "manter":
-        return typeof valor === "string" ? trocarUuids(valor) : valor;
-      case "texto-com-email":
-        return String(valor).replace(ENDERECO_DE_EMAIL, (e) => email(e));
+        return typeof valor === "string" ? manterTexto(valor) : valor;
       case "nome":
         return nome(valor).slice(0, limite);
       case "cpf":
@@ -268,9 +269,7 @@ export function criarAnonimizador(chave = randomBytes(32)) {
       const valor = original[coluna];
       let tratamento = tratamentoDaColuna(tabela, coluna, tipo);
       if (tratamento === "valor-de-configuracao")
-        tratamento = CHAVE_SECRETA.test(original.chave)
-          ? "nulo"
-          : "texto-com-email";
+        tratamento = CHAVE_SECRETA.test(original.chave) ? "nulo" : "manter";
       if (tratamento === "desligada" && CHAVES_SEM_ROBO.has(original.CO_CHAVE))
         tratamento = "manter";
       nova[coluna] = tratar(tratamento, valor, limite ?? Infinity);
@@ -286,9 +285,11 @@ export function criarAnonimizador(chave = randomBytes(32)) {
     for (const achado of textoDaLinha.matchAll(
       /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g,
     ))
-      if (vistos.cpfs.has(digitos(achado[0]))) return "cpf";
+      // O CPF fictício sai só com dígitos: um com pontuação é sempre de verdade.
+      if (/\D/.test(achado[0]) || vistos.cpfs.has(digitos(achado[0])))
+        return "cpf";
     for (const achado of textoDaLinha.matchAll(ENDERECO_DE_EMAIL))
-      if (vistos.emails.has(achado[0].toLowerCase())) return "e-mail";
+      if (!achado[0].endsWith("@exemplo.invalid")) return "e-mail";
     return temNomeReal(textoDaLinha) ? "nome" : null;
   }
 

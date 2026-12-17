@@ -4111,6 +4111,13 @@ bloco("copia-anonima", () => {
     expect(a.vazamento(NOME)).toBe("nome");
   });
 
+  it("e-mail e CPF de quem nem está no banco também param a cópia", () => {
+    const a = criarAnonimizador();
+    expect(a.vazamento("fale com outra.pessoa@exemplo.test")).toBe("e-mail");
+    expect(a.vazamento("CPF 123.456.789-09")).toBe("cpf");
+    expect(a.vazamento(`fale com ${a.email(EMAIL)}`)).toBeNull();
+  });
+
   it("e-mail dentro de configuração é trocado, sem perder a configuração", () => {
     const a = criarAnonimizador();
     const { valor } = a.linha(
