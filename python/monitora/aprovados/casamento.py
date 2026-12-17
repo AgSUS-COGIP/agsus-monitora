@@ -10,14 +10,16 @@ aplicar_casamento_da_lista) depois de conferir cada vínculo.
 As regras, nesta ordem (as mesmas da tela desde 20261005160000):
   1. a revisão manual manda (manuais: candidato → chave de quem entra; "" = não está na nova);
   2. a mesma análise (lista publicada da Classificação);
-  3. o nome normalizado (sem acento, sem caixa, só letras e números), único dos dois lados;
-     homônimo desempata pela vaga (o mesmo código, um de cada lado). O que sobra não casa e,
+  3. o mesmo código do candidato na Empregare, com o mesmo nome (a pessoa em mais de uma vaga
+     desempata pela vaga). Código igual com nome diferente não casa: vai para a revisão;
+  4. o nome normalizado (sem acento, sem caixa, só letras e números), único dos dois lados;
+     nunca entre códigos diferentes; homônimo desempata pela vaga (o mesmo código, um de cada lado). O que sobra não casa e,
      se tem status ou matrícula, vai para a revisão.
 
 Entrada (pedido lido de casamento_ler_pedidos):
-  novos       [{chave, analise_id, nome, codigo_vaga, posicao, ...}]   quem entra
+  novos       [{chave, analise_id, nome, codigo_vaga, posicao, codigo_candidato, ...}]   quem entra
   anteriores  [{id, analise_id, nome, cargo, codigo_vaga, classificacao, status, matricula,
-                processo_sei, sub_judice, alterado_judicialmente}]   a lista vigente
+                processo_sei, sub_judice, alterado_judicialmente, codigo_candidato}]   a lista vigente
   manuais     {candidato_id: chave | ""}
 
 Saída (plano gravado por gravar_casamento_da_lista): vínculos, o resumo (casados, entram,
@@ -31,7 +33,7 @@ import re
 import unicodedata
 
 VERSAO = 1
-FORMAS = ("ANALISE", "NOME", "NOME_VAGA", "MANUAL")
+FORMAS = ("ANALISE", "CODIGO", "NOME", "NOME_VAGA", "MANUAL")
 _NAO_ALFANUMERICO = re.compile(r"[^a-z0-9]+")
 
 
@@ -48,6 +50,15 @@ def normalizar_nome(nome):
 
 def _vaga(codigo):
     return _texto(codigo).lower()
+
+
+def _codigo(item):
+    return _texto(item.get("codigo_candidato"))
+
+
+def _codigos_diferentes(a, n):
+    """Os dois lados têm código e não é o mesmo: são pessoas diferentes, mesmo homônimas."""
+    return bool(_codigo(a) and _codigo(n)) and _codigo(a) != _codigo(n)
 
 
 def _numero(valor):
@@ -126,7 +137,28 @@ def casar(anteriores, novos, manuais=None):
         if chave and chave in livres:
             vincular(a, livres[chave], "ANALISE")
 
-    # 3. O nome normalizado; homônimo desempata pela vaga.
+    # 3. O mesmo código, com o mesmo nome. Código igual e nome diferente é planilha a conferir.
+    por_codigo = {}
+    for n in livres.values():
+        if _codigo(n):
+            por_codigo.setdefault(_codigo(n), []).append(n)
+    com_codigo = {}
+    for a in lista:
+        if _texto(a["id"]) not in decididos and _codigo(a) in por_codigo:
+            com_codigo.setdefault(_codigo(a), []).append(a)
+    for codigo, antes in com_codigo.items():
+        for a in antes:
+            nome, vaga = normalizar_nome(a.get("nome")), _vaga(a.get("codigo_vaga"))
+            depois = [n for n in por_codigo[codigo] if normalizar_nome(n.get("nome")) == nome]
+            if len(antes) > 1 or len(depois) > 1:
+                rivais = [b for b in antes if b is not a and _vaga(b.get("codigo_vaga")) == vaga]
+                depois = [] if rivais else [n for n in depois if vaga and _vaga(n.get("codigo_vaga")) == vaga]
+            if len(depois) == 1 and _texto(depois[0]["chave"]) in livres:
+                vincular(a, depois[0], "CODIGO")
+            else:
+                ambiguos.add(_texto(a["id"]))
+
+    # 4. O nome normalizado; homônimo desempata pela vaga.
     restantes = [a for a in lista if _texto(a["id"]) not in decididos]
     antes_por_nome = _agrupar_por_nome(restantes)
     depois_por_nome = _agrupar_por_nome(list(livres.values()))
@@ -135,12 +167,20 @@ def casar(anteriores, novos, manuais=None):
         if not depois:
             continue
         if len(antes) == 1 and len(depois) == 1:
-            vincular(antes[0], depois[0], "NOME")
+            if _codigos_diferentes(antes[0], depois[0]):
+                ambiguos.add(_texto(antes[0]["id"]))
+            else:
+                vincular(antes[0], depois[0], "NOME")
             continue
         for a in antes:
             vaga = _vaga(a.get("codigo_vaga"))
             mesmos = [
-                n for n in depois if _texto(n["chave"]) in livres and vaga and _vaga(n.get("codigo_vaga")) == vaga
+                n
+                for n in depois
+                if _texto(n["chave"]) in livres
+                and vaga
+                and _vaga(n.get("codigo_vaga")) == vaga
+                and not _codigos_diferentes(a, n)
             ]
             rivais = [b for b in antes if b is not a and vaga and _vaga(b.get("codigo_vaga")) == vaga]
             if len(mesmos) == 1 and not rivais:

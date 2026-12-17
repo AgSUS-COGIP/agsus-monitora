@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-12-09
+atualizado: 2026-12-17
 ---
 
 # Módulo: Lista de aprovados
@@ -149,6 +149,16 @@ e por quê (`src/lib/aprovados/status-em-lote-dos-aprovados.ts`); o banco repete
 filtro usam `statusEfetivo`, a Convocação usa `statusNaFila`. Regra versão 2 (16/11/2026,
 migration `20261116170000`): quando a convocação não decide, vale a única linha com a admissão
 conciliada com o RH (motivo `ADMISSAO_NO_RH`); só fica ambíguo se nenhuma ou mais de uma tiver.
+
+## Código do candidato
+
+Desde 17/12/2026 (migration `20261217200000`) a linha guarda o código na Empregare
+(`TB_CANDIDATO_APROVADO."CO_CANDIDATO_EMPREGARE"`), que aparece na gaveta. Vem da coluna
+`codigo_candidato` do XLSX, **obrigatória** como as outras (a trava é da tela: em branco, a planilha é recusada), ou, na lista publicada da Classificação, da análise (`id_origem`); quem casa
+numa troca mantém o que tinha. Na planilha, repetir só vale em outra vaga ou modalidade. No casamento
+(forma `CODIGO`), vale antes do nome e só com o mesmo nome; código e nome em desacordo não casam e,
+com status ou homônimo, vão para a revisão. As listas de antes ficam sem código até a carga do legado.
+É a chave do futuro robô dos dados dos aprovados.
 
 ## Exportar a lista (issue #583)
 

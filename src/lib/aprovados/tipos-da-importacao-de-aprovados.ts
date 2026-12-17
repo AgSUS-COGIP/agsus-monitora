@@ -1,4 +1,4 @@
-/** Os seis campos aceitos pela RPC de importação, já validados. */
+/** Os campos aceitos pela RPC de importação, já validados. */
 export interface CandidatoDaPlanilhaDeAprovados extends Record<
   string,
   unknown
@@ -9,6 +9,8 @@ export interface CandidatoDaPlanilhaDeAprovados extends Record<
   nota: number;
   nome: string;
   modalidade: string;
+  /** Código do candidato na Empregare. */
+  codigo_candidato: string;
 }
 export interface ArquivoDaPlanilhaDeAprovados {
   name: string;

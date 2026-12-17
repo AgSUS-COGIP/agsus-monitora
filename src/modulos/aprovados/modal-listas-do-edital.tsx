@@ -272,8 +272,8 @@ function PainelDoArquivo({
             onChange={() => setPrevia(null)}
           />
           <small className="approved-field-hint">
-            Colunas obrigatórias: codigo_vaga, cargo, classificacao, nota, nome
-            e modalidade.
+            Colunas obrigatórias: codigo_vaga, cargo, classificacao, nota, nome,
+            modalidade e codigo_candidato.
           </small>
         </div>
         <div className="form-row full">
