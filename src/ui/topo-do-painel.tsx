@@ -1,11 +1,15 @@
+import { useContext } from "react";
 import type { ReactNode } from "react";
 import { BotoesDeExportacao } from "./botoes-de-exportacao.tsx";
 import { MaisAcoes } from "./mais-acoes.tsx";
 import type { PropriedadesDosBotoesDeExportacao } from "./botoes-de-exportacao.tsx";
+import { VagaDosFiltrosNoTopo } from "./tela.tsx";
 
 /*
   O topo de uma tela (`.ui-topo`): as visões (um <Segmentado>, opcional), a
-  data da última carga, discreta e uma vez só (`.status-discreto`), e as ações
+  data da última carga, discreta e uma vez só (`.status-discreto`, com o texto
+  de `textoDaAtualizacao`), a vaga do botão "Filtros" (o PainelDeFiltros da
+  tela o põe ali; ver tela.tsx) e as ações
   (Atualizar, "Exportar em Excel" e "Salvar em PDF" — BotoesDeExportacao — e
   os botões da tela, que entram como filhos, depois deles). `rotuloDaAtualizacao` troca o texto do Atualizar (os Painéis
   usam "Sincronizar").
@@ -45,6 +49,7 @@ export function TopoDoPainel({
   tour,
   children,
 }: PropriedadesDoTopoDoPainel) {
+  const vaga = useContext(VagaDosFiltrosNoTopo);
   const atualizar = (
     <button
       id={idDaAtualizacao}
@@ -65,6 +70,7 @@ export function TopoDoPainel({
         <span className="status-discreto" data-status-da-carga="">
           {status}
         </span>
+        {vaga ? <div className="ui-topo-filtros" ref={vaga.guardar} /> : null}
         {principal ? null : atualizar}
         <MaisAcoes>
           {principal ? atualizar : null}

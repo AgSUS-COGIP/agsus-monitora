@@ -54,7 +54,7 @@ interface Paleta {
 /*
   Os blocos do Painel de entrevistas, com os componentes de src/ui/: o topo
   (o status discreto da carga, Atualizar e Exportar — o título e a área estão
-  no cabeçalho do app), "Refinar resultados", os KPIs em card compacto (os
+  no cabeçalho do app), os filtros (botão no topo), os KPIs em card compacto (os
   que filtram são botões), o recorte ativo, os gráficos Chart.js e as
   pendências. A agenda dos próximos dias e os empates ficam em
   agenda-e-empates.tsx.
@@ -130,11 +130,12 @@ export function Filtros({
 
   return (
     <PainelDeFiltros
+      tour="entrevistas-filtros"
       idDoTitulo="entrevistasFiltrosTitulo"
       quantos={ativos.length}
       aoLimpar={aoLimpar}
     >
-      <div className="ui-grade-de-campos" data-tour="entrevistas-filtros">
+      <div className="ui-grade-de-campos">
         <Campo rotulo={BUSCAR_NA_PAGINA}>
           <input
             id="filtro-busca"

@@ -1,7 +1,7 @@
 ---
 tipo: regra
 area: front
-atualizado: 2026-12-15
+atualizado: 2026-12-17
 ---
 
 # Acessibilidade e mobile
@@ -62,15 +62,15 @@ tocada.
 
 **Comportamento esperado** (Design System, seção 16):
 
-| Elemento           | Desktop                | Tablet (768–1023px)                       | Celular (< 768px)                    |
-| ------------------ | ---------------------- | ----------------------------------------- | ------------------------------------ |
-| Barra lateral      | expandida ou recolhida | gaveta sobreposta                         | gaveta sobreposta                    |
-| Padding da página  | 32px                   | 24px                                      | 16px                                 |
-| Indicadores        | 4 colunas              | 2 colunas                                 | 1 coluna                             |
-| Ações do cabeçalho | visíveis               | principal visível; demais em "Mais ações" | idem                                 |
-| Filtros            | em linha               | busca e "Filtros (n)"                     | busca e "Filtros (n)"                |
-| Tabelas            | completas              | rolagem horizontal, 1ª coluna fixa        | rolagem horizontal ou lista de itens |
-| Modais e gavetas   | centralizado / 480px   | centralizado / 480px                      | tela cheia ou folha inferior         |
+| Elemento           | Desktop                | Tablet (768–1023px)                       | Celular (< 768px)                           |
+| ------------------ | ---------------------- | ----------------------------------------- | ------------------------------------------- |
+| Barra lateral      | expandida ou recolhida | gaveta sobreposta                         | gaveta sobreposta                           |
+| Padding da página  | 32px                   | 24px                                      | 16px                                        |
+| Indicadores        | 4 colunas              | 2 colunas                                 | 1 coluna                                    |
+| Ações do cabeçalho | visíveis               | principal visível; demais em "Mais ações" | idem                                        |
+| Filtros            | "Filtros (n)" no topo  | "Filtros (n)" no topo                     | "Filtros (n)" no topo, fora de "Mais ações" |
+| Tabelas            | completas              | rolagem horizontal, 1ª coluna fixa        | rolagem horizontal ou lista de itens        |
+| Modais e gavetas   | centralizado / 480px   | centralizado / 480px                      | tela cheia ou folha inferior                |
 
 - Toque (`pointer: coarse`): controles com no mínimo 44 × 44px, em qualquer tela (React ou
   legado). A regra está no fim de `ui.css` (botões, botão só com ícone, abas, segmentados, chips,

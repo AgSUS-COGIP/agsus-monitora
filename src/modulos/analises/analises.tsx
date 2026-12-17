@@ -22,7 +22,6 @@ import {
   filtrarPelaBuscaDaFila,
   filtrarPorPeriodo,
   FILTROS_VAZIOS,
-  formatarDataHora,
   marcasDoRecorte,
   opcoesDosFiltros,
   pendenciasPrioritarias,
@@ -36,7 +35,7 @@ import {
   ultimaAtualizacao,
 } from "../../lib/analises/analises-curriculares.ts";
 import { getLoadingStage } from "../../lib/entrada/loading-copy";
-import { textoDaConferencia } from "../../lib/conferencias/texto-da-conferencia.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
 import { haLinhasSemParecer } from "../../lib/analises/textos-do-painel-de-analises.ts";
 import {
@@ -45,6 +44,7 @@ import {
   ChipsDeFiltro,
   LinhaDoRecorte,
   MarcasDoRecorte,
+  Tela,
   TopoDoPainel,
   usarNavegacaoDaLista,
 } from "../../ui/index.ts";
@@ -90,8 +90,8 @@ function textoDoStatus(e: SnapshotDasAnalises) {
   if (e.copiaDe) return rotuloDaCopia(e.copiaDe);
   const ultima = ultimaAtualizacao(e.linhas, e.payload);
   return (
-    textoDaConferencia({ conferidoEm: e.conferidoEm, mudancaEm: ultima }) ||
-    (ultima ? `Atualizado em ${formatarDataHora(ultima)}` : "Base carregada")
+    textoDaAtualizacao({ em: e.conferidoEm, mudancaEm: ultima }) ||
+    "Base carregada"
   );
 }
 
@@ -373,7 +373,7 @@ function TelaDaArea({
   const aberto = e.gaveta ? linhas.find((l) => l.__chave === e.gaveta) : null;
 
   return (
-    <div className="ui-tela analises-tela">
+    <Tela className="analises-tela">
       <TopoDoPainel
         tour="analises-topo"
         status={textoDoStatus(e)}
@@ -419,7 +419,6 @@ function TelaDaArea({
           <RitmoDaAnalise
             editais={e.ritmo}
             linhas={e.carregado ? e.linhas : null}
-            conferidoEm={e.conferidoEm}
           />
           <LinhaDoRecorte
             texto={descricaoDoRecorte({
@@ -473,7 +472,7 @@ function TelaDaArea({
           aoTentarDeNovo={() => void estado.abrirDetalhe(aberto.__chave)}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

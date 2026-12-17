@@ -47,7 +47,7 @@ import {
   visaoInicial,
   visaoValida,
 } from "../../lib/cronograma/calendario-editais.ts";
-import { formatarDataHora } from "../../lib/cronograma/cronograma-do-edital.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { soDosEditais } from "../../componentes/dados-do-monitoramento.ts";
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import { abrirPaginaDoEdital } from "../pagina-do-edital/abrir.ts";
@@ -59,6 +59,7 @@ import {
   NavegadorDeMes,
   PainelDeFiltros,
   Segmentado,
+  Tela,
   TopoDoPainel,
 } from "../../ui/index.ts";
 import { criarEstadoDoCalendario } from "./estado.ts";
@@ -91,8 +92,8 @@ import { VistaDaLista, VistaDaSemana } from "./vistas.tsx";
   legado só troca a classe `.active` dela e chama `render()` do controlador
   (a rota, src/app/telas.tsx) ao abrir a página.
 
-  Padrão das telas de src/modulos/: topo com a data da carga e Atualizar;
-  filtros recolhíveis (nascem recolhidos); a legenda dos tipos, que liga e
+  Padrão das telas de src/modulos/: topo com a data da carga, Filtros e
+  Atualizar; a legenda dos tipos, que liga e
   desliga cada tipo nas três vistas; o mês, as próximas etapas e a linha
   do tempo em cards. Antes da primeira carga, a grade e as listas são
   skeleton; se ela falha, o aviso com "Tentar novamente" fica no lugar da
@@ -168,9 +169,7 @@ function textoDoStatus({
   if (erro && !carregado) return "Sem dados";
   if (!carregado) return "Carregando dados…";
   if (carregando) return "Atualizando…";
-  return carregadoEm
-    ? `Atualizado em ${formatarDataHora(carregadoEm)}`
-    : "Base carregada";
+  return textoDaAtualizacao({ em: carregadoEm }) || "Base carregada";
 }
 
 export function CalendarioEditais({
@@ -382,7 +381,7 @@ export function CalendarioEditais({
   const recarregar = () => void estado.carregar(true);
 
   return (
-    <div className="ui-tela cronograma-tela">
+    <Tela className="cronograma-tela">
       <TopoDoPainel
         tour="cronograma-topo"
         status={textoDoStatus(carga)}
@@ -395,7 +394,7 @@ export function CalendarioEditais({
         idDoTitulo="calFiltrosTitulo"
         className="cal-filtros"
         quantos={quantos}
-        escopo={ocultarConcluidas ? "Sem as concluídas" : "Todas as etapas"}
+        escopo={ocultarConcluidas ? "Sem as concluídas" : undefined}
         podeLimpar={quantos > 0 || ocultarConcluidas}
         aoLimpar={limparFiltros}
       >
@@ -695,7 +694,7 @@ export function CalendarioEditais({
           }}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

@@ -13,7 +13,6 @@ import {
   seloDoCard,
   textoDeReferencia,
   textoDoDia,
-  textoDoMomento,
   textoDoPrazo,
   textoRecolhido,
   TOM_DO_SELO_DO_RITMO,
@@ -31,8 +30,8 @@ import { GradeDeKpis, Kpi, Selo } from "../../ui/index.ts";
   Sem dados (RPC ainda não publicada, falha, área sem fichas): não aparece.
 
   As contagens são as do resumo do Painel (as linhas que a tela já tem), no
-  momento do "Conferido às" do topo — o subtítulo diz qual e de que edital,
-  porque os KPIs do topo somam todos os editais da área. O "esperado até
+  momento da data do topo — o subtítulo diz de que edital, porque os KPIs do
+  topo somam todos os editais da área. O "esperado até
   agora" anda com o relógio: a tela recalcula a cada 5 minutos, sem consulta.
   O botão recolhe o card numa linha (título, selo do dia e "hoje X de Y"); a
   escolha fica no navegador, por pessoa.
@@ -141,7 +140,7 @@ function CardDoEdital({
       data-ritmo={r.id}
       data-recolhido={recolhido ? "" : undefined}
     >
-      {/* O topo como o de "Refinar resultados" (PainelDeFiltros): título à
+      {/* O topo como o do painel de filtros (PainelDeFiltros): título à
           esquerda; resumo e o botão Mostrar/Ocultar à direita. */}
       <div className="ui-filtros-topo">
         <div>
@@ -216,14 +215,11 @@ function CardDoEdital({
 export function RitmoDaAnalise({
   editais,
   linhas,
-  conferidoEm,
   usuario = usuarioDaSessao(),
 }: {
   editais: readonly EditalDoRitmo[] | null;
   /** As linhas do resumo do Painel que a tela recebeu (todas, sem filtro). */
   linhas: readonly Record<string, unknown>[] | null;
-  /** O "Conferido às" do topo: o momento do resumo. */
-  conferidoEm?: string | null;
   usuario?: string | null;
 }) {
   const [recolhido, setRecolhido] = useState(() => lerRitmoRecolhido(usuario));
@@ -255,7 +251,7 @@ export function RitmoDaAnalise({
         <CardDoEdital
           key={r.id}
           r={r}
-          momento={textoDoMomento(r.edital, conferidoEm)}
+          momento={`Só o ${r.edital}`}
           recolhido={recolhido}
           aoAlternar={alternar}
         />

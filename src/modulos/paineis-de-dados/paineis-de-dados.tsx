@@ -18,6 +18,7 @@ import {
   CardDaLista,
   LinhasEsqueleto,
   Popover,
+  Tela,
   TopoDoPainel,
 } from "../../ui/index.ts";
 import type { ColunaDaTabela } from "../../ui/index.ts";
@@ -59,6 +60,7 @@ import type {
   IdDoRelatorio,
   LinhaDoRelatorio,
 } from "../../lib/paineis/relatorios-dos-paineis.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { podeBaixarAprovados } from "../../lib/acessos/access-roles.ts";
 import { textosDaVisaoGeral } from "../../lib/visao-geral/visao-geral.ts";
 import { recorteDaAreaInteira } from "../../lib/paineis/relatorio-da-visao-geral.ts";
@@ -140,15 +142,6 @@ const ESQUEMA_DO_RELATORIO: EsquemaDosFiltros<CampoDoEndereco> = Object.freeze({
 type Extra = "" | "montar-relatorio" | "resumo-por-cargo";
 
 const EM_BRANCO = "Gerado na hora, com os editais da área";
-
-const HORA = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 interface PropriedadesDaTabelaPaginada {
   rotulo: string;
@@ -345,9 +338,9 @@ function TabelaPaginada({
 function textoDaSincronizacao(leitura: LeituraDoRelatorio) {
   if (leitura.situacao === "carregando") return "Sincronizando…";
   if (leitura.situacao === "erro") return "Sem dados";
-  if (leitura.situacao === "pronto" && leitura.calculadoEm)
-    return `Sincronizado em ${HORA.format(new Date(leitura.calculadoEm))}`;
-  return "";
+  return leitura.situacao === "pronto"
+    ? textoDaAtualizacao({ em: leitura.calculadoEm })
+    : "";
 }
 
 /* A linha do cartão: quando foi calculado e quantas linhas tem. */
@@ -356,7 +349,7 @@ function textoDoCartao(leitura: LeituraDoRelatorio) {
   if (leitura.situacao !== "pronto") return "Carregando…";
   const linhas = `${formatNumberBR(leitura.total)} ${leitura.total === 1 ? "linha" : "linhas"}`;
   return leitura.calculadoEm
-    ? `Calculado em ${HORA.format(new Date(leitura.calculadoEm))} · ${linhas}`
+    ? `${textoDaAtualizacao({ em: leitura.calculadoEm })} · ${linhas}`
     : linhas;
 }
 
@@ -961,7 +954,7 @@ export function TelaDePaineisDeDados({
     ? Object.values(e.relatorios).some((l) => l.situacao === "carregando")
     : leitura.situacao === "carregando";
   return (
-    <div className="ui-tela paineis-tela">
+    <Tela className="paineis-tela">
       <TopoDoPainel
         status={e.noCatalogo ? "" : textoDaSincronizacao(leitura)}
         aoAtualizar={() =>
@@ -1028,7 +1021,7 @@ export function TelaDePaineisDeDados({
           podeAprovados={podeAprovados}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

@@ -873,7 +873,7 @@ bloco("componentes/calendario-editais", () => {
         document.querySelector<HTMLElement>(
           "#page-calendario [data-status-da-carga]",
         )?.textContent,
-      ).toMatch(/^Atualizado em /);
+      ).toMatch(/^Atualizado às \d{2}:\d{2}$/);
     });
 
     it("os filtros nascem recolhidos em Refinar resultados, com os ids de sempre", async () => {
@@ -882,16 +882,20 @@ bloco("componentes/calendario-editais", () => {
         document.querySelector<HTMLElement>("#page-calendario .cal-filtros"),
       );
       expect(filtros.classList.contains("ui-filtros")).toBe(true);
-      expect(
-        filtros.querySelector<HTMLElement>(".ui-filtros-corpo")?.hidden,
-      ).toBe(true);
+      expect(filtros.hidden).toBe(true);
       expect(filtros.querySelector<HTMLElement>("#calBusca")).not.toBeNull();
-      await clicar(
-        filtros.querySelector<HTMLElement>('[data-acao="recolher-filtros"]'),
-      );
+      // Nenhum filtro se perdeu: os quatro de sempre, no painel que o botão abre.
       expect(
-        filtros.querySelector<HTMLElement>(".ui-filtros-corpo")?.hidden,
-      ).toBe(false);
+        ["calBusca", "calUnidade", "calEdital", "calOcultarConcluidas"].filter(
+          (id) => !filtros.contains(document.getElementById(id)),
+        ),
+      ).toEqual([]);
+      await clicar(
+        document.querySelector<HTMLElement>(
+          '#page-calendario .ui-topo [data-acao="filtros"]',
+        ),
+      );
+      expect(filtros.hidden).toBe(false);
       expect(
         document.querySelector<HTMLElement>(
           "#page-calendario .cal-barra #calHoje",
@@ -1144,7 +1148,7 @@ bloco("componentes/calendario-editais", () => {
         await clicar(tipoNaLegenda("recursos"));
         await clicar(
           document.querySelector<HTMLElement>(
-            '.cal-filtros [data-acao="limpar-filtros"]',
+            '#page-calendario [data-acao="limpar-filtros"]',
           ),
         );
         expect(tipoNaLegenda("recursos")?.getAttribute("aria-pressed")).toBe(
@@ -1160,7 +1164,7 @@ bloco("componentes/calendario-editais", () => {
       await digitar($("calBusca"), "entrevista");
       await clicar(
         document.querySelector<HTMLElement>(
-          '.cal-filtros [data-acao="limpar-filtros"]',
+          '#page-calendario [data-acao="limpar-filtros"]',
         ),
       );
       expect(campo("calBusca")?.value).toBe("");
@@ -5274,7 +5278,7 @@ bloco("componentes/nucleo", () => {
       );
       expect(
         topo.querySelector<HTMLElement>("[data-status-da-carga]")?.textContent,
-      ).toMatch(/^Atualizado em /);
+      ).toMatch(/^Atualizado às \d{2}:\d{2}$/);
       expect(topo.querySelector<HTMLElement>("#nucleoOperationalRefresh")).toBe(
         atualizar(),
       );
@@ -6061,7 +6065,7 @@ bloco("modulos/paineis-de-dados", () => {
       expect(
         cartao("resumo-dos-editais")?.querySelector("[data-calculo]")
           ?.textContent,
-      ).toMatch(/^Calculado em 13\/11\/2026,? 12:00 · 1 linha$/);
+      ).toMatch(/^Atualizado em 13\/11, 12:00 · 1 linha$/);
       expect(
         cartao("aprovados")?.querySelector("[data-calculo]")?.textContent,
       ).toBe("0 linhas");
@@ -6284,8 +6288,8 @@ bloco("modulos/paineis-de-dados", () => {
       ).toContain("Sincronizar");
       expect(
         topo?.querySelector("[data-status-da-carga]")?.textContent,
-      ).toMatch(/^Sincronizado em 13\/11\/2026,? 12:00$/);
-      expect(caixa?.textContent?.match(/Sincronizado em/g)).toHaveLength(1);
+      ).toMatch(/^Atualizado em 13\/11, 12:00$/);
+      expect(caixa?.textContent?.match(/Atualizado em/g)).toHaveLength(1);
       expect(botao("Atualizar")).toBeUndefined();
     });
 

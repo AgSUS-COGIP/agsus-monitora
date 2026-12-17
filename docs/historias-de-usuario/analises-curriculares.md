@@ -18,8 +18,8 @@ O dia é o da **data da análise** (`data_analise`), o mesmo campo que o gráfic
 - **AC-1.1** — **Dado** o gráfico com vários dias, **quando** clico no ponto de 15/09/2026,
   **então** os KPIs, "Análises por responsável", "Pendências prioritárias" e a "Fila de análises"
   passam a contar e mostrar só as análises com data de análise em 15/09/2026.
-- **AC-1.2** — **Dado** o dia escolhido, **quando** olho o "Recorte ativo" e os filtros aplicados de
-  "Refinar resultados", **então** aparece o chip "Data: 15/09/2026" com o "x", e a frase do recorte
+- **AC-1.2** — **Dado** o dia escolhido, **quando** olho o "Recorte ativo" e os filtros aplicados,
+  no painel do botão "Filtros", **então** aparece o chip "Data: 15/09/2026" com o "x", e a frase do recorte
   termina em "Data: 15/09/2026".
 - **AC-1.3** — **Dado** o dia escolhido, **quando** olho o gráfico, **então** ele continua com todos
   os dias (para eu poder trocar de dia) e o ponto escolhido fica destacado (maior e com borda).
@@ -43,7 +43,7 @@ semana ou um mutirão de análises de uma vez.
 - **AC-2.1** — **Dado** um dia escolhido, **quando** faço Shift + clique em outro dia do gráfico,
   **então** o filtro vira o intervalo entre os dois (as pontas contam, em qualquer ordem) e o chip
   mostra "Data: 01/09/2026 a 15/09/2026".
-- **AC-2.2** — **Dado** que não uso mouse, **quando** abro "Mais opções" em "Refinar resultados",
+- **AC-2.2** — **Dado** que não uso mouse, **quando** abro "Mais opções" no painel do botão "Filtros",
   **então** encontro os campos "Data da análise: de" e "Data da análise: até", que aplicam o mesmo
   filtro (um dia, um intervalo, ou só uma das pontas: "a partir de …" / "até …"), e o clique no
   gráfico preenche esses campos.
