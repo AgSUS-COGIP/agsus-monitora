@@ -12,8 +12,8 @@ credenciais não entram aqui: este repositório é público.
 
 ## Regras
 
-- **Toda mudança nasce no repositório atual** e vai depois para o GitLab; nunca o contrário. Só o
-  ramo `main` é enviado (`git push --all` levaria ramos antigos).
+- **Toda mudança nasce no repositório atual** e vai depois para o GitLab; nunca o contrário. O que
+  vai é a **versão limpa** (seção "Enviar ao GitLab"), nunca `git push` deste repositório.
 - **Dado real de candidato não vai** para o ambiente de desenvolvimento: só a cópia anônima abaixo.
 - **Robôs e e-mails ficam desligados** na cópia. Dois robôs ligados leriam a Empregare ao mesmo tempo.
 - A chave de serviço do Supabase fica só no servidor e nas variáveis do GitLab; nunca no navegador,
@@ -92,6 +92,22 @@ anônima antiga), `PORTA` e, se usar, `SUPABASE_SERVICE_ROLE_KEY`, `EDITAIS_API_
 
 O botão "Rodar agora" e a agenda do banco ainda chamam o GitHub (`private."FC_DISPARAR_ROBO"`); sem a
 chave no Vault, só registram que falta a chave. Levá-los ao GitLab é uma migration futura.
+
+## Enviar ao GitLab
+
+```sh
+node scripts/gerar-versao-limpa.mjs <pasta nova> --endereco=<URL do projeto>
+```
+
+Gera, a partir da `main`, o mesmo código sem o que é de uso interno daqui (automação do GitHub,
+configuração de ferramentas, protótipos, documentos arquivados e o histórico), com README e guia do
+desenvolvedor próprios. Cada envio é um commit só em cima do que já está lá.
+
+- O que não vai, as trocas de texto e os testes que saem: `scripts/versao-limpa/regras.mjs`. README,
+  guia e índice: `scripts/versao-limpa/modelos/`.
+- Para quando sobra citação interna, um link fica quebrado ou o trecho de uma troca mudou. O bloco
+  `versao-limpa-do-gitlab` de `tests/repositorio-e-banco.test.ts` faz a mesma conferência em todo PR.
+- Enviar exige o ok de quem cuida do sistema, na hora.
 
 ## Relacionadas
 
