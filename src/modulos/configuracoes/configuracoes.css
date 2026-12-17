@@ -401,15 +401,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.previa-inicio__botao {
-  flex: none;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-action-secondary);
-  color: var(--color-action-secondary-text);
-  font-size: var(--text-caption);
-  line-height: 22px;
-}
 /* Os indicadores (Kpi de src/ui/) em duas colunas na prévia. */
 .previa-inicio__kpis.ui-kpis {
   grid-template-columns: repeat(2, minmax(0, 1fr));

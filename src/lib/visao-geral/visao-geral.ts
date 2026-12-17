@@ -1362,8 +1362,6 @@ export function textosDaVisaoGeral(
   return {
     filtros: ler("filter_title", "Refinar resultados"),
     filtrosSubtitulo: txt(valor("filter_subtitle")),
-    mostrarFiltros: ler("filter_toggle_show", "Mostrar filtros"),
-    ocultarFiltros: ler("filter_toggle_hide", "Ocultar filtros"),
     indicadores: ler("dashboard_section_processos", "Indicadores"),
     rotulos,
     tabela: ler("details_title", "Processos seletivos"),
