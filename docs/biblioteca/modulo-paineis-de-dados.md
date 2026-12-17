@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-24
+atualizado: 2026-12-17
 ---
 
 # Módulo: Relatórios (bloco Dados; antes Painéis)
@@ -66,7 +66,7 @@ item Relatórios do bloco **Dados**, abaixo de Processo seletivo (`BLOCO_DE_DADO
 - **Catálogo**: ao abrir, a tela lê a primeira página de cada relatório (a mesma que a tabela usa
   depois, do cache) para o cartão mostrar a data do cálculo e o total. A falha de leitura (sem
   permissão, sem a migration) aparece uma vez em cima dos cartões. Sincronizar no catálogo
-  recalcula todos; com um relatório aberto, só ele. A data no topo ("Sincronizado em") só aparece
+  recalcula todos; com um relatório aberto, só ele. A data no topo ("Atualizado em") só aparece
   com um relatório aberto; no catálogo, cada cartão tem a sua.
 
 ## Arquivos
@@ -126,7 +126,7 @@ RPCs no contrato (`src/lib/rpc-contrato.ts`): `ler_relatorio_do_painel`,
   editais que a pessoa vê. As três RPCs antigas (`listar_*_do_painel`) saíram.
 - A tela pede só a página à vista e guarda as páginas lidas **em memória** (nunca no disco: a aba
   Aprovados tem dado pessoal); o cache cai quando o banco responde com outra data de cálculo, no
-  Sincronizar (recalcula o relatório aberto) e na troca de fonte. "Sincronizado em" é a data do
+  Sincronizar (recalcula o relatório aberto) e na troca de fonte. A data do topo é a do
   cálculo. O download pede todas as linhas ("Exportar em Excel": XLSX com o gerador de
   `src/lib/classificacao/exportacao.ts` e `fflate` sob demanda; "Salvar em PDF":
   `src/lib/base/exportacao-da-tabela.ts`).

@@ -3556,7 +3556,7 @@ export const VERBETES_AYA = Object.freeze([
       "selecao desatualizada",
     ],
     resposta:
-      'A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Conferido às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.',
+      'A vaga que saiu da planilha Auditoria fica inativa e some da tela; na Saúde Indígena só entram as vagas de DSEI e CASAI (as outras vão para SEDE ou Projetos pelo edital). Aprovados e contratados vêm da lista de aprovados vigente — contratado é Contratado ou Migração, e Convocado não conta —, e sem lista a vaga não soma nenhum dos dois. A carga roda pelo "Rodar agora" (a agenda automática está desligada desde 16/10/2026) e o topo mostra "Atualizado às …". Confira também os quatro filtros e a barra do ranking de unidades que estiver clicada.',
     fonte:
       "supabase/migrations/20261001090000_selecao.sql; supabase/migrations/20261001100000_selecao_area_pelos_editais.sql; src/lib/selecao/selecao-do-painel.ts; .github/workflows/sincronizar-selecao.yml",
     abrir: "selecao",
@@ -3974,7 +3974,7 @@ export const VERBETES_AYA = Object.freeze([
       "data da analise de ate",
     ],
     resposta:
-      'O gráfico Análises por data conta só as análises com decisão (Aprovado, Reprovado ou Revisar) pela data da análise; pendente com data não entra. Nas Análises curriculares, clicar num dia do gráfico Análises por data filtra a tela por aquele dia, pela data da análise: os indicadores, a carga por responsável, as pendências prioritárias, a fila e a planilha de "Exportar em Excel" passam a mostrar só as análises daquele dia. O filtro aparece como o chip Data no Recorte ativo e nos filtros aplicados, e o ponto escolhido fica destacado; o gráfico continua com todos os dias. Clicar de novo no mesmo dia, no x do chip ou em Limpar tudo tira o filtro; outro dia troca. Shift + clique em outro dia escolhe o intervalo entre os dois. Sem mouse, o mesmo filtro está em Refinar resultados › Mais opções, nos campos Data da análise: de e até. Análise sem data de análise sai do recorte enquanto houver filtro de data.',
+      'O gráfico Análises por data conta só as análises com decisão (Aprovado, Reprovado ou Revisar) pela data da análise; pendente com data não entra. Nas Análises curriculares, clicar num dia do gráfico Análises por data filtra a tela por aquele dia, pela data da análise: os indicadores, a carga por responsável, as pendências prioritárias, a fila e a planilha de "Exportar em Excel" passam a mostrar só as análises daquele dia. O filtro aparece como o chip Data no Recorte ativo e nos filtros aplicados, e o ponto escolhido fica destacado; o gráfico continua com todos os dias. Clicar de novo no mesmo dia, no x do chip ou em Limpar tudo tira o filtro; outro dia troca. Shift + clique em outro dia escolhe o intervalo entre os dois. Sem mouse, o mesmo filtro está no botão Filtros, no topo, em Mais opções, nos campos Data da análise: de e até. Análise sem data de análise sai do recorte enquanto houver filtro de data.',
     fonte:
       "src/lib/analises/analises-curriculares.ts; src/modulos/analises/paineis.tsx; docs/historias-de-usuario/analises-curriculares.md",
     abrir: "analises",
@@ -4027,8 +4027,10 @@ export const VERBETES_AYA = Object.freeze([
   },
   {
     arquivo: "regras-das-analises.md",
-    titulo: "Conferido às, no topo da tela",
+    titulo: "Data de atualização no topo da tela",
     perguntas: [
+      "atualizado as",
+      "data de atualizacao",
       "conferido as",
       "o que e conferido as",
       "o que quer dizer conferido",
@@ -4040,7 +4042,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que a hora nao muda",
     ],
     resposta:
-      'No topo de Análises curriculares, Seleção e Entrevistas, "Conferido às 09:32" é a última vez que a carga conferiu os dados (horário de Brasília; se foi em outro dia, aparece a data, como "em 04/10, 13:05"). Nas Análises curriculares, vem junto "última mudança em …": quando os dados mudaram de fato. Se a carga rodou e a planilha não tinha nada novo, o "Conferido" avança e a última mudança fica — os dados não estão parados. Sem registro de conferência, aparece "Atualizado em …". Se suspeitar de carga atrasada ou com falha, o administrador global confere em Configurações › Status das atualizações.',
+      'A data aparece uma vez só, no topo, no mesmo formato em todas as telas: "Atualizado às 09:32" (horário de Brasília; se foi em outro dia, aparece a data, como "Atualizado em 04/10, 13:05"). Nas Análises curriculares, na Seleção e no Painel de entrevistas, é a última vez que a carga conferiu os dados; nas outras telas, é quando a tela leu os dados. Nas Análises curriculares e nos Recursos vem junto "última mudança em …": quando os dados mudaram de fato. Se a carga rodou e a planilha não tinha nada novo, o "Atualizado" avança e a última mudança fica — os dados não estão parados. No Painel de entrevistas com entrevistas feitas no Yeendé, a data da planilha vem separada: "Atualizado às 14:00 · planilha em 29/09, 10:30". Se suspeitar de carga atrasada ou com falha, o administrador global confere em Configurações › Status das atualizações.',
     fonte:
       "src/lib/conferencias/texto-da-conferencia.ts; src/modulos/analises/analises.tsx; src/modulos/selecao/selecao.tsx; src/modulos/entrevistas/entrevistas.tsx",
   },
@@ -4072,7 +4074,7 @@ export const VERBETES_AYA = Object.freeze([
       "candidato sumiu das analises",
     ],
     resposta:
-      'Confira primeiro o recorte: a Situação do processo começa em Ativo (editais encerrados ficam em Inativo), os filtros e o filtro de data (chip Data) recortam todos os números, e a tela é só da área atual. O envio das planilhas é esperado a cada 20 minutos e o Ativo vem de um pacote remontado a cada 2 minutos, então uma mudança recente pode demorar um pouco; o "Conferido às" do topo diz quando a carga conferiu. Quem saiu da planilha é desativado no Yeendé, e o mesmo candidato repetido na mesma vaga e edital conta uma vez só (o registro mais recente).',
+      'Confira primeiro o recorte: a Situação do processo começa em Ativo (editais encerrados ficam em Inativo), os filtros e o filtro de data (chip Data) recortam todos os números, e a tela é só da área atual. O envio das planilhas é esperado a cada 20 minutos e o Ativo vem de um pacote remontado a cada 2 minutos, então uma mudança recente pode demorar um pouco; o "Atualizado às" do topo diz quando a carga conferiu. Quem saiu da planilha é desativado no Yeendé, e o mesmo candidato repetido na mesma vaga e edital conta uma vez só (o registro mais recente).',
     fonte:
       "src/lib/analises/analises-curriculares.ts; supabase/migrations/20261001140000_incremental_remove_ausentes.sql; supabase/migrations/20260930100000_analises_sem_registro_fantasma.sql",
     abrir: "analises",
@@ -4146,7 +4148,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que o ritmo nao bate",
     ],
     resposta:
-      'No Painel das análises, o card "Ritmo da análise" aparece para cada edital analisado no Yeendé. Os números são os do resumo do painel, o mesmo dos indicadores do topo ("Conferido às HH:MM": o banco confere a cada 5 minutos e remonta quando chega carga nova), mas só daquele edital: o topo soma todos os editais da área. O destaque é "Hoje": a meta do dia é o que faltava à meia-noite dividido pelos dias úteis até o prazo, contando hoje (segunda a sexta, sem feriados nacionais); "Feito hoje" são as fichas concluídas desde 00:00; "Faltam hoje" é a diferença, e o card diz quantas por avaliador até o fim do expediente (analistas ativos na equipe do edital; sem equipe, quem concluiu fichas nos últimos 7 dias). O selo do dia oscila: o esperado para a hora cresce das 8h às 18h; feito acima dele é No ritmo hoje, abaixo é Abaixo do ritmo hoje, e quem passa da meta vê Meta de hoje batida. Sábado, domingo e feriado: o card diz que hoje não é dia útil. O prazo é o fim da etapa de validação da documentação (ou análise documental/curricular) no cronograma; sem ela, não há meta. Embaixo, como referência, "Faltam" do edital (pendentes, em análise e a revisar), a média dos últimos dias com análise e a previsão de término. A setinha no canto recolhe o card numa linha ("hoje X de Y"); a escolha fica guardada neste navegador para você.',
+      'No Painel das análises, o card "Ritmo da análise" aparece para cada edital analisado no Yeendé. Os números são os do resumo do painel, o mesmo dos indicadores do topo ("Atualizado às HH:MM": o banco confere a cada 5 minutos e remonta quando chega carga nova), mas só daquele edital: o topo soma todos os editais da área. O destaque é "Hoje": a meta do dia é o que faltava à meia-noite dividido pelos dias úteis até o prazo, contando hoje (segunda a sexta, sem feriados nacionais); "Feito hoje" são as fichas concluídas desde 00:00; "Faltam hoje" é a diferença, e o card diz quantas por avaliador até o fim do expediente (analistas ativos na equipe do edital; sem equipe, quem concluiu fichas nos últimos 7 dias). O selo do dia oscila: o esperado para a hora cresce das 8h às 18h; feito acima dele é No ritmo hoje, abaixo é Abaixo do ritmo hoje, e quem passa da meta vê Meta de hoje batida. Sábado, domingo e feriado: o card diz que hoje não é dia útil. O prazo é o fim da etapa de validação da documentação (ou análise documental/curricular) no cronograma; sem ela, não há meta. Embaixo, como referência, "Faltam" do edital (pendentes, em análise e a revisar), a média dos últimos dias com análise e a previsão de término. A setinha no canto recolhe o card numa linha ("hoje X de Y"); a escolha fica guardada neste navegador para você.',
     fonte:
       "src/lib/analises/ritmo-da-analise.ts; supabase/migrations/20261019170000_ritmo_da_analise.sql",
     abrir: "analises",
@@ -5362,7 +5364,7 @@ export const VERBETES_AYA = Object.freeze([
       "por que nao vejo etapas passadas",
     ],
     resposta:
-      'Os filtros ficam recolhidos em "Refinar resultados" (o botão "Mostrar filtros" abre): busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.',
+      'O botão Filtros, no topo, abre os filtros e mostra quantos estão ativos: busca por etapa, edital ou unidade, unidade, edital e "Ocultar concluídas"; o tipo de etapa se escolhe na legenda, acima do calendário. "Ocultar concluídas" começa ligada, porque o que já terminou raramente é o que se procura; "Limpar tudo" tira os filtros, religa todos os tipos da legenda e mostra também as concluídas. A linha do tempo oferece só os editais que restaram no filtro, e clicar numa etapa (nas próximas etapas ou no dia) mostra o edital dela na linha do tempo.',
     fonte:
       "src/modulos/cronograma/calendario-editais.tsx; src/lib/cronograma/calendario-editais.ts",
     abrir: "calendario",

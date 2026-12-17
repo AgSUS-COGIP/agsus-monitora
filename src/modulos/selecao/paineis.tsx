@@ -62,7 +62,7 @@ import {
   Os blocos da tela de Seleção, com os componentes de src/ui/, na ordem do
   antigo painel externo "AgSUS Monitora Recrutamento e Seleção": o topo (o
   status discreto da carga e as ações — o título e a área estão no cabeçalho
-  do app), "Refinar resultados" com quatro filtros de escolha múltipla, sete
+  do app), os filtros (botão no topo, quatro de escolha múltipla), sete
   KPIs em card compacto, o recorte ativo, cinco gráficos Chart.js e os alertas
   da coluna Observação.
 */
@@ -244,7 +244,7 @@ export function Indicadores({
 
 /* ── Recorte ativo ──────────────────────────────────────────────────── */
 
-/* Sem filtro, nada: o painel de filtros já diz "nenhum filtro adicional". */
+/* Sem filtro, nada: o botão "Filtros" sem contagem já diz. */
 export function Recorte({ ativos }: { ativos: AtivoDoRecorte[] }) {
   return ativos.length ? <LinhaDoRecorte ativos={ativos} /> : null;
 }

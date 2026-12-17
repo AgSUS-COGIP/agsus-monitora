@@ -170,7 +170,6 @@ import {
   seloDoCard,
   textoDeReferencia,
   textoDoDia,
-  textoDoMomento,
   textoDoPrazo,
   textoRecolhido,
 } from "../src/lib/analises/ritmo-da-analise.ts";
@@ -10549,14 +10548,6 @@ bloco("ritmo-da-analise", () => {
     it("edital sem linha no resumo sai", () => {
       expect(noMomentoDoResumo([edital()], [], "2026-10-19")).toEqual([]);
       expect(noMomentoDoResumo([edital()], null, "2026-10-19")).toEqual([]);
-    });
-
-    it("o momento é o do 'Conferido às' do topo", () => {
-      const agora = new Date("2026-10-19T15:00:00Z");
-      expect(textoDoMomento("114/2026", "2026-10-19T14:20:00Z", agora)).toBe(
-        "Conferido às 11:20 · só o 114/2026",
-      );
-      expect(textoDoMomento("114/2026", null, agora)).toBe("Só o 114/2026");
     });
   });
 

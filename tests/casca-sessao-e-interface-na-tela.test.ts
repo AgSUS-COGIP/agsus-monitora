@@ -341,6 +341,7 @@ import {
   type PropriedadesDaTabelaDaLista,
   TabelaInfinita,
   type PropriedadesDaTabelaInfinita,
+  type PropriedadesDoPainelDeFiltros,
   usarListaNoServidor,
   type BuscarPagina,
   type PaginaDoServidor,
@@ -365,6 +366,7 @@ import {
   Secao,
   Segmentado,
   textoDoRecorte,
+  Tela,
   TopoDoPainel,
 } from "../src/ui/index.ts";
 import path, { join } from "node:path";
@@ -12864,44 +12866,105 @@ bloco("ui/ui", () => {
   });
 
   describe("PainelDeFiltros e chips", () => {
-    it("recolhe e expande o corpo, avisa quem pediu, e resume os filtros", async () => {
+    const botao = () => definido($<HTMLElement>('[data-acao="filtros"]'));
+    const limpar = () => $<HTMLButtonElement>('[data-acao="limpar-filtros"]');
+    const naTela = (
+      propriedades: Partial<PropriedadesDoPainelDeFiltros>,
+      ...filhos: ReactNode[]
+    ) =>
+      h(
+        Tela,
+        { className: "t-tela" },
+        h(TopoDoPainel, { status: "", aoAtualizar: () => {} }),
+        h(PainelDeFiltros, { idDoTitulo: "t", ...propriedades }, ...filhos),
+      );
+
+    it("o botão Filtros abre e fecha o painel, avisa quem pediu e diz quantos estão ativos", async () => {
       const aoRecolher = vi.fn();
       await montarNoApp(
-        h(
-          PainelDeFiltros,
-          { idDoTitulo: "t", quantos: 2, aoRecolher },
+        naTela(
+          { quantos: 2, aoRecolher, tour: "passo" },
           h("div", { className: "campos" }, "campos"),
         ),
       );
-      expect($("section.ui-filtros")?.getAttribute("aria-labelledby")).toBe(
-        "t",
-      );
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "2 filtros adicionais",
-      );
-      expect($(".ui-filtros-corpo .campos")?.textContent).toBe("campos");
-      // Nasce recolhido: os campos ficam no corpo, escondido até abrir.
-      const recolher = definido(
-        $<HTMLElement>('[data-acao="recolher-filtros"]'),
-      );
-      expect(recolher.getAttribute("aria-expanded")).toBe("false");
-      expect($(".ui-filtros-corpo")?.hidden).toBe(true);
-      await clicar(recolher);
-      expect($(".ui-filtros-corpo")?.hidden).toBe(false);
+      const painel = definido($<HTMLElement>("section.ui-filtros"));
+      expect(painel.getAttribute("aria-labelledby")).toBe("t");
+      expect(painel.querySelector(".campos")?.textContent).toBe("campos");
+      expect(botao().textContent?.trim()).toBe("Filtros (2)");
+      expect(botao().dataset.tour).toBe("passo");
+      expect(botao().getAttribute("aria-controls")).toBe(painel.id);
+      // Nasce fechado: a tela abre com os dados, e os campos ficam no painel.
+      expect(botao().getAttribute("aria-expanded")).toBe("false");
+      expect(painel.hidden).toBe(true);
+      await clicar(botao());
+      expect(painel.hidden).toBe(false);
+      expect(botao().getAttribute("aria-expanded")).toBe("true");
       expect(aoRecolher).toHaveBeenLastCalledWith(false);
-      await clicar(recolher);
-      expect(recolher.getAttribute("aria-expanded")).toBe("false");
+      await clicar(botao());
+      expect(painel.hidden).toBe(true);
       expect(aoRecolher).toHaveBeenLastCalledWith(true);
     });
 
-    it("sem filtro ativo, Limpar tudo fica desativado", async () => {
-      await montarNoApp(h(PainelDeFiltros, { idDoTitulo: "t", quantos: 0 }));
+    it("o botão fica no topo, entre a data e o Atualizar, e o painel fora dele", async () => {
+      await montarNoApp(naTela({ quantos: 1 }));
+      const acoes = definido($(".ui-topo .ui-topo-acoes"));
+      expect(acoes.contains(botao())).toBe(true);
+      expect($(".ui-topo section.ui-filtros")).toBeNull();
+      const ordem = [
+        ...acoes.querySelectorAll(
+          '.status-discreto, [data-acao="filtros"], [data-acao="atualizar"]',
+        ),
+      ].map((e) => e.getAttribute("data-acao") || "data");
+      expect(ordem).toEqual(["data", "filtros", "atualizar"]);
+    });
+
+    it("sem o topo, o botão fica no lugar do painel", async () => {
+      await montarNoApp(h(PainelDeFiltros, { idDoTitulo: "t" }));
+      expect(botao().closest(".ui-filtros-acoes")).not.toBeNull();
+      expect(botao().textContent?.trim()).toBe("Filtros");
+    });
+
+    it("o painel de uma aba fechada não deixa botão no topo", async () => {
+      await montarNoApp(naTela({ quantos: 3, ativo: false }));
+      expect($('[data-acao="filtros"]')).toBeNull();
+      await redesenhar(naTela({ quantos: 3, ativo: true }));
+      expect(botao().textContent?.trim()).toBe("Filtros (3)");
+    });
+
+    it("fechado e com filtro, o Limpar fica no topo e devolve o foco ao Filtros", async () => {
+      const aoLimpar = vi.fn();
+      await montarNoApp(naTela({ quantos: 1, aoLimpar }));
+      expect(limpar()?.closest(".ui-topo")).not.toBeNull();
+      await clicar(limpar());
+      expect(aoLimpar).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(botao());
+      await redesenhar(naTela({ quantos: 0, aoLimpar }));
+      expect(limpar()).toBeNull();
+    });
+
+    it("aberto, o Limpar tudo fica no painel, desativado quando não há o que limpar", async () => {
+      await montarNoApp(naTela({ quantos: 0 }));
+      expect(limpar()).toBeNull();
+      await clicar(botao());
+      expect(limpar()?.closest("section.ui-filtros")).not.toBeNull();
+      expect(limpar()?.disabled).toBe(true);
+      await redesenhar(naTela({ quantos: 0, podeLimpar: true }));
+      expect(limpar()?.disabled).toBe(false);
+      await redesenhar(naTela({ quantos: 1 }));
       expect(
-        $<HTMLButtonElement>('[data-acao="limpar-filtros"]')?.disabled,
-      ).toBe(true);
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "nenhum filtro adicional",
-      );
+        document.querySelectorAll('[data-acao="limpar-filtros"]'),
+      ).toHaveLength(1);
+      expect(limpar()?.disabled).toBe(false);
+    });
+
+    it("a contagem é anunciada ao leitor de tela quando muda", async () => {
+      await montarNoApp(naTela({ quantos: 0 }));
+      const aviso = () => $(".ui-topo-filtros [aria-live]")?.textContent;
+      expect(aviso()).toBe("");
+      await redesenhar(naTela({ quantos: 1 }));
+      expect(aviso()).toBe("1 filtro ativo");
+      await redesenhar(naTela({ quantos: 2 }));
+      expect(aviso()).toBe("2 filtros ativos");
     });
 
     it("não recolhível: só o título e os filhos, sem ações", async () => {
@@ -12912,9 +12975,10 @@ bloco("ui/ui", () => {
           h("p", { id: "filho" }, "x"),
         ),
       );
-      expect($("section")?.className).toBe("ui-card ui-filtros extra");
-      expect($('[data-acao="recolher-filtros"]')).toBeNull();
-      expect($(".ui-filtros-corpo")).toBeNull();
+      const painel = $<HTMLElement>("section");
+      expect(painel?.className).toBe("ui-card ui-filtros extra");
+      expect(painel?.hidden).toBe(false);
+      expect($("button")).toBeNull();
       expect($("section > #filho")).not.toBeNull();
     });
 
@@ -13482,18 +13546,14 @@ bloco("ui/ui", () => {
       expect(painel.querySelector("h2.ui-titulo")?.textContent).toBe(
         "Refinar resultados",
       );
-      expect($(".ui-filtros-resumo.tem-filtros")?.textContent).toContain(
-        "1 filtro adicional",
-      );
-      // Nasce recolhido; abre para mexer nos filtros e recolhe de novo.
-      expect(painel.classList.contains("is-recolhido")).toBe(true);
-      await clicar($('[data-acao="recolher-filtros"]'));
-      expect($(".ui-filtros-corpo")?.hidden).toBe(false);
+      // Nasce fechado; abre para mexer nos filtros e fecha de novo.
+      expect(painel.hidden).toBe(true);
+      await clicar($('[data-acao="filtros"]'));
+      expect(painel.hidden).toBe(false);
       await clicar($(".ui-chips .ui-chip"));
       expect(aoTirar).toHaveBeenCalledTimes(1);
-      await clicar($('[data-acao="recolher-filtros"]'));
-      expect(painel.classList.contains("is-recolhido")).toBe(true);
-      expect($(".ui-filtros-corpo")?.hidden).toBe(true);
+      await clicar($('[data-acao="filtros"]'));
+      expect(painel.hidden).toBe(true);
       await clicar($('[data-acao="limpar-filtros"]'));
       expect(aoLimpar).toHaveBeenCalledTimes(1);
       expect(idsDoPainelDeAnalises()).toEqual([]);
@@ -13700,22 +13760,16 @@ bloco("ui/ui", () => {
       expect(aoAlternar).toHaveBeenCalled();
     });
 
-    it("PainelDeFiltros: o resumo começa pelo escopo e o Limpar segue `podeLimpar`", async () => {
+    it("PainelDeFiltros: o escopo que já vem ligado aparece ao lado do botão", async () => {
       await montarNoApp(
         h(PainelDeFiltros, {
           idDoTitulo: "f",
           quantos: 0,
-          escopo: "Inativo",
-          podeLimpar: true,
-          aoLimpar: vi.fn(),
+          escopo: "Sem as concluídas",
         }),
       );
-      expect($(".ui-filtros-resumo")?.textContent).toContain(
-        "Inativo · nenhum filtro adicional",
-      );
-      expect(
-        $<HTMLButtonElement>('[data-acao="limpar-filtros"]')?.disabled,
-      ).toBe(false);
+      expect($(".ui-filtros-resumo")?.textContent).toBe("Sem as concluídas");
+      expect($('[data-acao="filtros"]')?.textContent?.trim()).toBe("Filtros");
     });
 
     it("TabelaInfinita: busca controlada pela tela e Carregar mais", async () => {

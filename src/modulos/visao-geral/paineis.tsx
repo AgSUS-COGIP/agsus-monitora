@@ -19,6 +19,7 @@ import {
   resumoDoDia,
   saudacao,
 } from "../../lib/entrada/boas-vindas.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { formatNumberBR } from "../../lib/base/formatters";
 import {
   situacaoDoIndicador,
@@ -45,6 +46,7 @@ import {
 } from "../../lib/visao-geral/o-que-significa.ts";
 import { perguntarParaAAya } from "../../app/pergunta-para-a-aya.ts";
 import {
+  BotaoDeFiltros,
   ChipDeFiltro,
   ChipsDeFiltro,
   ErroAoCarregar,
@@ -87,12 +89,6 @@ const parte = (n: number, total: number) =>
 
 /* ── Cabeçalho ──────────────────────────────────────────────────────── */
 
-const horaCurta = (tempo: number) =>
-  new Date(tempo).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
 /* Abre o Cronograma da área pelo item do menu (troca a área e a tela). */
 function abrirCronogramaDaArea(area: string) {
   document
@@ -128,7 +124,7 @@ export function Cabecalho({
       : !e.carregado
         ? "Carregando dados…"
         : e.carregadoEm
-          ? `Atualizado às ${horaCurta(e.carregadoEm)}${e.acompanhamentoFalhou ? " · parte dos dados não carregou" : ""}`
+          ? `${textoDaAtualizacao({ em: e.carregadoEm, agora: agora() })}${e.acompanhamentoFalhou ? " · parte dos dados não carregou" : ""}`
           : "";
   const nome = perfil
     ? primeiroNome(perfil.nome || perfil.email?.split("@")[0])
@@ -140,7 +136,6 @@ export function Cabecalho({
     ? resumirEtapasDosEditais(e.linhasDaArea, agora())
     : null;
   const proxima = agenda?.proxima;
-  const quantos = quantosFiltros(e);
   return (
     <header className="visao-geral-cabecalho">
       <div
@@ -183,17 +178,13 @@ export function Cabecalho({
         <span className="status-discreto" data-status-da-carga="">
           {status}
         </span>
-        <button
-          type="button"
-          className="btn secondary"
-          aria-expanded={filtrosAbertos}
-          aria-controls="visaoGeralFiltros"
-          data-tour="visao-geral-filtros"
-          onClick={aoAlternarFiltros}
-        >
-          <i className="fa-solid fa-filter" aria-hidden="true" /> Filtros
-          {quantos ? ` (${fmt(quantos)})` : ""}
-        </button>
+        <BotaoDeFiltros
+          quantos={quantosFiltros(e)}
+          aberto={filtrosAbertos}
+          aoAlternar={aoAlternarFiltros}
+          painel="visaoGeralFiltros"
+          tour="visao-geral-filtros"
+        />
         <button
           type="button"
           className="btn secondary"

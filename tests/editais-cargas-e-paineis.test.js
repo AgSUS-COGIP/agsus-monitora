@@ -285,7 +285,7 @@ import { criarEstadoDaSaude } from "../src/componentes/saude-das-cargas/estado.t
 import vm from "node:vm";
 import {
   quandoFoi,
-  textoDaConferencia,
+  textoDaAtualizacao,
 } from "../src/lib/conferencias/texto-da-conferencia.ts";
 import { NOVIDADES, novidadesVisiveis } from "../src/lib/base/novidades.ts";
 import {
@@ -7801,10 +7801,10 @@ bloco("service-worker-policy", () => {
 });
 
 bloco("texto-da-conferencia", () => {
-  /* A hora no topo das telas de carga: conferência (a carga rodou) e mudança (o dado mudou). */
+  /* A data no topo das telas: a leitura ou conferência e a mudança do dado. */
   const agora = new Date("2026-10-05T12:55:00Z"); // 09:55 em Brasília
 
-  describe("texto da conferência", () => {
+  describe("texto da atualização, um formato só", () => {
     it("hoje mostra só a hora; outro dia, dia e hora (Brasília)", () => {
       expect(quandoFoi("2026-10-05T12:32:00Z", agora)).toBe("às 09:32");
       expect(quandoFoi("2026-10-04T16:05:00Z", agora)).toBe("em 04/10, 13:05");
@@ -7814,32 +7814,39 @@ bloco("texto-da-conferencia", () => {
 
     it("conferido hoje e mudança antes: os dois, a carga não parou", () => {
       expect(
-        textoDaConferencia({
-          conferidoEm: "2026-10-05T12:32:00Z",
+        textoDaAtualizacao({
+          em: "2026-10-05T12:32:00Z",
           mudancaEm: "2026-10-04T16:05:00Z",
           agora,
         }),
-      ).toBe("Conferido às 09:32 · última mudança em 04/10, 13:05");
+      ).toBe("Atualizado às 09:32 · última mudança em 04/10, 13:05");
     });
 
     it("só um dos dois, ou nenhum", () => {
+      expect(textoDaAtualizacao({ em: "2026-10-04T16:43:00Z", agora })).toBe(
+        "Atualizado em 04/10, 13:43",
+      );
       expect(
-        textoDaConferencia({ conferidoEm: "2026-10-04T16:43:00Z", agora }),
-      ).toBe("Conferido em 04/10, 13:43");
-      expect(
-        textoDaConferencia({ mudancaEm: "2026-10-05T12:00:00Z", agora }),
+        textoDaAtualizacao({ mudancaEm: "2026-10-05T12:00:00Z", agora }),
       ).toBe("Atualizado às 09:00");
-      expect(textoDaConferencia({ agora })).toBeNull();
+      expect(textoDaAtualizacao({ agora })).toBeNull();
     });
 
-    it("mudança depois da conferência (dado novo ainda não conferido): só a conferência", () => {
+    it("mudança depois da conferência (dado novo ainda não conferido) ou no mesmo minuto: só a conferência", () => {
       expect(
-        textoDaConferencia({
-          conferidoEm: "2026-10-05T12:00:00Z",
+        textoDaAtualizacao({
+          em: "2026-10-05T12:00:00Z",
           mudancaEm: "2026-10-05T12:30:00Z",
           agora,
         }),
-      ).toBe("Conferido às 09:00");
+      ).toBe("Atualizado às 09:00");
+      expect(
+        textoDaAtualizacao({
+          em: "2026-10-05T12:00:30Z",
+          mudancaEm: "2026-10-05T12:00:00Z",
+          agora,
+        }),
+      ).toBe("Atualizado às 09:00");
     });
   });
 });

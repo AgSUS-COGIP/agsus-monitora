@@ -1,7 +1,7 @@
 ---
 tipo: referencia
 area: front
-atualizado: 2026-11-24
+atualizado: 2026-12-17
 ---
 
 # Componentes padrão (`src/ui/`)
@@ -27,7 +27,7 @@ API completa (uma linha por componente) está em [docs/arquitetura-react.md](../
 
 | Grupo            | Componentes                                                                                                                                                                                                       |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Topo e filtros   | `TopoDoPainel`, `MaisAcoes`, `PainelDeFiltros`, `ChipsDeFiltro`/`ChipDeFiltro`, `MaisOpcoes`, `LinhaDoRecorte`/`MarcasDoRecorte`                                                                                  |
+| Topo e filtros   | `Tela`, `TopoDoPainel`, `MaisAcoes`, `PainelDeFiltros`, `BotaoDeFiltros`, `ChipsDeFiltro`/`ChipDeFiltro`, `MaisOpcoes`, `LinhaDoRecorte`/`MarcasDoRecorte`                                                        |
 | Indicadores      | `Kpi` (card de 78px; com `aoClicar` vira filtro), `GradeDeKpis` (sem indicador sozinho na última linha), `FaixaDeSituacao`, `ListaDePendencias`                                                                   |
 | Gráficos         | `CardDeGrafico`, `Grafico` (Chart.js criado uma vez), `paletaDosGraficos` (cores dos tokens)                                                                                                                      |
 | Listas e tabelas | `TabelaInfinita` (50 por vez, 10 no celular; avisa `agsus:content-updated`), `CardDaLista` + `TabelaDaLista`, `BarraDaLista`, `usarCargaContinua` + `MaisDaCarga`                                                 |
@@ -127,6 +127,17 @@ ações" (`MaisAcoes`: o mesmo botão em linha a partir de 768px, atrás do "⋯
 disso; só o CSS troca, os ids continuam). No `TopoDoPainel`, a principal entra por `principal`
 (Novo edital, Novo recurso, Sub judice), sempre por último; sem ela, a principal é o Atualizar.
 O `MaisOpcoes` é outra peça: os filtros adicionais, em qualquer largura.
+
+Filtros da tela: a tela é um `Tela` (`.ui-tela`) com o `TopoDoPainel` e o `PainelDeFiltros` dentro.
+O painel nasce fechado e não ocupa lugar; o botão "Filtros (n)" dele vai por portal para o topo, entre
+a data e o Atualizar, à vista também no celular. `n` são os filtros ativos. Fechado e com filtro, o topo
+mostra também "Limpar"; aberto, o painel tem "Limpar tudo" (`podeLimpar` o liga quando há o que limpar
+além dos contados). `escopo` é o recorte que já vem ligado e não conta ("Sem as concluídas"). Em tela
+com abas, cada aba tem o seu painel e só a aberta passa `ativo`. `tour` marca o botão, que está sempre à
+vista. A Visão geral, com cabeçalho próprio, usa o `BotaoDeFiltros` direto. Tela com filtro nova não faz
+botão nem faixa própria.
+
+Data do topo: `status={textoDaAtualizacao({ em, mudancaEm })}` ([[textos-da-interface]]).
 
 Grade de indicadores sem órfão: a `.ui-kpis` conta os filhos (`:has`, de 4 a 10) e põe todos numa
 linha quando cabem com 140px cada; senão, a metade por linha (8 viram 4 + 4, 7 viram 4 + 3); se nem

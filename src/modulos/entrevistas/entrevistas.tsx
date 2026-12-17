@@ -15,7 +15,6 @@ import { obterDadosDoMonitoramento } from "../../componentes/dados-do-monitorame
 import { usarAreaAtual } from "../../componentes/usar-area-atual.ts";
 import {
   calcularIndicadores,
-  dataHoraBR,
   FILTROS_VAZIOS,
   filtrarAprovadosSemEntrevista,
   filtrarEntrevistas,
@@ -23,8 +22,9 @@ import {
   pendenciasDasEntrevistas,
   textoDasFontesDoPainel,
 } from "../../lib/entrevistas/entrevistas-do-painel.ts";
+import { textoDaAtualizacao } from "../../lib/conferencias/texto-da-conferencia.ts";
 import { getSupabaseClient } from "../../lib/sessao/supabaseClient";
-import { Aviso, usarNavegacaoDaLista } from "../../ui/index.ts";
+import { Aviso, Tela, usarNavegacaoDaLista } from "../../ui/index.ts";
 import { hojeEmBrasilia } from "../../lib/entrevistas/fila-de-conducao.ts";
 import {
   editalDoRecorte,
@@ -101,7 +101,7 @@ function textoDoStatus(e: SnapshotDasEntrevistas) {
   if (e.copiaDe) return rotuloDaCopia(e.copiaDe);
   return (
     (e.dados && textoDasFontesDoPainel(e.dados)) ||
-    `Atualizado em ${dataHoraBR(e.carregadoEm)}`
+    textoDaAtualizacao({ em: e.carregadoEm })
   );
 }
 
@@ -202,7 +202,7 @@ function TelaDaArea({
     });
 
   return (
-    <div className="ui-tela entrevistas-tela" data-tour="entrevistas-tela">
+    <Tela className="entrevistas-tela" tour="entrevistas-tela">
       <Topo
         status={textoDoStatus(e)}
         aoAtualizar={recarregar}
@@ -315,7 +315,7 @@ function TelaDaArea({
           aoFechar={estado.fecharSemEntrevista}
         />
       ) : null}
-    </div>
+    </Tela>
   );
 }
 

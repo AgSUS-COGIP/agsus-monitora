@@ -51,7 +51,7 @@ import {
 
 /*
   Os blocos da tela de Análises curriculares, com os componentes de src/ui/:
-  "Refinar resultados" (situação do processo, filtros de seleção múltipla em
+  os filtros (botão no topo; situação do processo, filtros de seleção múltipla em
   cascata, "Mais opções" — com o período da data da análise — e os filtros
   aplicados), os 7 KPIs em card compacto (os seis primeiros filtram), os
   gráficos (carga por responsável e análises por data, os dois clicáveis) e as
@@ -153,8 +153,7 @@ export function Filtros({
     <PainelDeFiltros
       tour="analises-filtros"
       idDoTitulo="analisesFiltrosTitulo"
-      quantos={quantosFiltros(filtros) + comData}
-      escopo={rotuloDoEscopo(escopo)}
+      quantos={chips.length}
       podeLimpar={podeLimpar}
       aoLimpar={aoLimpar}
       aoRecolher={() => setMaisOpcoes(false)}

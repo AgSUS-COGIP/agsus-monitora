@@ -88,3 +88,26 @@ export async function esperar<T = undefined>(
   });
   return resultado;
 }
+
+/* Os filtros de uma tela: o botão "Filtros (n)" do topo e o painel que ele abre. */
+const botaoDosFiltros = (tela: ParentNode) =>
+  tela.querySelector<HTMLElement>('.ui-topo-acoes [data-acao="filtros"]');
+
+/** O texto do botão no topo: "Filtros" ou "Filtros (2)". */
+export const filtrosNoTopo = (tela: ParentNode) =>
+  botaoDosFiltros(tela)?.textContent?.trim();
+
+/** Abre (ou fecha) o painel de filtros pelo botão do topo. */
+export const abrirFiltros = (tela: ParentNode) => clicar(botaoDosFiltros(tela));
+
+/** O painel que o botão do topo abre e o rótulo de cada filtro dele. */
+export function filtrosDaTela(tela: ParentNode) {
+  const id = botaoDosFiltros(tela)?.getAttribute("aria-controls") || "";
+  const painel = document.getElementById(id);
+  return {
+    painel,
+    rotulos: [...(painel?.querySelectorAll(".ui-campo > label") ?? [])].map(
+      (rotulo) => rotulo.textContent?.trim(),
+    ),
+  };
+}

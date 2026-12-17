@@ -706,6 +706,45 @@ export function AbaConvocacao({
         podeClassificacao={canViewClassificacao(perfil)}
         editalPedido={editalPedido}
       />
+      <PainelDeFiltros
+        ativo={ativa && visaoDaCentral !== "entrevista"}
+        tour="aprovados-convocacao-filtros"
+        idDoTitulo="convocacaoFiltrosTitulo"
+        className="approved-filters convocacao-filters"
+        quantos={quantos}
+        aoLimpar={limparFiltros}
+      >
+        <div className="ui-grade-de-campos">
+          <Campo rotulo="Edital" idDoControle="convocacaoFilterEdital">
+            <MultiSelectBusca
+              id="convocacaoFilterEdital"
+              placeholder="Todos os editais"
+              opcoes={opcoesEditais}
+              selecionados={editais}
+              aoMudar={(valores) => mudarFiltro("editalId", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Cargo" idDoControle="convocacaoFilterCargo">
+            <MultiSelectBusca
+              id="convocacaoFilterCargo"
+              placeholder="Todos os cargos"
+              opcoes={opcoesCargos}
+              selecionados={cargos}
+              aoMudar={(valores) => mudarFiltro("cargo", valores)}
+            />
+          </Campo>
+          <Campo rotulo="Situação" idDoControle="convocacaoFilterStatus">
+            <MultiSelectBusca
+              id="convocacaoFilterStatus"
+              placeholder="Todas as situações"
+              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
+              selecionados={filtros.status}
+              aoMudar={(valores) => mudarFiltro("status", valores)}
+            />
+          </Campo>
+        </div>
+      </PainelDeFiltros>
+
       <GradeDeKpis
         tour="aprovados-convocacao-kpis"
         className="approved-kpis"
@@ -792,44 +831,6 @@ export function AbaConvocacao({
           resumo.reserva,
         )}
       </GradeDeKpis>
-
-      <PainelDeFiltros
-        tour="aprovados-convocacao-filtros"
-        idDoTitulo="convocacaoFiltrosTitulo"
-        className="approved-filters convocacao-filters"
-        quantos={quantos}
-        aoLimpar={limparFiltros}
-      >
-        <div className="ui-grade-de-campos">
-          <Campo rotulo="Edital" idDoControle="convocacaoFilterEdital">
-            <MultiSelectBusca
-              id="convocacaoFilterEdital"
-              placeholder="Todos os editais"
-              opcoes={opcoesEditais}
-              selecionados={editais}
-              aoMudar={(valores) => mudarFiltro("editalId", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Cargo" idDoControle="convocacaoFilterCargo">
-            <MultiSelectBusca
-              id="convocacaoFilterCargo"
-              placeholder="Todos os cargos"
-              opcoes={opcoesCargos}
-              selecionados={cargos}
-              aoMudar={(valores) => mudarFiltro("cargo", valores)}
-            />
-          </Campo>
-          <Campo rotulo="Situação" idDoControle="convocacaoFilterStatus">
-            <MultiSelectBusca
-              id="convocacaoFilterStatus"
-              placeholder="Todas as situações"
-              opcoes={OPCOES_DO_FILTRO_DE_STATUS}
-              selecionados={filtros.status}
-              aoMudar={(valores) => mudarFiltro("status", valores)}
-            />
-          </Campo>
-        </div>
-      </PainelDeFiltros>
 
       <div
         className="convocacao-acoes"
