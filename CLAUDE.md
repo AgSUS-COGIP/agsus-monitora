@@ -75,7 +75,8 @@ npm run test:e2e                         # Playwright (muito lento, só se pedid
 - Processo seletivo, na ordem: [[modulo-editais]] · [[modulo-selecao]] · [[modulo-triagem]] ·
   [[modulo-analises]] · [[modulo-avaliacao-documental]] ([[avaliacao-documental-regra]]) ·
   [[modulo-recursos]] · [[modulo-entrevistas]] · [[modulo-classificacao]]
-  ([[classificacao-por-dentro]]) · [[modulo-aprovados]]
+  ([[classificacao-por-dentro]]) · [[modulo-aprovados]]; inscrição própria no lugar da
+  Empregare (em estudo): [[inscricao-propria]]
 - Administração e moldura: [[modulo-configuracoes]] · [[modulo-acessos]] ·
   [[modulo-barra-lateral]] · [[modulo-aya]] ([[aya-base-de-conhecimento]]) · [[modulo-comemoracao]] · [[modulo-jogo-da-aya]]
 
