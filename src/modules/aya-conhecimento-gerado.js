@@ -6357,7 +6357,7 @@ export const VERBETES_AYA = Object.freeze([
       "equipe nucleo",
     ],
     resposta:
-      "Em Editais ficam os editais da área atual: a tabela, os alertas de cronograma e o formulário de cada edital, com cronograma, status, anexos em PDF, quadro de vagas e histórico. Os indicadores do painel (Total de editais, Editais ativos, Editais inativos, Em andamento, Sem cronograma, Incompletos, Próximos 7 dias e Excepcionais) filtram a fila ao clicar; clicar de novo no mesmo indicador tira o filtro. Cadastra e edita quem tem nível Editor em Editais ou em Cronograma.",
+      "Em Editais ficam os editais da área atual: a tabela, os alertas de cronograma e o formulário de cada edital, com cronograma, status, anexos em PDF, quadro de vagas e histórico. Os indicadores do painel (Editais ativos, Total de editais, Editais inativos, Em andamento, Sem cronograma, Incompletos, Próximos 7 dias e Excepcionais) filtram a fila ao clicar; clicar de novo no mesmo indicador tira o filtro. Cadastra e edita quem tem nível Editor em Editais ou em Cronograma.",
     fonte:
       "src/modulos/editais/; src/lib/editais/editais-do-nucleo.ts; src/lib/acessos/access-roles.ts",
     abrir: "nucleo",
@@ -6376,7 +6376,7 @@ export const VERBETES_AYA = Object.freeze([
       "total de editais",
     ],
     resposta:
-      "Em Editais, edital inativo é o que teve o processo encerrado: status Concluído ou Cancelado — o mesmo sentido do Inativo da Situação do processo nas Análises curriculares. Os demais (Planejado, Em andamento, Suspenso, Paralisado ou sem status) são ativos. Total de editais é a soma dos dois, só da área atual. Os indicadores contam ativos e inativos juntos, e o clique leva a tabela à aba em que ela mostra o mesmo número: Editais ativos à aba Ativos, Editais inativos ao Histórico (com o chip Situação) e os demais, incluindo o Total de editais, à aba Todos. Clicar de novo, ou no x do chip, tira o filtro e a aba fica. Edital desligado no banco não aparece na tela.",
+      "Em Editais, edital inativo é o que teve o processo encerrado: status Concluído ou Cancelado — o mesmo sentido do Inativo da Situação do processo nas Análises curriculares. Os demais (Planejado, Em andamento, Suspenso, Paralisado ou sem status) são ativos. Total de editais é a soma dos dois, só da área atual. Os indicadores contam ativos e inativos juntos, e o clique leva a tabela à aba em que ela mostra o mesmo número: Editais ativos à aba Ativos, Editais inativos ao Histórico (com o chip Situação) e os demais, incluindo o Total de editais, à aba Todos. Clicar de novo, ou no x do chip, tira o filtro e a aba fica. Sem filtro, fica marcado o cartão da aba em que a tabela está: Editais ativos na aba Ativos (a de abertura), Editais inativos no Histórico e Total de editais em Todos. Edital desligado no banco não aparece na tela.",
     fonte:
       "src/lib/editais/editais-do-nucleo.ts; src/modulos/editais/painel-operacional.tsx; docs/historias-de-usuario/editais.md",
     abrir: "nucleo",

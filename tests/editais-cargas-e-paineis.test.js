@@ -183,6 +183,7 @@ import {
   formularioDoEdital,
   indexarResumo,
   indicadoresDoResumo,
+  indicadorEmDestaque,
   vistaDoIndicador,
   mapaDeAreasDasUnidades,
   opcoesDeUnidade,
@@ -4232,6 +4233,26 @@ bloco("editais-do-nucleo", () => {
       expect(cartoes.ativos.value + cartoes.inativos.value).toBe(
         cartoes.todos.value,
       );
+    });
+
+    it("Editais ativos é o primeiro cartão (a aba em que a tabela abre)", () => {
+      expect(indicadoresDoResumo([]).map((c) => c.key).slice(0, 3)).toEqual([
+        "ativos",
+        "todos",
+        "inativos",
+      ]);
+    });
+
+    it("indicadorEmDestaque: o filtro, se houver; sem filtro, o cartão da aba", () => {
+      expect(indicadorEmDestaque("todos", "ativos")).toBe("ativos");
+      expect(indicadorEmDestaque("todos", "historico")).toBe("inativos");
+      expect(indicadorEmDestaque("todos", "todas")).toBe("todos");
+      expect(indicadorEmDestaque("sem_cronograma", "todas")).toBe(
+        "sem_cronograma",
+      );
+      expect(indicadorEmDestaque("inativos", "historico")).toBe("inativos");
+      // Sem a aba (quem não a informa), só o filtro.
+      expect(indicadorEmDestaque("todos")).toBe("todos");
     });
 
     it("ED-1.2 — cancelado é inativo; suspenso, paralisado e sem status são ativos (sem caixa nem acento)", () => {

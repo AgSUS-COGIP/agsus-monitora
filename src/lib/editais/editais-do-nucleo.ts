@@ -708,7 +708,10 @@ export function contarAtivosEInativos(
 export const rotuloDoFiltroOperacional = (filtro: string): string =>
   filtro === "ativos" || filtro === "inativos" ? "Situação" : "Alerta";
 
-/** Os oito indicadores do painel operacional, contados sobre o resumo. */
+/**
+ * Os oito indicadores do painel operacional, contados sobre o resumo. Editais
+ * ativos vem primeiro: é a aba em que a tabela abre.
+ */
 export function indicadoresDoResumo(
   resumo: readonly ItemDoResumo[] | null | undefined,
 ): IndicadorDoResumo[] {
@@ -727,18 +730,18 @@ export function indicadoresDoResumo(
   const { ativos, inativos } = contarAtivosEInativos(resumo);
   return [
     {
-      key: "todos",
-      label: "Total de editais",
-      value: contagem.total,
-      icon: "fa-folder-open",
-      tone: "blue",
-    },
-    {
       key: "ativos",
       label: "Editais ativos",
       value: ativos,
       icon: "fa-signal",
       tone: "green",
+    },
+    {
+      key: "todos",
+      label: "Total de editais",
+      value: contagem.total,
+      icon: "fa-folder-open",
+      tone: "blue",
     },
     {
       key: "inativos",
@@ -797,6 +800,22 @@ export function vistaDoIndicador(
   if (chave === "ativos") return "ativos";
   if (chave === "inativos") return "historico";
   return "todas";
+}
+
+/**
+ * O cartão marcado é o que diz o que a tabela mostra: o do filtro, se houver;
+ * sem filtro, o da aba (Ativos → Editais ativos, Histórico → Editais inativos,
+ * Todos → Total de editais). Marcar o Total com a tabela na aba Ativos fazia
+ * "Total de editais" parecer mostrar só os ativos.
+ */
+export function indicadorEmDestaque(
+  filtro: string,
+  vista?: "ativos" | "historico" | "todas" | null,
+): string {
+  if (filtro !== "todos" || !vista) return filtro;
+  if (vista === "ativos") return "ativos";
+  if (vista === "historico") return "inativos";
+  return "todos";
 }
 
 /**

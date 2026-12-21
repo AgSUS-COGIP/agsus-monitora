@@ -1,4 +1,6 @@
+import type { VistaDaLista } from "../../lib/base/ativos-e-historico.ts";
 import {
+  indicadorEmDestaque,
   indicadoresDoResumo,
   rotuloDoFiltroOperacional,
 } from "../../lib/editais/editais-do-nucleo.ts";
@@ -24,12 +26,15 @@ export interface PropriedadesDoPainelOperacional {
   nucleo: Pick<EstadoDoNucleo, "resumo" | "statusDoResumo" | "filtro">;
   /** O indicador clicado (para a tabela ir à vista em que ele conta). */
   aoEscolher?: (chave: string) => void;
+  /** A aba da tabela: sem filtro, o cartão marcado é o dela. */
+  vista?: VistaDaLista;
 }
 
 /*
   "Cronogramas e alertas": os indicadores do resumo (`Kpi` de src/ui/, card
   compacto de altura igual), que também filtram a tabela (clicar de novo no
-  mesmo indicador tira o filtro). Antes do primeiro
+  mesmo indicador tira o filtro). Sem filtro, fica marcado o cartão da aba da
+  tabela (indicadorEmDestaque): o número marcado é o das linhas. Antes do primeiro
   pedido e enquanto ele corre, os cards são skeleton (carregando não é zero);
   sem edital ativo, um estado vazio curto; erro, o aviso com "Tentar
   novamente" — o detalhe técnico fica no console.
@@ -55,6 +60,7 @@ export function PainelOperacional({
   estado,
   aoEscolher,
   nucleo,
+  vista,
 }: PropriedadesDoPainelOperacional) {
   const { resumo, statusDoResumo, filtro } = nucleo;
   const tentarDeNovo = () =>
@@ -82,6 +88,7 @@ export function PainelOperacional({
     );
 
   const indicadores = carregando ? ESQUELETO : indicadoresDoResumo(resumo);
+  const destaque = indicadorEmDestaque(filtro, vista);
   const filtroAtivo =
     !carregando && filtro !== "todos"
       ? indicadores.find((cartao) => cartao.key === filtro)?.label || filtro
@@ -104,14 +111,14 @@ export function PainelOperacional({
             rotulo={cartao.label}
             valor={cartao.value.toLocaleString("pt-BR")}
             carregando={carregando}
-            ativo={carregando ? undefined : filtro === cartao.key}
+            ativo={carregando ? undefined : destaque === cartao.key}
             titulo={`Filtrar: ${cartao.label}`}
             aoClicar={
               carregando
                 ? undefined
                 : () => {
                     estado.filtrarPor(
-                      filtro === cartao.key ? "todos" : cartao.key,
+                      destaque === cartao.key ? "todos" : cartao.key,
                     );
                     aoEscolher?.(cartao.key);
                   }

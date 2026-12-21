@@ -95,8 +95,10 @@ Tabela, alertas, formulário e linha do tempo. A tela é `nucleo.tsx`; o estado 
   e o motivo (10 a 500) e a errata vão a `TH_QUADRO_VAGA_EDITAL`. Na retificação, a vaga ligada
   pela equipe a uma linha retirada fica "sem linha" (MANUAL, sem pendência); a linha acrescentada
   recebe as vagas pela regra. A importação do PDF segue como antes (vínculo pela chave).
-- **Acompanhamento operacional** no topo da fila: oito indicadores (total, ativos, inativos, em
+- **Acompanhamento operacional** no topo da fila: oito indicadores (ativos, total, inativos, em
   andamento, sem cronograma, incompletos, próximos 7 dias, excepcionais); cada um filtra a fila.
+  Sem filtro, o cartão marcado é o da aba da tabela (`indicadorEmDestaque`): Ativos → ativos,
+  Histórico → inativos, Todos → total.
   Vêm de `resumo.ts` (`get_nucleo_cronograma_resumo`, uma linha por edital): UMA carga, cache curto,
   invalidada ao salvar um cronograma; a mesma carga serve o "copiar cronograma".
 - **Cronograma: etapas, cálculo e situação** (conferência de 17/11/2026, migration

@@ -4322,6 +4322,44 @@ bloco("componentes/nucleo", () => {
       ).not.toBe(null);
     });
 
+    it("o cartão marcado é o da aba da tabela: Editais ativos ao abrir, nunca o Total com só os ativos", async () => {
+      await montar();
+      const marcado = () =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            '#nucleoOperationalKpis [aria-pressed="true"]',
+          ),
+        ].map((el) => el.closest("[data-kpi]")?.getAttribute("data-kpi"));
+      expect(
+        document
+          .querySelector("#nucleoOperationalKpis [data-kpi]")
+          ?.getAttribute("data-kpi"),
+      ).toBe("ativos");
+      expect(vista("ativos")?.getAttribute("aria-checked")).toBe("true");
+      expect(cartao("ativos")?.getAttribute("aria-pressed")).toBe("true");
+      expect(cartao("todos")?.getAttribute("aria-pressed")).toBe("false");
+      expect(marcado()).toHaveLength(1);
+      expect(linhasDaTabela()).toHaveLength(
+        Number(cartao("ativos")?.querySelector(".ui-kpi-valor")?.textContent),
+      );
+      // Clicar no cartão já marcado não põe filtro: a tabela já mostra os ativos.
+      await clicar(cartao("ativos"));
+      expect($("nucleoActiveAlertFilter")).toBeNull();
+      expect(cartao("ativos")?.getAttribute("aria-pressed")).toBe("true");
+
+      await verHistorico();
+      expect(cartao("inativos")?.getAttribute("aria-pressed")).toBe("true");
+      expect(cartao("ativos")?.getAttribute("aria-pressed")).toBe("false");
+
+      await clicar(cartao("todos"));
+      expect(vista("todas")?.getAttribute("aria-checked")).toBe("true");
+      expect(cartao("todos")?.getAttribute("aria-pressed")).toBe("true");
+      expect(marcado()).toHaveLength(1);
+      expect(linhasDaTabela()).toHaveLength(
+        Number(cartao("todos")?.querySelector(".ui-kpi-valor")?.textContent),
+      );
+    });
+
     it("ED-2.1/2.2/2.3/2.4 — clicar filtra, clicar de novo tira; o chip diz Situação", async () => {
       await montar();
       await clicar(cartao("inativos"));
@@ -4403,8 +4441,9 @@ bloco("componentes/nucleo", () => {
       expect(linhasDaTabela()).toEqual(["2"]);
       expect(situacoes()).toEqual(["Concluído 1"]);
 
-      // Com o filtro "Editais ativos", ir ao Histórico tira o filtro contrário.
-      await verAtivos();
+      // Com o filtro "Editais ativos" (posto a partir de Todos: na aba Ativos o
+      // cartão já está marcado e não filtra), ir ao Histórico tira o filtro contrário.
+      await clicar(vista("todas"));
       await clicar(cartao("ativos"));
       expect($("nucleoActiveAlertFilter")).not.toBeNull();
       await verHistorico();
