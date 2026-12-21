@@ -3,7 +3,8 @@ A linha do quadro de vagas do edital pelo NOME da vaga das análises: cópia fie
 private."FC_TOKENS_VAGA" (20261106170100) e private."FC_QUADRO_DA_VAGA" (20261007230000), para a conferência
 "Vaga sem linha no quadro" (CLASSIFICACAO_VAGA_SEM_QUADRO) ser feita no robô das conferências e
 não no banco (no banco, ~18 ms por vaga distinta: 12 a 15 s por leitura). As funções do banco
-continuam lá, usadas pela classificação; quem mudar uma muda a outra (a paridade é conferida
+continuam lá, usadas pela classificação, e há uma cópia em TypeScript para o aviso da etapa 5
+(src/lib/editais/quadro-da-vaga-pelo-nome.ts); quem mudar uma muda as outras (a paridade é conferida
 em tests/python/test_quadro_da_vaga.py com casos tirados do banco e no ensaio de
 supabase/ensaios/20261103181500_conferencias_e_pendencias_leves.sql, vaga a vaga).
 
