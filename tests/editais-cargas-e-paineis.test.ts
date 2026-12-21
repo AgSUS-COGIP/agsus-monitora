@@ -8994,11 +8994,14 @@ bloco("para-no-nome-da-vaga", () => {
   const NOME = "20261221150000_para_no_nome_da_vaga.sql";
   const ler = (arquivo: string) =>
     readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
-  const retrato = ler("supabase/esquema-atual.sql");
-  const inicio = retrato.indexOf('CREATE FUNCTION private."FC_TOKENS_VAGA"');
-  const funcaoDeHoje = retrato.slice(
+  // A função de antes da migration: a do rollback (o retrato do banco já tem a nova).
+  const rollback = ler(`supabase/rollback/${NOME}`);
+  const inicio = rollback.indexOf(
+    'CREATE OR REPLACE FUNCTION private."FC_TOKENS_VAGA"',
+  );
+  const funcaoDeHoje = rollback.slice(
     inicio,
-    retrato.indexOf("\n$_$;", inicio) + 5,
+    rollback.indexOf("\n$_$;", inicio) + 5,
   );
 
   const banco = moldeDeBanco(async () => {
@@ -9052,11 +9055,18 @@ bloco("para-no-nome-da-vaga", () => {
       );
   });
 
-  it("a guarda recusa uma função diferente do retrato, e o rollback volta a de hoje", async () => {
+  it("a guarda recusa uma função diferente do retrato, e o rollback volta a de antes", async () => {
     const db = await banco();
     const antes = await md5(db);
     await db.exec(ler(`supabase/migrations/${NOME}`));
     expect(await md5(db)).not.toBe(antes);
+    // O retrato do banco, regerado depois de aplicar, tem exatamente a função da migration.
+    const retrato = ler("supabase/esquema-atual.sql");
+    const noRetrato = lembrarBanco(await PGlite.create());
+    await noRetrato.exec("create schema private;");
+    const i = retrato.indexOf('CREATE FUNCTION private."FC_TOKENS_VAGA"');
+    await noRetrato.exec(retrato.slice(i, retrato.indexOf("\n$_$;", i) + 5));
+    expect(await md5(noRetrato)).toBe(await md5(db));
     await expect(db.exec(ler(`supabase/migrations/${NOME}`))).rejects.toThrow(
       /mudou desde o retrato/,
     );
