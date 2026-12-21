@@ -23,7 +23,8 @@ const UF_COLADA =
   /([a-záàâãäéèêëíìîïóòôõöúùûüç])(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)(?![A-Za-zÀ-ÿ0-9])/g;
 const PARENTESES = /\([^)]*\)/g;
 // "Pará" (o estado) vira a sigla "pa" antes de perder o acento: sem acento seria a preposição "para".
-const PARA_ESTADO = /(^|[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç])pará(?=[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç]|$)/g;
+const PARA_ESTADO =
+  /(^|[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç])pará(?=[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç]|$)/g;
 const SEPARADOR = /[^a-z0-9]+/g;
 const NUMERO = /^\d+$/;
 const COM_ACENTO = "áàâãäéèêëíìîïóòôõöúùûüç";
