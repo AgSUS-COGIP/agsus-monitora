@@ -7179,6 +7179,28 @@ bloco("vinculos-do-quadro", () => {
       const v = filaDoQuadro(payload).vinculos.find((x) => x.vaga === "1004")!;
       expect(linhasParaEscolher(v, [L1, L2, L3, L4])[0]).toEqual(L3);
     });
+
+    it('"Pará" no nome puxa a linha do Pará, sem confundir com a palavra "para"', () => {
+      const v = {
+        ...filaDoQuadro(payload).vinculos.find((x) => x.vaga === "1004")!,
+        nome: "Enfermeiro para a Regional do Pará",
+        candidatas: [],
+      };
+      const amapa = {
+        id: "ap",
+        cargo: "Enfermeiro",
+        lotacao: "Regional do Amapá/AP",
+      };
+      const para = {
+        id: "pa",
+        cargo: "Enfermeiro",
+        lotacao: "Regional do Pará/PA",
+      };
+      expect(linhasParaEscolher(v, [amapa, para]).map((l) => l.id)).toEqual([
+        "pa",
+        "ap",
+      ]);
+    });
   });
 
   describe("textos", () => {
@@ -8960,5 +8982,89 @@ bloco("pacote-das-analises-so-o-que-mudou", () => {
     expect(await corpo()).not.toBe(antes);
     await db.exec(ler(`supabase/rollback/${NOME}`));
     expect(await corpo()).toBe(antes);
+  });
+});
+
+bloco("para-no-nome-da-vaga", () => {
+  /*
+    Migration 20261221150000: FC_TOKENS_VAGA passa a ler "Pará" (o estado) como a sigla "pa", em
+    vez de a palavra sumir junto com a preposição "para". Postgres de verdade (PGlite): a função
+    do retrato do banco, a migration por cima e o rollback de volta.
+  */
+  const NOME = "20261221150000_para_no_nome_da_vaga.sql";
+  const ler = (arquivo: string) =>
+    readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+  const retrato = ler("supabase/esquema-atual.sql");
+  const inicio = retrato.indexOf('CREATE FUNCTION private."FC_TOKENS_VAGA"');
+  const funcaoDeHoje = retrato.slice(
+    inicio,
+    retrato.indexOf("\n$_$;", inicio) + 5,
+  );
+
+  const banco = moldeDeBanco(async () => {
+    const db = lembrarBanco(await PGlite.create());
+    await db.exec("create schema private;");
+    await db.exec(funcaoDeHoje);
+    return db;
+  });
+  const tokens = async (db: PGlite, texto: string) =>
+    [
+      ...(
+        await db.query<{ t: string[] }>(
+          `select private."FC_TOKENS_VAGA"($1) as t`,
+          [texto],
+        )
+      ).rows[0]!.t,
+    ].sort();
+  const md5 = async (db: PGlite) =>
+    (
+      await db.query<{ m: string }>(
+        `select md5(prosrc) as m from pg_proc where oid = 'private."FC_TOKENS_VAGA"(text)'::regprocedure`,
+      )
+    ).rows[0]!.m;
+  const para = JSON.parse(
+    ler("tests/fixtures/quadro-da-vaga/casos-do-para.json"),
+  ).tokens as Record<string, string[]>;
+
+  it('o "Pará" vira "pa" como nas cópias em Python e TypeScript; o resto não muda', async () => {
+    const hoje = await banco();
+    const migrado = await banco();
+    await migrado.exec(ler(`supabase/migrations/${NOME}`));
+    for (const [texto, esperado] of Object.entries(para))
+      expect(await tokens(migrado, texto), texto).toEqual([...esperado].sort());
+    // Os textos guardados do banco, na mesma ordem nos dois: só os com "Pará" mudariam.
+    const banco_ = JSON.parse(
+      ler("tests/fixtures/quadro-da-vaga/casos-do-banco.json"),
+    ) as {
+      tokens: Record<string, string[]>;
+      quadros: { cargo: string; lotacao: string | null }[];
+      casos: [string, string | null][];
+    };
+    const textos = [
+      ...Object.keys(banco_.tokens),
+      ...banco_.quadros.flatMap((q) => [q.cargo, q.lotacao ?? ""]),
+      ...banco_.casos.map((c) => c[0]),
+      "Médico para a aldeia",
+    ];
+    for (const texto of textos)
+      expect(await tokens(migrado, texto), texto).toEqual(
+        await tokens(hoje, texto),
+      );
+  });
+
+  it("a guarda recusa uma função diferente do retrato, e o rollback volta a de hoje", async () => {
+    const db = await banco();
+    const antes = await md5(db);
+    await db.exec(ler(`supabase/migrations/${NOME}`));
+    expect(await md5(db)).not.toBe(antes);
+    await expect(db.exec(ler(`supabase/migrations/${NOME}`))).rejects.toThrow(
+      /mudou desde o retrato/,
+    );
+    await db.exec("rollback");
+    await db.exec(ler(`supabase/rollback/${NOME}`));
+    expect(await md5(db)).toBe(antes);
+    await expect(db.exec(ler(`supabase/rollback/${NOME}`))).rejects.toThrow(
+      /não está como a migration a deixou/,
+    );
   });
 });
