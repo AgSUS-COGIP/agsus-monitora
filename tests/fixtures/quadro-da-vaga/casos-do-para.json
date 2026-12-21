@@ -1,0 +1,17 @@
+{
+  "_leia": "\"Pará\" (o estado) vira a sigla \"pa\" antes de perder o acento; a preposição \"para\" continua descartada (migration 20261221150000). As três cópias da regra (private.\"FC_TOKENS_VAGA\", python/monitora/classificacao/quadro_da_vaga.py e src/lib/editais/quadro-da-vaga-pelo-nome.ts) são conferidas contra estes casos. Textos fictícios.",
+  "tokens": {
+    "Enfermeiro - Regional do Pará": ["enfermeiro", "pa", "regional"],
+    "Regional do Pará/PA": ["pa", "regional"],
+    "DSEI Amapá e Norte do Pará": ["amapa", "dsei", "norte", "pa"],
+    "CARGO 2: TÉCNICO - PARÁ": ["2", "cargo", "pa", "tecnico"],
+    "DSEI Pará Kaiapó": ["dsei", "kaiapo", "pa"],
+    "Pará,Pará e Belém/PA": ["belem", "pa"],
+    "Pará de Minas": ["minas", "pa"],
+    "Médico para o Paraná": ["medico", "parana"],
+    "Parágrafo único": ["paragrafo", "unico"],
+    "Vaga para Paraíba": ["paraiba", "vaga"],
+    "pará": ["pa"],
+    "Técnico (Pará) em Pará": ["pa", "tecnico"]
+  }
+}

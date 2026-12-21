@@ -15,6 +15,7 @@ from monitora.classificacao.quadro_da_vaga import preparar_quadros, quadro_da_va
 
 _RAIZ = pathlib.Path(__file__).resolve().parents[2]
 CASOS = json.loads((_RAIZ / "tests/fixtures/quadro-da-vaga/casos-do-banco.json").read_text(encoding="utf-8"))
+PARA = json.loads((_RAIZ / "tests/fixtures/quadro-da-vaga/casos-do-para.json").read_text(encoding="utf-8"))
 EDITAL = "edital-ficticio"
 
 
@@ -26,6 +27,12 @@ class Tokens(unittest.TestCase):
 
     def test_nulo_e_vazio(self):
         self.assertEqual(tokens_da_vaga(None), frozenset())
+
+    def test_para_vira_a_sigla_como_no_banco(self):
+        """20261221150000: "Pará" (o estado) vira "pa"; a preposição "para" continua de fora."""
+        for texto, esperado in PARA["tokens"].items():
+            with self.subTest(texto=texto):
+                self.assertEqual(tokens_da_vaga(texto), frozenset(esperado))
 
 
 class Quadro(unittest.TestCase):

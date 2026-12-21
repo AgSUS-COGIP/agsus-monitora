@@ -17288,7 +17288,7 @@ CREATE FUNCTION private."FC_TOKENS_VAGA"(p_texto text) RETURNS text[]
   select coalesce(array_agg(distinct t), '{}')
     from regexp_split_to_table(
            regexp_replace(
-             translate(lower(
+             translate(regexp_replace(lower(
                regexp_replace(
                  regexp_replace(
                    regexp_replace(regexp_replace(coalesce(p_texto, ''), '\s+em\s+excel.*$', '', 'i'),
@@ -17296,6 +17296,9 @@ CREATE FUNCTION private."FC_TOKENS_VAGA"(p_texto text) RETURNS text[]
                    '([a-záàâãäéèêëíìîïóòôõöúùûüç])(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)(?![A-Za-zÀ-ÿ0-9])',
                    '\1 \2', 'g'),
                  '\([^)]*\)', ' ', 'g')),
+               -- "Pará" (o estado) vira a sigla "pa" antes de perder o acento: sem acento, seria a
+               -- preposição "para", que é descartada.
+               '(^|[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç])pará(?=[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç]|$)', '\1pa', 'g'),
                'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'),
              '[^a-z0-9]+', ' ', 'g'),
            ' ') t
@@ -17306,7 +17309,7 @@ $_$;
 -- Name: FUNCTION "FC_TOKENS_VAGA"(p_texto text); Type: COMMENT; Schema: private; Owner: -
 --
 
-COMMENT ON FUNCTION private."FC_TOKENS_VAGA"(p_texto text) IS 'Palavras de um nome de cargo/lotação para comparar a vaga da análise com o quadro do edital: UF colada na cidade separada ("OtoniMG" → otoni mg), minúsculas, sem acento, sem "em Excel (questionário…", sem parêntese que não fecha, sem o que está entre parênteses e sem artigos/preposições. Cópia em python/monitora/classificacao/quadro_da_vaga.py.';
+COMMENT ON FUNCTION private."FC_TOKENS_VAGA"(p_texto text) IS 'Palavras de um nome de cargo/lotação para comparar a vaga da análise com o quadro do edital: UF colada na cidade separada ("OtoniMG" → otoni mg), minúsculas, "Pará" (o estado) como a sigla "pa", sem acento, sem "em Excel (questionário…", sem parêntese que não fecha, sem o que está entre parênteses e sem artigos/preposições. Cópias em python/monitora/classificacao/quadro_da_vaga.py e src/lib/editais/quadro-da-vaga-pelo-nome.ts. 20261221150000.';
 
 --
 -- Name: FC_TREINO_COLUNAS(text, text[], boolean); Type: FUNCTION; Schema: private; Owner: -

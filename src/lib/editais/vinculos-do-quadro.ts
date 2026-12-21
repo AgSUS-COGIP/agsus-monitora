@@ -161,7 +161,7 @@ export const pendentesDaFila = (fila: FilaSeparada): number =>
   fila.ambiguas.length +
   fila.ausentes.filter((v) => !semLinhaConfirmado(v)).length;
 
-/** As palavras de um texto, sem acento, caixa e palavras vazias (para ordenar as linhas). */
+/** As palavras de um texto, sem acento, caixa e palavras vazias, "Pará" como "pa" (para ordenar as linhas). */
 function palavras(t: string | null): Set<string> {
   const vazias = new Set([
     "a",
@@ -181,6 +181,9 @@ function palavras(t: string | null): Set<string> {
   ]);
   return new Set(
     (t ?? "")
+      .toLowerCase()
+      // "Pará" (o estado) é a sigla "pa"; sem acento seria a palavra vazia "para".
+      .replace(/(^|[^\p{L}\d])pará(?=[^\p{L}\d]|$)/gu, "$1pa")
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
       .toLowerCase()

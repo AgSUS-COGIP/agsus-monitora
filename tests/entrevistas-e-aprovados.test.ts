@@ -2667,6 +2667,31 @@ bloco("lib/quadro-do-edital-na-convocacao", () => {
     expect(linhaPeloNome([], "Enfermeiro")).toBeNull();
   });
 
+  it('"Pará" no nome vira a sigla "pa" e acha a linha do Pará (20261221150000)', () => {
+    const { tokens } = JSON.parse(
+      readFileSync("tests/fixtures/quadro-da-vaga/casos-do-para.json", "utf8"),
+    ) as { tokens: Record<string, string[]> };
+    for (const [texto, esperado] of Object.entries(tokens))
+      expect([...tokensDaVaga(texto)].sort(), texto).toEqual(
+        [...esperado].sort(),
+      );
+    // Antes, "Regional do Pará" virava só "regional" e servia às duas linhas (AMBÍGUO).
+    const regionais = linhasEmTokens([
+      { id: "para", cargo: "Enfermeiro", lotacao: "Regional do Pará/PA" },
+      { id: "amapa", cargo: "Enfermeiro", lotacao: "Regional do Amapá/AP" },
+    ]);
+    expect(linhaPeloNome(regionais, "Enfermeiro - Regional do Pará")).toBe(
+      "para",
+    );
+    // A vaga do Cebraspe ("CARGO 1: … - PARÁ"), sem vínculo no banco.
+    const estados = linhasEmTokens([
+      { id: "para", cargo: "Enfermeiro", lotacao: "Pará" },
+      { id: "ceara", cargo: "Enfermeiro", lotacao: "Ceará" },
+    ]);
+    expect(linhaPeloNome(estados, "CARGO 1: ENFERMEIRO - PARÁ")).toBe("para");
+    expect(linhaPeloNome(estados, "CARGO 1: ENFERMEIRO - CEARÁ")).toBe("ceara");
+  });
+
   it("vaga sem vínculo nenhum (código = nome, como no Cebraspe) acha a linha pelo nome", () => {
     /*
       O edital 97/2025 (17/12/2026): nenhuma vaga ligada ao quadro, o código é

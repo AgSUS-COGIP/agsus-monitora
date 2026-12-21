@@ -22,6 +22,9 @@ const PARENTESE_SEM_FIM = /\([^)]*$/;
 const UF_COLADA =
   /([a-záàâãäéèêëíìîïóòôõöúùûüç])(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)(?![A-Za-zÀ-ÿ0-9])/g;
 const PARENTESES = /\([^)]*\)/g;
+// "Pará" (o estado) vira a sigla "pa" antes de perder o acento: sem acento seria a preposição "para".
+const PARA_ESTADO =
+  /(^|[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç])pará(?=[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç]|$)/g;
 const SEPARADOR = /[^a-z0-9]+/g;
 const NUMERO = /^\d+$/;
 const COM_ACENTO = "áàâãäéèêëíìîïóòôõöúùûüç";
@@ -44,7 +47,7 @@ const VAZIAS = new Set([
 ]);
 const SOBRAS_ACEITAS = new Set(["vaga", "vagas", "cadastro", "reserva", "cr"]);
 
-/** private."FC_TOKENS_VAGA": as palavras do nome, sem acento nem palavras vazias. */
+/** private."FC_TOKENS_VAGA": as palavras do nome, "Pará" como "pa", sem acento nem palavras vazias. */
 export function tokensDaVaga(texto: unknown): ReadonlySet<string> {
   const t = (typeof texto === "string" ? texto : "")
     .replace(EXCEL, "")
@@ -52,6 +55,7 @@ export function tokensDaVaga(texto: unknown): ReadonlySet<string> {
     .replace(UF_COLADA, "$1 $2")
     .replace(PARENTESES, " ")
     .toLowerCase()
+    .replace(PARA_ESTADO, "$1pa")
     .replace(/./gsu, (c) => {
       const i = COM_ACENTO.indexOf(c);
       return i < 0 ? c : (SEM_ACENTO[i] ?? c);

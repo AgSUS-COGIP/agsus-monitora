@@ -30,6 +30,8 @@ _PARENTESES = re.compile(r"\([^)]*\)")
 _SEPARADOR = re.compile(r"[^a-z0-9]+")
 _NUMERO = re.compile(r"\d+")
 _ACENTOS = str.maketrans("áàâãäéèêëíìîïóòôõöúùûüç", "aaaaaeeeeiiiiooooouuuuc")
+# "Pará" (o estado) vira a sigla "pa" antes de perder o acento: sem acento seria a preposição "para".
+_PARA_ESTADO = re.compile(r"(^|[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç])pará(?=[^a-z0-9áàâãäéèêëíìîïóòôõöúùûüç]|\Z)")
 _VAZIAS = frozenset({"a", "as", "o", "os", "e", "de", "do", "da", "dos", "das", "em", "no", "na", "para"})
 _SOBRAS_ACEITAS = frozenset({"vaga", "vagas", "cadastro", "reserva", "cr"})
 
@@ -41,7 +43,7 @@ def tokens_da_vaga(texto) -> frozenset:
     t = _EXCEL.sub("", texto or "", count=1)
     t = _PARENTESE_SEM_FIM.sub(" ", t, count=1)
     t = _UF_COLADA.sub(r"\1 \2", t)
-    t = _PARENTESES.sub(" ", t).lower().translate(_ACENTOS)
+    t = _PARA_ESTADO.sub(r"\1pa", _PARENTESES.sub(" ", t).lower()).translate(_ACENTOS)
     t = _SEPARADOR.sub(" ", t)
     return frozenset(p for p in t.split(" ") if p and p not in _VAZIAS)
 
