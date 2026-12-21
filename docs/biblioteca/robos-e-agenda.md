@@ -44,16 +44,16 @@ e desliga; **Status das atualizações** mostra a saúde e roda na hora.
 
 ## Os robôs
 
-| Robô                                | Onde                                                                                         | Guia                                                                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Robô da Empregare (inscritos)       | `scripts/robo-empregare/`, `robo-empregare.yml`                                              | [docs/robo-empregare.md](../robo-empregare.md)                                          |
-| Leitura dos arquivos dos candidatos | `leitura-de-arquivos.yml` (só Run workflow)                                                  | [docs/leitura-dos-arquivos.md](../leitura-dos-arquivos.md)                              |
-| Triagem (pré-classificação)         | `pre-classificacao.yml`, no fim do robô                                                      | [[modulo-triagem]]                                                                      |
-| Conferências de consistência        | `conferencias.yml`, 6h                                                                       | [[modulo-conferencias]]                                                                 |
-| Pacotes dos painéis                 | `pacotes-dos-paineis.yml`, pedido pela rodada                                                | [[python-e-jobs]]                                                                       |
-| Classificação em Python             | `classificacao.yml`                                                                          | [[classificacao-por-dentro]]                                                            |
-| Contratação e casamento da lista    | `contratacao-dos-aprovados.yml`, `casamento-da-lista.yml`                                    | [[modulo-aprovados]]                                                                    |
-| Sincronização das planilhas         | `sincronizar-entrevistas.yml`, `sincronizar-selecao.yml` (agenda desligada desde 16/10/2026) | [docs/sincronizacao-das-planilhas.md](../sincronizacao-das-planilhas.md), [[planilhas]] |
+| Robô                                | Onde                                                                                                                         | Guia                                                                                    |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Robô da Empregare (inscritos)       | `scripts/robo-empregare/`, `robo-empregare.yml`                                                                              | [docs/robo-empregare.md](../robo-empregare.md)                                          |
+| Leitura dos arquivos dos candidatos | `leitura-de-arquivos.yml` (só Run workflow)                                                                                  | [docs/leitura-dos-arquivos.md](../leitura-dos-arquivos.md)                              |
+| Triagem (pré-classificação)         | `pre-classificacao.yml`, no fim do robô                                                                                      | [[modulo-triagem]]                                                                      |
+| Conferências de consistência        | `conferencias.yml`, 6h                                                                                                       | [[modulo-conferencias]]                                                                 |
+| Pacotes dos painéis                 | `pacotes-dos-paineis.yml`, pedido pela rodada                                                                                | [[python-e-jobs]]                                                                       |
+| Classificação em Python             | `classificacao.yml`                                                                                                          | [[classificacao-por-dentro]]                                                            |
+| Contratação e casamento da lista    | `contratacao-dos-aprovados.yml`, `casamento-da-lista.yml`                                                                    | [[modulo-aprovados]]                                                                    |
+| Sincronização das planilhas         | `sincronizar-entrevistas.yml` (agenda desligada desde 16/10/2026), `sincronizar-selecao.yml` (agenda religada em 28/10/2026) | [docs/sincronizacao-das-planilhas.md](../sincronizacao-das-planilhas.md), [[planilhas]] |
 
 Editais com **inscrições congeladas** ficam fora da carga e da triagem. A Empregare não tem API: o
 robô usa Selenium com Chrome headless, em lotes de 10 vagas.

@@ -21,7 +21,7 @@ Entrevistas
 
 Seleção
   planilha "Auditoria", aba Resultado (uma linha por vaga: inscritos, aptos, eliminados, triados…)
-     └─ GitHub Actions, pelo Rodar agora (agenda do banco desligada desde 16/10/2026): scripts/sincronizar-selecao.mjs → Supabase
+     └─ GitHub Actions, pela agenda do banco (8h10, 13h10 e 18h10, desde 28/10/2026) ou pelo Rodar agora: scripts/sincronizar-selecao.mjs → Supabase
 ```
 
 As duas agendas do banco (`agsus_robo_sincronizar_entrevistas` e `agsus_robo_sincronizar_selecao`)

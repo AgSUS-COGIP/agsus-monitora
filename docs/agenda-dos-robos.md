@@ -22,7 +22,7 @@ Como está no `cron.job` do banco (conferido em 22/10/2026):
 | Tarefa do pg_cron                    | Agenda (UTC)            | Brasília                                           | Ativa                 | Workflow                      |
 | ------------------------------------ | ----------------------- | -------------------------------------------------- | --------------------- | ----------------------------- |
 | `agsus_robo_sincronizar_entrevistas` | `5 0-10,15,21-23 * * *` | aos :05, de 18h a 7h, às 12h05                     | **não** (desde 16/10) | `sincronizar-entrevistas.yml` |
-| `agsus_robo_sincronizar_selecao`     | `10 11,16,21 * * *`     | 8h10, 13h10 e 18h10                                | **não** (desde 16/10) | `sincronizar-selecao.yml`     |
+| `agsus_robo_sincronizar_selecao`     | `10 11,16,21 * * *`     | 8h10, 13h10 e 18h10                                | sim (desde 28/10)     | `sincronizar-selecao.yml`     |
 | `agsus_robo_conferencias`            | `0 9 * * *`             | 6h                                                 | sim                   | `conferencias.yml`            |
 | `agsus_robo_conferir_disparos`       | `*/15 * * * *`          | a cada 15 min (lê as respostas do GitHub)          | sim                   | —                             |
 | `agsus_envios_de_convocacao`         | `*/10 * * * *`          | a cada 10 min, só com a fila ativa e envio na fila | sim                   | `envios-de-convocacao.yml`    |
@@ -39,13 +39,13 @@ esperando há mais de 30 min, pacote com mais de 25 h, ou último pedido do job 
 últimos 30 min. O pacote das entrevistas sai dos dados que já estão no banco: o job não religa nem pede as
 sincronizações de Entrevistas e Seleção.
 
-**Entrevistas e Seleção estão DESLIGADAS DE PROPÓSITO desde 16/10/2026** (`active = false`; o
-último pedido `AGENDA` de cada uma em `TL_DISPARO_ROBO` é de 16/10, 7h05 e 8h10 de Brasília). As
-duas tarefas continuam no `cron.job` com a agenda acima, para religar sem reescrever; até lá, as
-cargas só rodam pelo **Rodar agora** (ou Run workflow). O Status das atualizações mostra as duas
-como "desligada desde 16/10/2026: só pelo Rodar agora", sem prazo (não ficam "Atrasada"), e a
-linha **Agenda dos robôs** passa a esperar só o pedido diário das Conferências (atrasada depois
-de 26 h). Não religue sem combinar com a coordenação. Ao religar, o Status das atualizações acompanha
+**Entrevistas está DESLIGADA DE PROPÓSITO desde 16/10/2026** (`active = false`; o último pedido
+`AGENDA` em `TL_DISPARO_ROBO` é de 16/10, 7h05 de Brasília). A tarefa continua no `cron.job` com a
+agenda acima, para religar sem reescrever; até lá, a carga só roda pelo **Rodar agora** (ou Run
+workflow), e o Status das atualizações a mostra como "só pelo Rodar agora", sem prazo (não fica
+"Atrasada"). Não religue sem combinar com a coordenação. **A Seleção, desligada junto em 16/10, foi
+religada em 28/10/2026** (combinado com a coordenação; o primeiro pedido `AGENDA` depois da pausa é
+das 13h10 de Brasília) e roda às 8h10, 13h10 e 18h10. Ao religar, o Status das atualizações acompanha
 sozinho: o prazo e o "esperado" de cada carga saem da agenda da tarefa no `cron.job`
 (`src/lib/automacao/agenda-do-cron.ts`; regra do prazo em `src/lib/automacao/saude-das-cargas.ts`).
 
