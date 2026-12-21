@@ -30,12 +30,46 @@ substituir a Empregare. Login por e-mail e senha (com código por e-mail), sem g
 Fontes: páginas públicas da Empregare (funcionalidades, planos, central de ajuda, política de
 privacidade), lidas em 21/12/2026.
 
-- **Candidato:** entra com e-mail e senha (CPF identifica); currículo preenchido a partir de PDF ou
+- **Candidato:** entra com e-mail ou CPF e senha, ou pelo Google ou LinkedIn; currículo preenchido a partir de PDF ou
   foto; questionário com múltipla escolha, texto, anexo e vídeo; documento ligado à pergunta; pode
   corrigir a resposta no prazo e desistir sozinho; aviso por e-mail e WhatsApp a cada etapa; Libras.
 - **Equipe:** etapas por vaga; nota automática do questionário (a ART), com pesos; ranking e
   filtros; mensagens em massa; agendamento de entrevistas; relatórios; trilha de auditoria e MFA.
 - **Escala:** milhares de inscrições, com pico no último dia do prazo.
+
+## Como a equipe usa a Empregare por dentro
+
+Lido na área da empresa em 21/12/2026, só leitura, sem dado de candidato.
+
+- **Vaga:** um anúncio por cargo e local (mais de mil vagas em cerca de 780 anúncios). O tipo
+  "Edital" só acrescenta um campo de texto com o código do edital; cota se resume a "vaga
+  específica para PCD: sim/não".
+- **Questionário:** feito no "banco de questionários" e ligado a várias vagas; enviado
+  automaticamente na etapa "Interessados", com prazo, limite de tentativas e "calcular pontuação".
+  Uma automação move o candidato de etapa quando ele finaliza.
+- **Perguntas de um edital de nível superior:** nome, CPF e data de nascimento digitados de novo
+  como pergunta de texto; "indígena e mora em aldeia"; cada requisito é uma pergunta sim/não seguida
+  de uma pergunta de anexo com "Não se aplica" e "Não possui este documento"; os pontos ficam escritos
+  no texto da opção.
+- **Cursos e experiência viram listas enormes de opções:** cerca de 30 opções do tipo "3 cursos com
+  carga horária acima de 81h" e cerca de 50 do tipo "1 ano e 4 meses". O candidato faz a conta
+  sozinho e a equipe confere no documento.
+- **Anexo:** um arquivo por pergunta, até 200 MB, aceitando zip, rar e psd; o próprio questionário
+  manda o candidato a um site externo para juntar PDFs.
+- **Por vaga ainda há:** relatório, exportar candidatos, feedbacks, entrevista por IA, roteiro de
+  entrevista, competências, "match inteligente", clonar e histórico. O "Formulário de Suporte"
+  existe, mas não tem nenhum registro.
+
+O que isso ensina para a inscrição própria:
+
+- Nome, CPF e nascimento vêm do cadastro, uma vez só, nunca como pergunta.
+- Requisito e comprovante numa pergunta só: o anexo aparece só se a resposta pedir.
+- Curso e experiência como itens (curso com carga horária e certificado; vínculo com início e fim);
+  a pontuação sai da regra do edital, não do candidato.
+- Anexo só PDF ou imagem, com tamanho máximo pequeno, vários arquivos por pergunta e a junção feita
+  pelo sistema.
+- Questionário gerado pelas Regras do edital, não montado à mão por vaga.
+- Cota por autodeclaração (PP, IND, QUI, TRANS, PCD), não só "vaga para PCD".
 
 ## Falhas (por que trocar)
 
