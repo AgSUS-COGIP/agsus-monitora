@@ -48,7 +48,7 @@ import { roboDeCarga } from "./robos-de-carga.ts";
     pede o workflow de cada uma (o catálogo dos robôs diz qual tarefa pede qual
     workflow; ROBOS_DE_CARGA, qual workflow cada carga roda). Tarefa inativa,
     fora do cron ou sem catálogo: sem prazo, "só pelo Rodar agora" (Entrevistas
-    e Seleção desde 16/10/2026). Mudou o horário no banco, o prazo e o texto
+    desde 16/10/2026; a Seleção foi religada em 28/10/2026). Mudou o horário no banco, o prazo e o texto
     acompanham sozinhos.
 
     Análises, incremental   esperado a cada 20 min · atrasada depois de 1 h (o
