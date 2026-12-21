@@ -4236,11 +4236,11 @@ bloco("editais-do-nucleo", () => {
     });
 
     it("Editais ativos é o primeiro cartão (a aba em que a tabela abre)", () => {
-      expect(indicadoresDoResumo([]).map((c) => c.key).slice(0, 3)).toEqual([
-        "ativos",
-        "todos",
-        "inativos",
-      ]);
+      expect(
+        indicadoresDoResumo([])
+          .map((c) => c.key)
+          .slice(0, 3),
+      ).toEqual(["ativos", "todos", "inativos"]);
     });
 
     it("indicadorEmDestaque: o filtro, se houver; sem filtro, o cartão da aba", () => {
