@@ -746,6 +746,7 @@ export function Nucleo({ estado, agora }: PropriedadesDoNucleo) {
         estado={estado}
         nucleo={nucleo}
         aoEscolher={aoEscolherIndicador}
+        vista={ativosEHistorico.vista}
       />
 
       <TabelaInfinita

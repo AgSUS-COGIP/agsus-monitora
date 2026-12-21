@@ -20,8 +20,12 @@ dos cronogramas (o mesmo do indicador "Em andamento"). Os editais desligados no 
 
 - **ED-1.1** — **Dado** que a área atual tem editais _Em andamento_, _Planejado_ e _Concluído_,
   **quando** a tela carrega, **então** os cartões "Editais ativos" e "Editais inativos" aparecem no
-  mesmo formato compacto dos outros indicadores, com a contagem de cada grupo, e o primeiro cartão
-  passa a se chamar "Total de editais" (soma dos dois).
+  mesmo formato compacto dos outros indicadores, com a contagem de cada grupo, "Editais ativos" é o
+  primeiro cartão (a aba em que a tabela abre) e o cartão da soma dos dois se chama "Total de
+  editais".
+- **ED-1.5** — **Dado** que nenhum indicador filtra a tabela, **quando** olho os cartões, **então** o
+  marcado é o da aba em que a tabela está (Ativos → "Editais ativos", Histórico → "Editais
+  inativos", Todos → "Total de editais"): o número marcado é o de linhas da tabela.
 - **ED-1.2** — **Dado** um edital _Cancelado_, _Suspenso_ ou sem status, **quando** os indicadores
   são contados, **então** o cancelado conta como inativo e os outros dois como ativos.
 - **ED-1.3** — **Dado** que o usuário troca de área no menu, **quando** a tela recarrega, **então**
