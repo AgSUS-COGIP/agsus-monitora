@@ -7,6 +7,9 @@ desatualizadas — marca de mudança (TL_ALTERACAO_CACHE), sem pacote ou pacote 
 grava (migration 20261029180000). A montagem (cópia fiel das funções SQL de antes) está em
 python/monitora/paineis/pacotes.py; o banco só lê as fontes e valida o que grava.
 
+Nas análises, a parte dos editais inativos é quase todo o pacote e quase nunca muda: vai primeiro só
+o md5 das linhas dela, e o conteúdo só se o banco disser que não é o que está guardado (20261217230000).
+
 RPCs (todas só service_role):
     paineis_ler_pendentes()                      o que está desatualizado
     paineis_ler_fontes(p_cache, p_area)          as fontes cruas de uma área e as marcas vistas
@@ -27,6 +30,7 @@ Variáveis: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. O log é público: só paco
 Saída: 0 concluída; 1 erro; 2 parcial (alguma área falhou); 3 entrada inválida.
 """
 
+import hashlib
 import os
 import pathlib
 import sys
@@ -42,6 +46,9 @@ from monitora.registro import registro  # noqa: E402
 
 TITULO = "Pacotes dos painéis → MONITORA"
 CACHES = ("ANALISES", "APROVADOS", "ENTREVISTAS")
+# A parte das análises que vai primeiro só com o md5, e a partir de quantas linhas isso compensa.
+PARTE_QUE_QUASE_NAO_MUDA = "inativo"
+LINHAS_PARA_USAR_O_MD5 = 1000
 log = registro("pacotes-dos-paineis")
 
 
@@ -66,6 +73,49 @@ def pendentes(chamar, caches):
     if dados.get("schema_version") != 1 or not isinstance(dados.get("pendentes"), list):
         raise ValueError("paineis_ler_pendentes: formato desconhecido")
     return [(p["cache"], p["area"], p.get("motivo")) for p in dados["pendentes"] if p.get("cache") in caches]
+
+
+def so_com_o_md5(cache, pacote):
+    """O pacote das análises com o md5 no lugar das linhas dos editais inativos; None se não compensa."""
+    parte = pacote.get(PARTE_QUE_QUASE_NAO_MUDA) if cache == "ANALISES" else None
+    if not parte or len(parte["linhas"]) < LINHAS_PARA_USAR_O_MD5:
+        return None
+    # O mesmo texto que o banco guarda: a coluna é json, que não reescreve o que recebe.
+    texto = json_exato.escrever(parte["linhas"])
+    resto = {chave: valor for chave, valor in parte.items() if chave != "linhas"}
+    resto["linhas_md5"] = hashlib.md5(texto.encode("utf-8"), usedforsecurity=False).hexdigest()
+    return {**pacote, PARTE_QUE_QUASE_NAO_MUDA: resto}
+
+
+def gravar(chamar, cache, area, fontes, pacote, id_execucao):
+    """Grava o pacote. Devolve a resposta do banco e se as linhas dos inativos ficaram como estavam."""
+
+    def enviar(conteudo):
+        corpo = {
+            "p_cache": cache,
+            "p_area": area,
+            "p_lido_em": fontes["lido_em"],
+            "p_marcas": fontes["marcas"],
+            "p_pacote": conteudo,
+            "p_execucao": id_execucao,
+        }
+        resposta = chamar(
+            "paineis_gravar_pacote",
+            corpo,
+            codificar=json_exato.escrever,
+            decodificar=json_exato.ler,
+            tempo_limite=300,
+            # Sem repetir: a primeira tentativa pode ter gravado e só a resposta se perdido.
+            tentativas=1,
+        )
+        return resposta or {}
+
+    curto = so_com_o_md5(cache, pacote)
+    if curto is not None:
+        resposta = enviar(curto)
+        if not resposta.get("faltam"):
+            return resposta, True
+    return enviar(pacote), False
 
 
 def principal(args, configuracao=None, chamar_rpc=None, relogio=time.perf_counter):
@@ -100,27 +150,11 @@ def principal(args, configuracao=None, chamar_rpc=None, relogio=time.perf_counte
                     f"montagem {montado - lido:.1f} s · marcas {len(fontes['marcas'])} · não gravado"
                 )
                 continue
-            r = (
-                chamar(
-                    "paineis_gravar_pacote",
-                    {
-                        "p_cache": cache,
-                        "p_area": area,
-                        "p_lido_em": fontes["lido_em"],
-                        "p_marcas": fontes["marcas"],
-                        "p_pacote": pacote,
-                        "p_execucao": id_execucao,
-                    },
-                    codificar=json_exato.escrever,
-                    decodificar=json_exato.ler,
-                    tempo_limite=300,
-                    # Sem repetir: a primeira tentativa pode ter gravado e só a resposta se perdido.
-                    tentativas=1,
-                )
-                or {}
-            )
+            r, inativos_iguais = gravar(chamar, cache, area, fontes, pacote, id_execucao)
             fim = relogio()
             gravado = "gravado" if int(r.get("gravados") or 0) > 0 else "já havia um mais novo"
+            if inativos_iguais:
+                gravado += " (editais inativos sem mudança, não reenviados)"
             resumo.append(
                 f"{cache} {area} ({motivo}): {linhas} linha(s), {gravado} · marcas apagadas "
                 f"{int(r.get('marcas_apagadas') or 0)} · leitura {lido - inicio:.1f} s · montagem "

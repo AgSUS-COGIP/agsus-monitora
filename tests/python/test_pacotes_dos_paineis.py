@@ -9,6 +9,7 @@ foto. A montagem em Python tem de sair igual. Dados fictícios; nada fala com o 
     python -m pytest tests/python/test_pacotes_dos_paineis.py
 """
 
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -16,6 +17,7 @@ import sys
 import unittest
 from datetime import datetime
 from decimal import Decimal
+from unittest import mock
 
 _RAIZ = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_RAIZ / "python"))
@@ -251,6 +253,48 @@ class Job(unittest.TestCase):
         self.assertEqual(len([c for c in chamadas if c[0] == "paineis_gravar_pacote"]), 1)
         chamar, _ = self.banco(pend[:1], falhar={"quebrada"})
         self.assertEqual(self.rodar([], chamar), 1)
+
+    def gravar_analises(self, respostas, minimo=0):
+        """Roda o job com um pacote de análises e devolve os p_pacote que ele mandou gravar."""
+        mandados = []
+
+        def chamar(cfg, funcao, corpo, **opcoes):
+            if funcao == "paineis_ler_pendentes":
+                pendente = {"cache": "ANALISES", "area": "ensaio-paineis", "motivo": "MARCA"}
+                return {"schema_version": 1, "pendentes": [pendente]}
+            if funcao == "paineis_ler_fontes":
+                return DOURADO["ANALISES"]["fontes"]
+            mandados.append(corpo["p_pacote"])
+            return respostas[len(mandados) - 1]
+
+        with mock.patch.object(job, "LINHAS_PARA_USAR_O_MD5", minimo):
+            self.assertEqual(self.rodar([], chamar), 0)
+        return mandados
+
+    def test_inativos_iguais_nao_sao_reenviados(self):
+        inteiro = pacotes.montar("ANALISES", DOURADO["ANALISES"]["fontes"])
+        mandados = self.gravar_analises([{"ok": True, "gravados": 3, "marcas_apagadas": 1}])
+        self.assertEqual(len(mandados), 1)
+        parte = mandados[0]["inativo"]
+        self.assertNotIn("linhas", parte)
+        texto = json_exato.escrever(inteiro["inativo"]["linhas"])
+        self.assertEqual(parte["linhas_md5"], hashlib.md5(texto.encode("utf-8")).hexdigest())
+        # O resto vai igual: as outras partes inteiras e os dados ao redor das linhas.
+        self.assertEqual(mandados[0]["ativo"], inteiro["ativo"])
+        self.assertEqual(mandados[0]["desativadas"], inteiro["desativadas"])
+        self.assertEqual(parte["editais"], inteiro["inativo"]["editais"])
+
+    def test_inativos_mudados_vao_inteiros_em_seguida(self):
+        inteiro = pacotes.montar("ANALISES", DOURADO["ANALISES"]["fontes"])
+        mandados = self.gravar_analises(
+            [{"ok": True, "gravados": 0, "faltam": ["inativo"]}, {"ok": True, "gravados": 3, "marcas_apagadas": 1}]
+        )
+        self.assertEqual(len(mandados), 2)
+        self.assertEqual(mandados[1], inteiro)
+
+    def test_pacote_pequeno_vai_inteiro_de_uma_vez(self):
+        mandados = self.gravar_analises([{"ok": True, "gravados": 3}], minimo=10**6)
+        self.assertEqual(mandados, [pacotes.montar("ANALISES", DOURADO["ANALISES"]["fontes"])])
 
     def test_nada_pendente(self):
         chamar, chamadas = self.banco([])

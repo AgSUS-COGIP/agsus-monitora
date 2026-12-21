@@ -38280,6 +38280,8 @@ declare
   v_ms integer := greatest(0, (extract(epoch from clock_timestamp() - p_lido_em) * 1000)::integer);
   v_escopo text;
   v_parte json;
+  v_md5 text;
+  v_faltam text[] := '{}';
   v_gravou integer := 0;
   v_marcas integer;
 begin
@@ -38308,19 +38310,54 @@ begin
   perform pg_advisory_xact_lock(hashtext('paineis_gravar:' || v_cache || ':' || v_area)::bigint);
 
   if v_cache = 'ANALISES' then
-    -- Os três escopos, cada um com as colunas de get_analises_dashboard_payload_v2 (15).
+    -- Os três escopos, cada um com as colunas de get_analises_dashboard_payload_v2 (15). No lugar
+    -- de linhas pode vir linhas_md5 (20261217230000): as linhas são as que já estão guardadas.
     foreach v_escopo in array array['ativo', 'inativo', 'desativadas'] loop
       v_parte := p_pacote -> v_escopo;
       if v_parte is null or json_typeof(v_parte) <> 'object'
-         or not private."FC_LINHAS_VALIDAS"(v_parte -> 'linhas', array[15])
+         or not coalesce(case when v_parte -> 'linhas_md5' is null
+                              then private."FC_LINHAS_VALIDAS"(v_parte -> 'linhas', array[15])
+                              else v_parte -> 'linhas' is null and v_parte ->> 'linhas_md5' ~ '^[0-9a-f]{32}$' end, false)
          or coalesce(json_typeof(v_parte -> 'editais'), '') <> 'array'
          or coalesce(json_typeof(v_parte -> 'concluidas_por_ano'), '') <> 'object'
          or coalesce(json_typeof(v_parte -> 'atualizado_em'), 'null') not in ('string', 'null') then
         raise exception 'Pacote das análises inválido no escopo %.', v_escopo using errcode = '22023';
       end if;
     end loop;
+    -- As linhas guardadas são mesmo as do md5? Senão nada é gravado e quem chamou manda o conteúdo.
+    -- O for update segura a linha até o fim: a reserva no banco não a troca no meio.
+    foreach v_escopo in array array['ativo', 'inativo', 'desativadas'] loop
+      v_md5 := p_pacote -> v_escopo ->> 'linhas_md5';
+      if v_md5 is not null then
+        perform 1 from private."TA_PAINEL_ANALISE" c
+          where c."CO_AREA" = v_area and c."TP_ESCOPO" = v_escopo and md5(c."DS_LINHAS"::text) = v_md5
+          for update;
+        if not found then
+          v_faltam := v_faltam || v_escopo;
+        end if;
+      end if;
+    end loop;
+    if cardinality(v_faltam) > 0 then
+      return jsonb_build_object('ok', true, 'cache', v_cache, 'area', v_area, 'gravados', 0,
+                                'marcas_apagadas', 0, 'faltam', to_jsonb(v_faltam), 'ms', v_ms);
+    end if;
     foreach v_escopo in array array['ativo', 'inativo', 'desativadas'] loop
       v_parte := p_pacote -> v_escopo;
+      if v_parte -> 'linhas_md5' is not null then
+        -- Só o que acompanha as linhas; DS_LINHAS e QT_LINHAS ficam como estão.
+        update private."TA_PAINEL_ANALISE" c set
+          "DS_EDITAIS" = v_parte -> 'editais',
+          "DS_VERSAO_DADOS" = v_versao,
+          "DT_GERACAO" = p_lido_em,
+          "NU_DURACAO_MS" = v_ms,
+          "DT_ULTIMA_ATUALIZACAO" = (v_parte ->> 'atualizado_em')::timestamptz,
+          "DS_CONCLUIDAS_POR_ANO" = v_parte -> 'concluidas_por_ano'
+         where c."CO_AREA" = v_area and c."TP_ESCOPO" = v_escopo and c."DT_GERACAO" < p_lido_em;
+        if found then
+          v_gravou := v_gravou + 1;
+        end if;
+        continue;
+      end if;
       insert into private."TA_PAINEL_ANALISE" as c (
         "CO_AREA", "TP_ESCOPO", "DS_LINHAS", "DS_EDITAIS", "QT_LINHAS", "DS_VERSAO_DADOS",
         "DT_GERACAO", "NU_DURACAO_MS", "DT_ULTIMA_ATUALIZACAO", "DS_CONCLUIDAS_POR_ANO")
@@ -38412,7 +38449,7 @@ $_$;
 -- Name: FUNCTION paineis_gravar_pacote(p_cache text, p_area text, p_lido_em timestamp with time zone, p_marcas bigint[], p_pacote json, p_execucao text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.paineis_gravar_pacote(p_cache text, p_area text, p_lido_em timestamp with time zone, p_marcas bigint[], p_pacote json, p_execucao text) IS 'Job "Pacotes dos painéis" (Python, só service_role): só valida o formato e grava o pacote montado (TA_PAINEL_ANALISE, TA_CANDIDATO_APROVADO_AREA ou TA_PAINEL_ENTREVISTA), com DT_GERACAO = lido_em; nunca troca um pacote mais novo; apaga só as marcas que a leitura viu. 20261029180000.';
+COMMENT ON FUNCTION public.paineis_gravar_pacote(p_cache text, p_area text, p_lido_em timestamp with time zone, p_marcas bigint[], p_pacote json, p_execucao text) IS 'Job "Pacotes dos painéis" (Python, só service_role): só valida o formato e grava o pacote montado (TA_PAINEL_ANALISE, TA_CANDIDATO_APROVADO_AREA ou TA_PAINEL_ENTREVISTA), com DT_GERACAO = lido_em; nunca troca um pacote mais novo; apaga só as marcas que a leitura viu. Nas análises, uma parte pode vir com linhas_md5 no lugar de linhas: se forem as guardadas, só os dados ao redor mudam; se não, nada é gravado e faltam diz que partes mandar inteiras. 20261029180000 e 20261217230000.';
 
 --
 -- Name: paineis_ler_fontes(text, text); Type: FUNCTION; Schema: public; Owner: -
