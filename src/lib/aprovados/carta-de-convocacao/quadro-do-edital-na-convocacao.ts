@@ -14,10 +14,13 @@ import type {
   edital: quando diferem, as duas telas contam vagas diferentes.
 
   Nenhum casamento novo aqui: a linha de cada vaga é a do vínculo CONFIRMADO do
-  banco (o mesmo que a Classificação usa), a divisão da linha sai de
+  banco (o mesmo que a Classificação usa) e, só para a vaga sem vínculo nenhum
+  (a do aprovado do Cebraspe, cujo código é o nome), a que o nome acha sozinha
+  pela regra do banco (`linhaPeloNome`); a divisão da linha sai de
   `montarVagas` e a sigla de cada categoria do modelo, de `codigoDaCategoria`.
 
-  Na dúvida não há aviso: vaga sem vínculo confirmado, linha sem a divisão por
+  Na dúvida não há aviso: vaga com vínculo não confirmado (ambíguo ou sem
+  linha), nome que não acha uma linha só, linha sem a divisão por
   modalidade (ou com divisão que não soma o total), linha disputada por duas
   filas do formulário, fila com vagas de linhas diferentes e modelo com cota
   coletiva (PPIQ) para um edital que separa as modalidades.
@@ -28,14 +31,21 @@ import {
   vagasPorCodigo,
 } from "../../classificacao/convocacao-do-edital.ts";
 import { montarVagas } from "../../classificacao/vagas.ts";
+import {
+  linhaPeloNome,
+  linhasEmTokens,
+} from "../../editais/quadro-da-vaga-pelo-nome.ts";
 import { filaDoQuadro } from "../../editais/vinculos-do-quadro.ts";
 import { quadroVazio } from "../lista-convocacao-rules.ts";
 import { quadroDaVaga } from "./configuracao-de-convocacao.ts";
 
 export interface QuadroOficial {
-  /** Código da vaga → id da linha do quadro, só dos vínculos confirmados. */
-  linhas: ReadonlyMap<string, string>;
-  /** Código da vaga → vagas por modalidade, só das linhas com a divisão inteira. */
+  /**
+   * O id da linha do quadro da vaga: a do vínculo confirmado; sem vínculo
+   * nenhum, a que o código (o nome) acha sozinho; senão null.
+   */
+  linhaDa: (codigo: string) => string | null;
+  /** Id da linha → vagas por modalidade, só das linhas com a divisão inteira. */
   vagas: ReadonlyMap<string, VagasPorModalidade>;
 }
 
@@ -63,27 +73,41 @@ const linhasDoQuadro = (dados: unknown): QuadroDaVaga[] => {
     : [];
 };
 
-/** A resposta de `obter_quadro_de_vagas`, vaga a vaga. */
+/** A resposta de `obter_quadro_de_vagas`, linha a linha. */
 export function lerQuadroOficial(dados: unknown): QuadroOficial {
-  const candidatos = filaDoQuadro(dados)
-    .vinculos.filter((v) => v.situacao === "CONFIRMADO" && v.quadro)
-    .map((v) => ({ vaga: v.vaga, cargo: v.nome, quadroId: v.quadro }));
-  const linhas = new Map<string, string>();
-  const vagas = new Map<string, VagasPorModalidade>();
-  for (const vaga of montarVagas({
-    candidatos,
-    quadro: linhasDoQuadro(dados),
-  })) {
-    if (!vaga.codigo || !vaga.quadroId) continue;
-    linhas.set(vaga.codigo, vaga.quadroId);
-    if (
-      vaga.origemDasVagas === "QUADRO" &&
-      vaga.porModalidade &&
-      somar(vaga.porModalidade) === vaga.total
-    )
-      vagas.set(vaga.codigo, vaga.porModalidade);
+  const quadro = linhasDoQuadro(dados);
+  const existe = new Set(quadro.map((l) => String(l.id)));
+  // Qualquer vínculo manda, até o ambíguo e o "sem linha": o nome só vale sem nenhum.
+  const doVinculo = new Map<string, string | null>();
+  for (const v of filaDoQuadro(dados).vinculos) {
+    const linha =
+      v.situacao === "CONFIRMADO" && v.quadro && existe.has(v.quadro)
+        ? v.quadro
+        : null;
+    doVinculo.set(
+      v.vaga,
+      doVinculo.has(v.vaga) && doVinculo.get(v.vaga) !== linha ? null : linha,
+    );
   }
-  return { linhas, vagas };
+  const emTokens = linhasEmTokens(quadro);
+  const peloNome = new Map<string, string | null>();
+  const linhaDa = (codigo: string) => {
+    if (doVinculo.has(codigo)) return doVinculo.get(codigo) ?? null;
+    if (!peloNome.has(codigo))
+      peloNome.set(codigo, linhaPeloNome(emTokens, codigo));
+    return peloNome.get(codigo) ?? null;
+  };
+
+  const vagas = new Map<string, VagasPorModalidade>();
+  for (const linha of montarVagas({ quadro }))
+    if (
+      linha.quadroId &&
+      linha.origemDasVagas === "QUADRO" &&
+      linha.porModalidade &&
+      somar(linha.porModalidade) === linha.total
+    )
+      vagas.set(linha.quadroId, linha.porModalidade);
+  return { linhaDa, vagas };
 }
 
 /** As vagas do edital que valem para a fila da vaga; null quando há dúvida. */
@@ -92,11 +116,12 @@ function vagasOficiaisDaFila(
   doFormulario: readonly VagaDoFormulario[],
   oficial: QuadroOficial,
 ): VagasPorModalidade | null {
-  const linha = oficial.linhas.get(vaga.codigo);
-  const vagas = oficial.vagas.get(vaga.codigo);
-  if (vaga.fila || !linha || !vagas) return null;
+  if (vaga.fila) return null;
+  const linha = oficial.linhaDa(vaga.codigo);
+  const vagas = linha ? oficial.vagas.get(linha) : undefined;
+  if (!linha || !vagas) return null;
   const semDuvida = doFormulario.every((outra) => {
-    const linhaDaOutra = oficial.linhas.get(outra.codigo);
+    const linhaDaOutra = oficial.linhaDa(outra.codigo);
     if (!linhaDaOutra) return true;
     const mesmaFila = (outra.fila || outra.codigo) === vaga.codigo;
     return mesmaFila === (linhaDaOutra === linha);

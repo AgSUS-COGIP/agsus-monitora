@@ -80,6 +80,11 @@ import {
   diferencaDoEdital,
   lerQuadroOficial,
 } from "../src/lib/aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts";
+import {
+  linhaPeloNome,
+  linhasEmTokens,
+  tokensDaVaga,
+} from "../src/lib/editais/quadro-da-vaga-pelo-nome.ts";
 import type {
   ModeloDaConvocacao,
   VagaDoFormulario,
@@ -2639,6 +2644,103 @@ bloco("lib/quadro-do-edital-na-convocacao", () => {
         [linha("q1", 3, { AC: 2, PI: 1 })],
         [vinculo("V1", "q1")],
         coletivo,
+      ),
+    ).toBeNull();
+  });
+
+  it("o nome acha a linha como o banco (FC_TOKENS_VAGA e FC_QUADRO_DA_VAGA, casos guardados do banco)", () => {
+    const casos = JSON.parse(
+      readFileSync("tests/fixtures/quadro-da-vaga/casos-do-banco.json", "utf8"),
+    ) as {
+      tokens: Record<string, string[]>;
+      quadros: { id: string; cargo: string; lotacao: string | null }[];
+      casos: [string, string | null][];
+    };
+    for (const [texto, esperado] of Object.entries(casos.tokens))
+      expect([...tokensDaVaga(texto)].sort(), texto).toEqual(
+        [...esperado].sort(),
+      );
+    expect(tokensDaVaga(null).size).toBe(0);
+    const linhas = linhasEmTokens(casos.quadros);
+    for (const [nome, esperado] of casos.casos)
+      expect(linhaPeloNome(linhas, nome), nome).toBe(esperado);
+    expect(linhaPeloNome([], "Enfermeiro")).toBeNull();
+  });
+
+  it("vaga sem vínculo nenhum (código = nome, como no Cebraspe) acha a linha pelo nome", () => {
+    /*
+      O edital 97/2025 (17/12/2026): nenhuma vaga ligada ao quadro, o código é
+      o nome com sobra do PDF. Das vagas abaixo, só as quatro de quadro
+      diferente avisam. Cargos e UFs fictícios no formato do de verdade.
+    */
+    const c1 = "Assistente Administrativo de CCE";
+    const c2 = "Analista Técnico de CCE";
+    const pdf = " - AMPLA CONCORRÊNCIA NÚMERO DE NOTA CLASSIFICAÇÃO FINAL";
+    const nome = (cargo: number, uf: string, sobra = pdf) =>
+      `CARGO ${cargo}: ${cargo === 1 ? c1 : c2} - ${uf}${sobra}`.toUpperCase();
+    const doEdital = (
+      id: string,
+      cargo: string,
+      lotacao: string,
+      modalidades: Record<string, number>,
+    ) => ({
+      ...linha(
+        id,
+        Object.values(modalidades).reduce((s, n) => s + n, 0),
+        modalidades,
+      ),
+      cargo,
+      lotacao,
+    });
+    const linhas = [
+      doEdital("ce1", c1, "Ceará", { AC: 0, PCD: 1 }),
+      doEdital("df1", c1, "Distrito Federal", { AC: 1, PCD: 0 }),
+      doEdital("pe1", c1, "Pernambuco", { AC: 0, PCD: 1 }),
+      doEdital("mt1", c1, "Mato Grosso", { AC: 1, PCD: 0 }),
+      doEdital("ms1", c1, "Mato Grosso do Sul", { AC: 0, PCD: 1 }),
+      doEdital("sc2", c2, "Santa Catarina", { AC: 0, PCD: 1 }),
+      doEdital("ce2", c2, "Ceará", { AC: 1, PCD: 0 }),
+    ];
+    const pe = nome(1, "Pernambuco");
+    const vagas = [
+      vaga(nome(1, "Ceará"), { ampla: 1 }),
+      vaga(nome(1, "Distrito Federal", ""), { pcd: 1 }),
+      vaga(pe, { ampla: 1 }),
+      vaga(nome(1, "Pernambuco", " - PCD NÚMERO DE NOTA"), {}, { fila: pe }),
+      vaga(nome(1, "Mato Grosso"), { ampla: 1 }),
+      vaga(nome(1, "Mato Grosso do Sul"), { pcd: 1 }),
+      vaga(nome(2, "Santa Catarina"), { ampla: 1 }),
+      vaga(nome(2, "Ceará"), { ampla: 1 }),
+    ];
+    const avisos = (vinculos: readonly unknown[] = []) => {
+      const oficial = lerQuadroOficial({ linhas, vinculos });
+      return vagas.flatMap((v) => {
+        const d = diferencaDoEdital(v, vagas, modelo, oficial);
+        return d ? [[v.codigo, d.noEdital, d.aqui]] : [];
+      });
+    };
+    expect(avisos()).toEqual([
+      [nome(1, "Ceará"), "1 PCD", "1 AC"],
+      [nome(1, "Distrito Federal", ""), "1 AC", "1 PCD"],
+      [pe, "1 PCD", "1 AC"],
+      [nome(2, "Santa Catarina"), "1 PCD", "1 AC"],
+    ]);
+    // O vínculo do banco, qualquer que seja, manda sobre o nome.
+    expect(
+      avisos([
+        vinculo(nome(1, "Ceará"), "", "AMBIGUO"),
+        { ...vinculo(pe, "", "AUSENTE"), origem: "MANUAL" },
+        vinculo(nome(2, "Santa Catarina"), "ce2"),
+      ]).map(([codigo]) => codigo),
+    ).toEqual([nome(1, "Distrito Federal", "")]);
+    // Nome que não acha uma linha só (o cargo sem a UF) não avisa.
+    const semUf = [vaga(c1.toUpperCase(), { ampla: 1 })];
+    expect(
+      diferencaDoEdital(
+        definido(semUf[0]),
+        semUf,
+        modelo,
+        lerQuadroOficial({ linhas, vinculos: [] }),
       ),
     ).toBeNull();
   });

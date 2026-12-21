@@ -287,8 +287,12 @@ de treinamento (o documento leva a marca).
   Aqui: 1 AC." com "Usar o do edital", que só muda o rascunho (quem só lê não vê o botão). Importa
   porque o digitado manda na Lista de convocação e a Classificação usa primeiro o do edital. Regra em
   `aprovados/carta-de-convocacao/quadro-do-edital-na-convocacao.ts`, com o casamento da Classificação
-  (vínculo CONFIRMADO, `montarVagas`, `codigoDaCategoria`). Na dúvida, nada aparece: sem vínculo
-  confirmado, linha sem a divisão por modalidade ou com divisão que não soma o total, duas filas na
+  (vínculo CONFIRMADO, `montarVagas`, `codigoDaCategoria`). A vaga sem vínculo nenhum (a do aprovado
+  do Cebraspe, cujo código é o nome; 21/12/2026) acha a linha pelo nome, com a regra do banco
+  (`FC_TOKENS_VAGA`/`FC_QUADRO_DA_VAGA`) copiada em `editais/quadro-da-vaga-pelo-nome.ts`, conferida
+  contra os mesmos casos do banco que a cópia em Python. Na dúvida, nada aparece: vínculo ambíguo ou
+  sem linha (o vínculo manda sobre o nome), nome que não acha uma linha só, linha sem a divisão por
+  modalidade ou com divisão que não soma o total, duas filas na
   mesma linha, fila com vagas de linhas diferentes, cota coletiva do modelo (PPIQ) contra edital que
   separa as modalidades, ou quem não acessa o quadro (Editais, Cronograma ou Entrevistas). A vaga na
   fila de outra não avisa. Cota do edital que o modelo não tem avisa sem o botão.
