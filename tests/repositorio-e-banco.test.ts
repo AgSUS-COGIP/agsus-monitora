@@ -2852,6 +2852,60 @@ bloco("consultas-lentas-no-banco", () => {
     });
   });
 
+  describe("editais da Classificação contados por edital (20261222120000)", () => {
+    const NOME =
+      "20261222120000_editais_da_classificacao_contam_por_edital.sql";
+    const ler = (arquivo: string) =>
+      readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+    const md5 = async (db: BancoDasConsultas) =>
+      (
+        await db.query<{ m: string }>(
+          `select md5(prosrc) as m from pg_proc where oid = 'public.listar_editais_classificacao(text)'::regprocedure`,
+        )
+      ).rows[0]?.m;
+
+    async function comAFuncaoDeHoje() {
+      const db = await comEditaisEAnalises();
+      await db.exec(migrationDasConsultasLentas(classificacao));
+      // Duas grafias do mesmo número somam no mesmo edital.
+      await db.exec(`
+        insert into public."TB_ANALISE_CURRICULAR" (unidade, edital, chave_natural, "CO_PLANILHA", "CO_AREA", ativo)
+        select 'Unidade', 'Edital nº 6/2026', 'chave-grafia-' || g, 'planilha', 'sede', true
+          from generate_series(1, 2) g;
+      `);
+      return db;
+    }
+
+    it("a mesma resposta da função de hoje, e o rollback volta a ela", async () => {
+      const db = await comAFuncaoDeHoje();
+      const antes = await editaisDaClassificacao(db);
+      const editais = (
+        JSON.parse(antes ?? "{}") as {
+          editais: { edital: string; candidatos: number }[];
+        }
+      ).editais;
+      expect(
+        Object.fromEntries(editais.map((e) => [e.edital, e.candidatos])),
+      ).toEqual({ "6/2026": 5, "Edital 07/2026": 2 });
+      const md5DeHoje = await md5(db);
+
+      await db.exec(ler(`supabase/migrations/${NOME}`));
+      expect(await md5(db)).toBe("293f521d577fe3a6b3027717eff436c9");
+      expect(await editaisDaClassificacao(db)).toBe(antes);
+
+      await db.exec(ler(`supabase/rollback/${NOME}`));
+      expect(await md5(db)).toBe(md5DeHoje);
+      expect(await editaisDaClassificacao(db)).toBe(antes);
+    });
+
+    it("a guarda recusa um corpo diferente do retrato", async () => {
+      const db = await comEditaisEAnalises();
+      await expect(db.exec(ler(`supabase/migrations/${NOME}`))).rejects.toThrow(
+        /mudou desde o retrato/,
+      );
+    });
+  });
+
   describe("vagas por cargo sem função por linha", () => {
     const vagasPorCargo = async (db: BancoDasConsultas) =>
       (
