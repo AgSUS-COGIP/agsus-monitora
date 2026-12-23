@@ -1,14 +1,15 @@
 -- ENSAIO de supabase/migrations/20261223210000_pacote_enxuto_das_entrevistas.sql: roda o corpo e desfaz (rollback). Confere, em cada área,
 -- que o pacote enxuto desempacotado é igual ao de hoje (menos o código da análise), que os
 -- privilégios estão certos e que gravar de novo refaz a coluna; mostra tamanhos e tempos.
--- Só contagens, tamanhos e tempos: nenhum dado de candidato.
+-- A comparação é numa cópia, antes de mexer na tabela: o alter table trava a leitura do painel, e
+-- por isso fica no fim, com o mínimo depois dele. Só contagens, tamanhos e tempos.
 begin;
 
-set local statement_timeout = '60s';
+set local statement_timeout = '20s';
 
 set local lock_timeout = '5s';
 
--- O corpo da migration (sem o begin/commit dela) ---------------------------------------------
+-- O corpo da migration, primeira parte (sem o begin dela) -------------------------------------
 -- 1. A versão enxuta de um pacote -------------------------------------------------------------
 create function private."FC_ENXUGAR_ENTREVISTAS"(p_pacote json) returns json
     language sql immutable parallel safe
@@ -154,6 +155,80 @@ comment on function private."FC_ENXUGAR_ENTREVISTAS"(json) is
   'O pacote das entrevistas (FC_MONTAR_ENTREVISTAS_AREA) em linhas de valores: nomes das colunas uma vez e textos repetidos em dicionários (a posição, a partir de 0). Sem o código da análise. Quem lê: desempacotar, em src/lib/entrevistas/pacote-enxuto.ts. Mudou aqui: esvaziar TA_PAINEL_ENTREVISTA, porque DS_PAYLOAD_ENXUTO não se refaz sozinha. 20261223210000.';
 revoke all on function private."FC_ENXUGAR_ENTREVISTAS"(json) from public, anon, authenticated, service_role;
 
+-- A comparação, numa cópia ---------------------------------------------------------------------
+create temporary table ensaio_copia on commit drop as
+select c."CO_AREA" as area, c."QT_ENTREVISTA" as esperadas, c."DS_PAYLOAD" as antes,
+       private."FC_ENXUGAR_ENTREVISTAS"(c."DS_PAYLOAD") as depois
+  from private."TA_PAINEL_ENTREVISTA" c;
+
+-- As linhas de hoje, no formato que a tela teria depois.
+create temporary table ensaio_antes on commit drop as
+select k.area, 'entrevistas' as tabela, a.ordem,
+       (a.v - 'analise') || jsonb_build_object(
+         'tem_analise', jsonb_typeof(a.v -> 'analise') = 'object',
+         'analise_ligacao', a.v -> 'analise' -> 'ligacao', 'analise_nota', a.v -> 'analise' -> 'nota',
+         'analise_resultado', a.v -> 'analise' -> 'resultado', 'analise_etapa', a.v -> 'analise' -> 'etapa',
+         'analise_responsavel', a.v -> 'analise' -> 'responsavel', 'analise_ativo', a.v -> 'analise' -> 'ativo') as linha
+  from ensaio_copia k cross join lateral jsonb_array_elements(k.antes::jsonb -> 'entrevistas') with ordinality a(v, ordem)
+union all
+select k.area, 'aprovados_sem_entrevista', a.ordem, a.v - 'analise_id'
+  from ensaio_copia k cross join lateral jsonb_array_elements(k.antes::jsonb -> 'aprovados_sem_entrevista') with ordinality a(v, ordem);
+
+-- As colunas, com o dicionário de cada uma já aberto, e as linhas desempacotadas.
+create temporary table ensaio_coluna on commit drop as
+select k.area, t.tabela, c.nome, (c.i - 1)::int as posicao, k.depois::jsonb -> t.tabela -> 'dicionarios' -> c.nome as dicionario
+  from ensaio_copia k
+ cross join (values ('entrevistas'), ('aprovados_sem_entrevista')) t(tabela)
+ cross join lateral jsonb_array_elements_text(k.depois::jsonb -> t.tabela -> 'colunas') with ordinality c(nome, i);
+create temporary table ensaio_termo on commit drop as
+select c.area, c.tabela, c.nome, to_jsonb(d.i - 1) as codigo, d.v as valor
+  from ensaio_coluna c cross join lateral jsonb_array_elements(c.dicionario) with ordinality d(v, i)
+ where c.dicionario is not null;
+create temporary table ensaio_linha on commit drop as
+select k.area, t.tabela, l.ordem, l.v as valores
+  from ensaio_copia k
+ cross join (values ('entrevistas'), ('aprovados_sem_entrevista')) t(tabela)
+ cross join lateral jsonb_array_elements(k.depois::jsonb -> t.tabela -> 'linhas') with ordinality l(v, ordem);
+analyze ensaio_coluna;
+analyze ensaio_termo;
+analyze ensaio_linha;
+create temporary table ensaio_depois on commit drop as
+select l.area, l.tabela, l.ordem,
+       jsonb_object_agg(c.nome, case when c.dicionario is null or l.valores -> c.posicao = 'null'::jsonb
+                                     then l.valores -> c.posicao else coalesce(d.valor, '"SEM TERMO"'::jsonb) end) as linha
+  from ensaio_linha l
+  join ensaio_coluna c on c.area = l.area and c.tabela = l.tabela
+  left join ensaio_termo d on d.area = c.area and d.tabela = c.tabela and d.nome = c.nome and d.codigo = l.valores -> c.posicao
+ group by l.area, l.tabela, l.ordem;
+analyze ensaio_antes;
+analyze ensaio_depois;
+
+create temporary table ensaio on commit drop as
+select k.area, k.esperadas,
+       (select count(*) from ensaio_depois d where d.area = k.area and d.tabela = 'entrevistas') as entrevistas,
+       (select count(*) from (select * from ensaio_antes a where a.area = k.area) a
+          full join (select * from ensaio_depois d where d.area = k.area) d on d.tabela = a.tabela and d.ordem = a.ordem
+         where a.linha is distinct from d.linha) as linhas_diferentes,
+       (k.antes::jsonb - '{schema_version,entrevistas,aprovados_sem_entrevista}'::text[])
+         is distinct from (k.depois::jsonb - '{schema_version,entrevistas,aprovados_sem_entrevista}'::text[]) as resto_diferente,
+       octet_length(k.antes::text) / 1024 as kb_antes,
+       octet_length(k.depois::text) / 1024 as kb_depois
+  from ensaio_copia k;
+
+do $$
+begin
+  if not exists (select 1 from ensaio) then
+    raise exception 'ENSAIO: nenhuma área com pacote.';
+  end if;
+  if exists (select 1 from ensaio e where e.entrevistas <> e.esperadas or e.linhas_diferentes > 0 or e.resto_diferente) then
+    raise exception 'ENSAIO: pacote enxuto diferente do atual: %', (select json_agg(e) from ensaio e);
+  end if;
+end;
+$$;
+
+-- O resto do corpo da migration: daqui em diante a tabela fica travada ------------------------
+create temporary table ensaio_trava on commit drop as select clock_timestamp() as inicio, null::integer as ms_alter;
+
 -- 2. A coluna, calculada na gravação ----------------------------------------------------------
 alter table private."TA_PAINEL_ENTREVISTA"
   add column "DS_PAYLOAD_ENXUTO" json
@@ -208,70 +283,28 @@ comment on function public.get_entrevistas_enxutas_se_mudou(text, text) is
 revoke all on function public.get_entrevistas_enxutas_se_mudou(text, text) from public, anon, authenticated, service_role;
 grant execute on function public.get_entrevistas_enxutas_se_mudou(text, text) to authenticated, service_role;
 
--- As conferências ------------------------------------------------------------------------------
-create function pg_temp.desempacotar(p_tabela json) returns table (ordem bigint, linha jsonb)
-  language sql as $f$
-  select l.ordem, (
-      select jsonb_object_agg(c.nome,
-               case when p_tabela -> 'dicionarios' -> c.nome is not null and json_typeof(l.v -> (c.i::int - 1)) = 'number'
-                    then (p_tabela -> 'dicionarios' -> c.nome -> (l.v ->> (c.i::int - 1))::int)::jsonb
-                    else (l.v -> (c.i::int - 1))::jsonb end)
-        from json_array_elements_text(p_tabela -> 'colunas') with ordinality c(nome, i))
-    from json_array_elements(p_tabela -> 'linhas') with ordinality l(v, ordem)
-$f$;
-
-create temporary table ensaio on commit drop as
-select c."CO_AREA" as area,
-       (select count(*) from pg_temp.desempacotar(c."DS_PAYLOAD_ENXUTO" -> 'entrevistas')) as entrevistas,
-       c."QT_ENTREVISTA" as esperadas,
-       (select count(*)
-          from json_array_elements(c."DS_PAYLOAD" -> 'entrevistas') with ordinality a(v, ordem)
-          full join pg_temp.desempacotar(c."DS_PAYLOAD_ENXUTO" -> 'entrevistas') d on d.ordem = a.ordem
-         where (a.v::jsonb - 'analise') || jsonb_build_object(
-                 'tem_analise', json_typeof(a.v -> 'analise') = 'object',
-                 'analise_ligacao', a.v -> 'analise' -> 'ligacao', 'analise_nota', a.v -> 'analise' -> 'nota',
-                 'analise_resultado', a.v -> 'analise' -> 'resultado', 'analise_etapa', a.v -> 'analise' -> 'etapa',
-                 'analise_responsavel', a.v -> 'analise' -> 'responsavel', 'analise_ativo', a.v -> 'analise' -> 'ativo')
-               is distinct from d.linha) as entrevistas_diferentes,
-       (select count(*)
-          from json_array_elements(c."DS_PAYLOAD" -> 'aprovados_sem_entrevista') with ordinality a(v, ordem)
-          full join pg_temp.desempacotar(c."DS_PAYLOAD_ENXUTO" -> 'aprovados_sem_entrevista') d on d.ordem = a.ordem
-         where (a.v::jsonb - 'analise_id') is distinct from d.linha) as aprovados_diferentes,
-       (c."DS_PAYLOAD"::jsonb - '{schema_version,entrevistas,aprovados_sem_entrevista}'::text[])
-         is distinct from (c."DS_PAYLOAD_ENXUTO"::jsonb - '{schema_version,entrevistas,aprovados_sem_entrevista}'::text[]) as resto_diferente,
-       octet_length(c."DS_PAYLOAD"::text) / 1024 as kb_antes,
-       octet_length(c."DS_PAYLOAD_ENXUTO"::text) / 1024 as kb_depois
-  from private."TA_PAINEL_ENTREVISTA" c;
+update ensaio_trava set ms_alter = extract(epoch from clock_timestamp() - inicio) * 1000;
 
 do $$
-declare
-  v_inicio timestamptz;
-  v_enxugar integer;
 begin
-  if not exists (select 1 from ensaio) then
-    raise exception 'ENSAIO: nenhuma área com pacote.';
-  end if;
-  if exists (select 1 from ensaio e where e.entrevistas <> e.esperadas or e.entrevistas_diferentes > 0
-                or e.aprovados_diferentes > 0 or e.resto_diferente) then
-    raise exception 'ENSAIO: pacote enxuto diferente do atual: %', (select json_agg(e) from ensaio e);
-  end if;
   if has_function_privilege('anon', 'public.get_entrevistas_enxutas_se_mudou(text, text)', 'execute')
      or not has_function_privilege('authenticated', 'public.get_entrevistas_enxutas_se_mudou(text, text)', 'execute')
      or has_function_privilege('authenticated', 'private."FC_ENXUGAR_ENTREVISTAS"(json)', 'execute') then
     raise exception 'ENSAIO: privilégios errados.';
   end if;
-  -- Gravar o pacote (o que o robô faz) refaz a coluna; o tempo a mais é o de enxugar.
-  update private."TA_PAINEL_ENTREVISTA" set "DS_PAYLOAD" = jsonb_set("DS_PAYLOAD"::jsonb, '{area}', '"ensaio"')::json;
-  if exists (select 1 from private."TA_PAINEL_ENTREVISTA" c where c."DS_PAYLOAD_ENXUTO" ->> 'area' <> 'ensaio') then
+  if exists (select 1 from private."TA_PAINEL_ENTREVISTA" c join ensaio_copia k on k.area = c."CO_AREA"
+              where c."DS_PAYLOAD_ENXUTO"::text is distinct from k.depois::text) then
+    raise exception 'ENSAIO: a coluna não tem o pacote enxuto conferido.';
+  end if;
+  -- Gravar o pacote (o que o robô faz) refaz a coluna: com um pacote vazio, para ser rápido.
+  update private."TA_PAINEL_ENTREVISTA" set "DS_PAYLOAD" = '{"area":"ensaio","entrevistas":[],"aprovados_sem_entrevista":[]}';
+  if exists (select 1 from private."TA_PAINEL_ENTREVISTA" c where c."DS_PAYLOAD_ENXUTO" ->> 'area' is distinct from 'ensaio') then
     raise exception 'ENSAIO: gravar o pacote não refez a coluna.';
   end if;
-  v_inicio := clock_timestamp();
-  perform octet_length(private."FC_ENXUGAR_ENTREVISTAS"(c."DS_PAYLOAD")::text) from private."TA_PAINEL_ENTREVISTA" c;
-  v_enxugar := extract(epoch from clock_timestamp() - v_inicio) * 1000;
-  raise notice 'ENSAIO ok: enxugar as áreas todas leva % ms. %', v_enxugar, (select json_agg(e) from ensaio e);
 end;
 $$;
 
-select * from ensaio order by area;
+select e.*, t.ms_alter, (extract(epoch from clock_timestamp() - t.inicio) * 1000)::integer as ms_travada
+  from ensaio e cross join ensaio_trava t order by e.area;
 
 rollback;
