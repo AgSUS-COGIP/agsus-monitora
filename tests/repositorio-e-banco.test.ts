@@ -2852,6 +2852,131 @@ bloco("consultas-lentas-no-banco", () => {
     });
   });
 
+  describe("editais da Classificação contados por edital (20261222120000)", () => {
+    const NOME =
+      "20261222120000_editais_da_classificacao_contam_por_edital.sql";
+    const ler = (arquivo: string) =>
+      readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+    const md5 = async (db: BancoDasConsultas) =>
+      (
+        await db.query<{ m: string }>(
+          `select md5(prosrc) as m from pg_proc where oid = 'public.listar_editais_classificacao(text)'::regprocedure`,
+        )
+      ).rows[0]?.m;
+
+    async function comAFuncaoDeHoje() {
+      const db = await comEditaisEAnalises();
+      await db.exec(migrationDasConsultasLentas(classificacao));
+      // Duas grafias do mesmo número somam no mesmo edital.
+      await db.exec(`
+        insert into public."TB_ANALISE_CURRICULAR" (unidade, edital, chave_natural, "CO_PLANILHA", "CO_AREA", ativo)
+        select 'Unidade', 'Edital nº 6/2026', 'chave-grafia-' || g, 'planilha', 'sede', true
+          from generate_series(1, 2) g;
+      `);
+      return db;
+    }
+
+    it("a mesma resposta da função de hoje, e o rollback volta a ela", async () => {
+      const db = await comAFuncaoDeHoje();
+      const antes = await editaisDaClassificacao(db);
+      const editais = (
+        JSON.parse(antes ?? "{}") as {
+          editais: { edital: string; candidatos: number }[];
+        }
+      ).editais;
+      expect(
+        Object.fromEntries(editais.map((e) => [e.edital, e.candidatos])),
+      ).toEqual({ "6/2026": 5, "Edital 07/2026": 2 });
+      const md5DeHoje = await md5(db);
+
+      await db.exec(ler(`supabase/migrations/${NOME}`));
+      expect(await md5(db)).toBe("293f521d577fe3a6b3027717eff436c9");
+      expect(await editaisDaClassificacao(db)).toBe(antes);
+
+      await db.exec(ler(`supabase/rollback/${NOME}`));
+      expect(await md5(db)).toBe(md5DeHoje);
+      expect(await editaisDaClassificacao(db)).toBe(antes);
+    });
+
+    it("a guarda recusa um corpo diferente do retrato", async () => {
+      const db = await comEditaisEAnalises();
+      await expect(db.exec(ler(`supabase/migrations/${NOME}`))).rejects.toThrow(
+        /mudou desde o retrato/,
+      );
+    });
+  });
+
+  describe("índice da contagem da Classificação (20261223120000)", () => {
+    const ANTERIOR =
+      "20261222120000_editais_da_classificacao_contam_por_edital.sql";
+    const NOME = "20261223120000_indice_da_contagem_da_classificacao.sql";
+    const ler = (arquivo: string) =>
+      readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n");
+    const estado = async (db: BancoDasConsultas) =>
+      (
+        await db.query<{
+          md5: string;
+          indice: boolean;
+          limpeza: string[] | null;
+        }>(`
+          select md5(p.prosrc) as md5,
+                 to_regclass('public."IN_ANALISECURR_AREAEDITAL"') is not null as indice,
+                 (select c.reloptions from pg_class c
+                   where c.oid = 'public."TB_ANALISE_CURRICULAR"'::regclass) as limpeza
+            from pg_proc p where p.oid = 'public.listar_editais_classificacao(text)'::regprocedure
+        `)
+      ).rows[0];
+
+    async function comAFuncaoPorEdital() {
+      const db = await comEditaisEAnalises();
+      await db.exec(migrationDasConsultasLentas(classificacao));
+      await db.exec(ler(`supabase/migrations/${ANTERIOR}`));
+      return db;
+    }
+
+    it("a mesma resposta, contando só pelo índice, e o rollback desfaz tudo", async () => {
+      const db = await comAFuncaoPorEdital();
+      const resposta = await editaisDaClassificacao(db);
+      const antes = await estado(db);
+      expect(antes).toMatchObject({ indice: false, limpeza: null });
+
+      await db.exec(ler(`supabase/migrations/${NOME}`));
+      expect(await editaisDaClassificacao(db)).toBe(resposta);
+      expect(await estado(db)).toMatchObject({
+        indice: true,
+        limpeza: ["autovacuum_vacuum_scale_factor=0.02"],
+      });
+
+      // Depois do vacuum, a contagem não abre a tabela.
+      await db.exec('vacuum public."TB_ANALISE_CURRICULAR"');
+      await db.exec("set enable_seqscan = off; set enable_bitmapscan = off;");
+      const plano = (
+        await db.query<{ "QUERY PLAN": string }>(`
+          explain (analyze, costs off, timing off)
+          select a.edital, count(*) from public."TB_ANALISE_CURRICULAR" a
+           where a."CO_AREA" = 'sede' and a.ativo group by a.edital
+        `)
+      ).rows
+        .map((l) => l["QUERY PLAN"])
+        .join("\n");
+      expect(plano).toMatch(
+        /Index Only Scan using "IN_ANALISECURR_AREAEDITAL"/,
+      );
+      expect(plano).toMatch(/Heap Fetches: 0/);
+
+      await db.exec(ler(`supabase/rollback/${NOME}`));
+      expect(await estado(db)).toEqual(antes);
+      expect(await editaisDaClassificacao(db)).toBe(resposta);
+    });
+
+    it("a guarda recusa a função de antes da contagem por edital", async () => {
+      const db = await comEditaisEAnalises();
+      await expect(db.exec(ler(`supabase/migrations/${NOME}`))).rejects.toThrow(
+        /mudou desde o retrato/,
+      );
+    });
+  });
+
   describe("vagas por cargo sem função por linha", () => {
     const vagasPorCargo = async (db: BancoDasConsultas) =>
       (

@@ -32267,17 +32267,16 @@ begin
           from public."TB_MONITORAMENTO_INDIGENA" m
          where m."CO_AREA" = p_area and (v_editais is null or m.id = any (v_editais))
       ),
-      -- Uma contagem por número de edital da área, com o número como condição do índice
-      -- IN_ANALISECURR_AREANUMEDITAL: FC_NUMERO_EDITAL não roda mais por análise
-      -- (com ela, 2,1 s para 13.205 análises da Saúde Indígena; sem ela, 9 ms). Número sem
-      -- análise conta 0, como a falta da linha contava no coalesce abaixo.
+      -- Análises ativas da área contadas pelo texto do edital e só então numeradas: assim a conta
+      -- cabe no índice IN_ANALISECURR_AREAEDITAL, sem abrir a tabela nos trechos já limpos pelo
+      -- vacuum. Com o banco frio, o que pesa são os blocos lidos. Número nulo não casa no join.
       an as (
-        select n.numero,
-               (select count(*)::integer
+        select private."FC_NUMERO_EDITAL"(e.edital) as numero, sum(e.qt)::integer as qt
+          from (select a.edital, count(*) as qt
                   from public."TB_ANALISE_CURRICULAR" a
                  where a."CO_AREA" = p_area and a.ativo
-                   and private."FC_NUMERO_EDITAL"(a.edital) = n.numero) as qt
-          from (select distinct m.numero from m where m.numero is not null) n
+                 group by a.edital) e
+         group by 1
       ),
       ul as (
         select distinct on (l."CO_MONITORAMENTO") l."CO_MONITORAMENTO" as id,
@@ -51520,7 +51519,8 @@ CREATE TABLE public."TB_ANALISE_CURRICULAR" (
     experiencia_profissional_total numeric,
     "TP_ORIGEM_REGISTRO" character varying(10) DEFAULT 'PLANILHA'::character varying NOT NULL,
     CONSTRAINT "CK_ANALISECURRIC_TPORIGEMREG" CHECK ((("TP_ORIGEM_REGISTRO")::text = ANY (ARRAY[('PLANILHA'::character varying)::text, ('MONITORA'::character varying)::text])))
-);
+)
+WITH (autovacuum_vacuum_scale_factor='0.02');
 
 --
 -- Name: COLUMN "TB_ANALISE_CURRICULAR"."CO_AREA"; Type: COMMENT; Schema: public; Owner: -
@@ -68152,6 +68152,18 @@ CREATE INDEX "IN_ANALISECURRICULAR_GRUPONORM" ON public."TB_ANALISE_CURRICULAR" 
 --
 
 COMMENT ON INDEX public."IN_ANALISECURRICULAR_GRUPONORM" IS 'Recorte por área (grupo normalizado) e situação no painel de análises.';
+
+--
+-- Name: IN_ANALISECURR_AREAEDITAL; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IN_ANALISECURR_AREAEDITAL" ON public."TB_ANALISE_CURRICULAR" USING btree ("CO_AREA", edital) WHERE ativo;
+
+--
+-- Name: INDEX "IN_ANALISECURR_AREAEDITAL"; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public."IN_ANALISECURR_AREAEDITAL" IS 'Análises ativas por área e texto do edital: a contagem de candidatos de listar_editais_classificacao sem abrir a tabela.';
 
 --
 -- Name: IN_ANALISECURR_AREANUMEDITAL; Type: INDEX; Schema: public; Owner: -
