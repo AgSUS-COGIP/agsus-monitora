@@ -45,6 +45,8 @@ export async function supabaseVazio(): Promise<PGlite> {
       $$ insert into cron.job (jobname, schedule, command) values (nome, agenda, comando) returning jobid $$;
     create function cron.alter_job(job_id bigint, active boolean) returns void language sql as
       $$ update cron.job set active = $2 where jobid = $1 $$;
+    create function cron.unschedule(job_id bigint) returns boolean language sql as
+      $$ delete from cron.job where jobid = $1 returning true $$;
   `);
   return db;
 }

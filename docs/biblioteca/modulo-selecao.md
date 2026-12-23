@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-10
+atualizado: 2026-12-23
 ---
 
 # Módulo: Seleção
@@ -13,6 +13,14 @@ atual do app; sessão, tema, aviso e tela cheia = os do app. Funil por vaga (ins
 eliminados), da aba Resultado da Auditoria da planilha; só leitura (`get_selecao_da_area`).
 Desde 15/12/2026 (migration `20261215180000`), edital desativado, cancelado ou de treinamento
 sai do painel; a lista vencida dos editais concluídos continua contando aprovados e contratados.
+
+**Pacote pronto** (migration `20261223180000`): quem vê a área inteira recebe o json já montado em
+`private."TA_PAINEL_SELECAO"`, só enquanto a versão das tabelas de origem
+(`FC_VERSAO_DAS_FONTES('selecao_pacote')`) for a mesma da montagem. Mudou qualquer uma, a leitura
+monta na hora: o painel nunca mostra dado velho. A tarefa `agsus_selecao_cache_do_painel` (a cada
+5 min, chave "Pacotes dos painéis") refaz o que mudou. Recorte por coordenação: sempre na hora. A
+consulta é `private."FC_MONTAR_SELECAO_AREA"`; **migration que mudar essa função ou uma que ela use
+esvazia `TA_PAINEL_SELECAO`** (a versão conta mudança de dado, não de código).
 
 ## Arquivos
 

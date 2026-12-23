@@ -39,6 +39,11 @@ esperando há mais de 30 min, pacote com mais de 25 h, ou último pedido do job 
 últimos 30 min. O pacote das entrevistas sai dos dados que já estão no banco: o job não religa nem pede as
 sincronizações de Entrevistas e Seleção.
 
+O pacote da **Seleção** (`agsus_selecao_cache_do_painel`, `3-59/5 * * * *`, 20261223180000) não passa
+pelo job Python: `private."FC_REMONTAR_PAINEL_SELECAO"()` compara a versão das tabelas de origem e só
+monta, no banco, se alguma mudou. Montar custa o que uma abertura do painel custava, e as fontes mudam
+poucas vezes por dia. Com a chave desligada, o painel continua certo: monta na hora.
+
 **Entrevistas está DESLIGADA DE PROPÓSITO desde 16/10/2026** (`active = false`; o último pedido
 `AGENDA` em `TL_DISPARO_ROBO` é de 16/10, 7h05 de Brasília). A tarefa continua no `cron.job` com a
 agenda acima, para religar sem reescrever; até lá, a carga só roda pelo **Rodar agora** (ou Run
@@ -88,18 +93,18 @@ chave por aba; desligada:
   (20261024110000: o pedido sai pelo mesmo `classificacao.yml`); com ela desligada, o "Gerar" é o
   da tela e Configurações › Automação avisa que a chave está sem efeito.
 
-| Chave                    | Tarefas do pg_cron                                                                                                                    | Workflow (agenda)                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Entrevistas              | `agsus_robo_sincronizar_entrevistas`                                                                                                  | `sincronizar-entrevistas.yml`                                                 |
-| Seleção                  | `agsus_robo_sincronizar_selecao`                                                                                                      | `sincronizar-selecao.yml`                                                     |
-| KPIs do edital           | `agsus_kpis_do_edital_pela_selecao`                                                                                                   | —                                                                             |
-| Robô de inscrições       | `agsus_robo_inscricoes_*`                                                                                                             | `robo-empregare.yml`                                                          |
-| Triagem automática       | —                                                                                                                                     | `pre-classificacao.yml` chamado no fim do `robo-empregare.yml` (apos_robo)    |
-| Conferências             | `agsus_robo_conferencias`                                                                                                             | `conferencias.yml` (chama `contratacao-dos-aprovados.yml` antes)              |
-| Pacotes dos painéis      | `agsus_analises_cache_do_painel`, `agsus_aprovados_cache_por_area`, `agsus_entrevistas_cache_do_painel`                               | `pacotes-dos-paineis.yml` (pedido pela rodada)                                |
-| Manutenção do banco      | `agsus_analises_analyze_diario`, `agsus_fila_estatisticas`, `agsus_analises_encerrar_inativas`, `agsus_eventos_acesso_limpeza_mensal` | —                                                                             |
-| Classificação em Python  | —                                                                                                                                     | `classificacao.yml` pedido ao gerar uma lista (20261023170000)                |
-| Gerar listas pelo Python | —                                                                                                                                     | `classificacao.yml` (modo calculo) pedido ao clicar em Gerar (20261023200000) |
+| Chave                    | Tarefas do pg_cron                                                                                                                       | Workflow (agenda)                                                             |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Entrevistas              | `agsus_robo_sincronizar_entrevistas`                                                                                                     | `sincronizar-entrevistas.yml`                                                 |
+| Seleção                  | `agsus_robo_sincronizar_selecao`                                                                                                         | `sincronizar-selecao.yml`                                                     |
+| KPIs do edital           | `agsus_kpis_do_edital_pela_selecao`                                                                                                      | —                                                                             |
+| Robô de inscrições       | `agsus_robo_inscricoes_*`                                                                                                                | `robo-empregare.yml`                                                          |
+| Triagem automática       | —                                                                                                                                        | `pre-classificacao.yml` chamado no fim do `robo-empregare.yml` (apos_robo)    |
+| Conferências             | `agsus_robo_conferencias`                                                                                                                | `conferencias.yml` (chama `contratacao-dos-aprovados.yml` antes)              |
+| Pacotes dos painéis      | `agsus_analises_cache_do_painel`, `agsus_aprovados_cache_por_area`, `agsus_entrevistas_cache_do_painel`, `agsus_selecao_cache_do_painel` | `pacotes-dos-paineis.yml` (pedido pela rodada)                                |
+| Manutenção do banco      | `agsus_analises_analyze_diario`, `agsus_fila_estatisticas`, `agsus_analises_encerrar_inativas`, `agsus_eventos_acesso_limpeza_mensal`    | —                                                                             |
+| Classificação em Python  | —                                                                                                                                        | `classificacao.yml` pedido ao gerar uma lista (20261023170000)                |
+| Gerar listas pelo Python | —                                                                                                                                        | `classificacao.yml` (modo calculo) pedido ao clicar em Gerar (20261023200000) |
 
 Sem chave (sempre ligadas): `agsus_robo_conferir_disparos` (fecha os pedidos do Rodar agora),
 `agsus_inativar_listas_vencidas`, `agsus_analises_inativar_editais_encerrados` (00:10 de Brasília: edital de análise com o período encerrado fica inativo, 20261111150000), `agsus_analises_limpar_manifesto`, `agsus_cron_limpar_historico` e
