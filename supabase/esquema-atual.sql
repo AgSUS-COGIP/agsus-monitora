@@ -32267,17 +32267,17 @@ begin
           from public."TB_MONITORAMENTO_INDIGENA" m
          where m."CO_AREA" = p_area and (v_editais is null or m.id = any (v_editais))
       ),
-      -- Uma contagem por número de edital da área, com o número como condição do índice
-      -- IN_ANALISECURR_AREANUMEDITAL: FC_NUMERO_EDITAL não roda mais por análise
-      -- (com ela, 2,1 s para 13.205 análises da Saúde Indígena; sem ela, 9 ms). Número sem
-      -- análise conta 0, como a falta da linha contava no coalesce abaixo.
+      -- Análises ativas da área contadas por edital (o texto, como está na análise) e só então
+      -- numeradas: FC_NUMERO_EDITAL roda uma vez por edital distinto (~30), não por análise
+      -- (2,1 s em 26/11/2026) nem por número do CTE m (uma busca no índice por número: 2,6 s em
+      -- 22/12/2026, com 112 números; assim, 11 ms). Número nulo não casa no join, como antes.
       an as (
-        select n.numero,
-               (select count(*)::integer
+        select private."FC_NUMERO_EDITAL"(e.edital) as numero, sum(e.qt)::integer as qt
+          from (select a.edital, count(*) as qt
                   from public."TB_ANALISE_CURRICULAR" a
                  where a."CO_AREA" = p_area and a.ativo
-                   and private."FC_NUMERO_EDITAL"(a.edital) = n.numero) as qt
-          from (select distinct m.numero from m where m.numero is not null) n
+                 group by a.edital) e
+         group by 1
       ),
       ul as (
         select distinct on (l."CO_MONITORAMENTO") l."CO_MONITORAMENTO" as id,
