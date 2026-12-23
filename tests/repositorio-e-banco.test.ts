@@ -5128,7 +5128,7 @@ bloco("datas-de-convocacao-pelo-indice", () => {
       reset session_replication_role;
     `);
     const { rows } = await db.query<{ aplicada: boolean }>(
-      `select prosrc like '%chamados as (%' as aplicada from pg_proc where oid = 'public.listar_convocacoes_aprovados(text)'::regprocedure`,
+      `select prosrc like '%chamados as %' as aplicada from pg_proc where oid = 'public.listar_convocacoes_aprovados(text)'::regprocedure`,
     );
     if (rows[0]?.aplicada) await db.exec(ler("rollback"));
     return db;

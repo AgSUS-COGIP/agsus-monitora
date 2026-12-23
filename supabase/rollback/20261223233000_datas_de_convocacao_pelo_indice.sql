@@ -7,7 +7,7 @@ do $$
 begin
   if md5((select p.prosrc from pg_proc p
            where p.oid = 'public.listar_convocacoes_aprovados(text)'::regprocedure))
-     <> '56535da7ed472f8ae63126972c50ef4d' then
+     <> '7e9aba26612e4aedeae40c4d2622e35f' then
     raise exception 'listar_convocacoes_aprovados mudou desde a migration 20261223233000: refaça sobre o corpo atual.'
       using errcode = '55000';
   end if;

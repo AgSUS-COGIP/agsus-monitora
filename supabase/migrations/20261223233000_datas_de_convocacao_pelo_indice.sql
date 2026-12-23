@@ -6,7 +6,7 @@
 -- 58.576 candidatos para achar 47, sem nunca usar o índice da data.
 --
 -- 1. listar_convocacoes_aprovados procura as datas e as cartas em separado e junta. Mesma resposta,
---    mesma permissão, mesmo recorte: de 3.084 páginas para 283 na Saúde Indígena.
+--    mesma permissão, mesmo recorte: na Saúde Indígena, de 7,9 mil páginas para menos de 500.
 -- 2. A limpeza automática da tabela passa a rodar com 2% de linhas mudadas, não 20%: sem ela, a
 --    contagem de candidatos por lista, que é só de índice, também abre a tabela. É o mesmo ajuste
 --    de TB_ANALISE_CURRICULAR (20261223120000).
@@ -64,19 +64,25 @@ begin
        group by h.atual
     ),
     -- Data OU carta em duas buscas: juntas num só "or", o banco lia a tabela inteira de candidatos
-    -- e nunca usava IN_CANDAPROVADO_DTCONVOCACAO (20261223233000).
-    chamados as (
-      select x.id from public."TB_CANDIDATO_APROVADO" x where x."DT_CONVOCACAO" is not null
-      union
-      select k.candidato from cartas k
+    -- e nunca usava IN_CANDAPROVADO_DTCONVOCACAO. Cada pessoa é buscada pela chave, uma vez só
+    -- (lateral e materialized): solta, a junção com as listas voltava a percorrer os candidatos
+    -- de todas as listas da área (20261223233000).
+    chamados as materialized (
+      select c.id, c.lista_id, c."DT_CONVOCACAO"
+        from (select x.id from public."TB_CANDIDATO_APROVADO" x where x."DT_CONVOCACAO" is not null
+              union
+              select k.candidato from cartas k) h
+       cross join lateral (
+         select y.id, y.lista_id, y."DT_CONVOCACAO", y.removido_em
+           from public."TB_CANDIDATO_APROVADO" y where y.id = h.id limit 1) c
+       where c.removido_em is null
     ),
     vivos as (
       select c.id, c."DT_CONVOCACAO"
-        from chamados h
-        join public."TB_CANDIDATO_APROVADO" c on c.id = h.id
+        from chamados c
         join public."TB_LISTA_APROVADO" l on l.id = c.lista_id and l.vigente is true
         join public."TB_MONITORAMENTO_INDIGENA" m on m.id::text = l.edital_id
-       where m."CO_AREA" = v_area and c.removido_em is null
+       where m."CO_AREA" = v_area
          and ((select private."FC_EDITAIS_VISIVEIS"()) is null
               or m.id = any ((select private."FC_EDITAIS_VISIVEIS"())::uuid[]))
     )
