@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-12-17
+atualizado: 2026-12-23
 ---
 
 # Módulo: Lista de aprovados
@@ -338,6 +338,11 @@ convocação, anexos, convocações e pendências; erro por parte em `erros.<par
 `marcar_candidatos_convocados`, `listar_modelos_carta_convocacao`, `salvar_modelo_carta_convocacao`,
 `definir_modelo_carta_ativo`, `registrar_carta_convocacao`, `listar_cartas_do_candidato`,
 `listar_convocacoes_aprovados`. Históricos validados; falha libera nova tentativa.
+
+`listar_convocacoes_aprovados` procura as datas e as cartas em separado (`20261223233000`): num "ou"
+só, lia a tabela inteira de candidatos para achar algumas dezenas, e era quase toda a espera da
+primeira abertura com o banco parado. A limpeza automática de `TB_CANDIDATO_APROVADO` roda com 2% de
+linhas mudadas, para a contagem por lista sair só do índice.
 
 ## Testes e histórias
 

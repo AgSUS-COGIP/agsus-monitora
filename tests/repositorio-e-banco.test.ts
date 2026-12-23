@@ -5043,3 +5043,202 @@ bloco("entrevistas-com-pacote-enxuto", () => {
     expect(await sobras()).toEqual({ funcoes: 0, colunas: 0 });
   });
 });
+
+bloco("datas-de-convocacao-pelo-indice", () => {
+  /*
+    A migration 20261223233000 (as datas de convocação sem ler a tabela inteira de candidatos) na
+    estrutura inteira de produção, montada do retrato do banco. A resposta tem de ser a de antes,
+    com data, com carta, com as duas e com a carta herdada da lista anterior. Depois de aplicada, o
+    retrato já traz a migration; o banco "de antes" é ele com o rollback.
+  */
+  const NOME = "20261223233000_datas_de_convocacao_pelo_indice.sql";
+  const ler = (pasta: string) =>
+    readFileSync(`supabase/${pasta}/${NOME}`, "utf8").replace(/\r\n/g, "\n");
+  const ADMIN_GLOBAL = "11111111-1111-4111-8111-111111111111";
+  const COORDENA = "22222222-2222-4222-8222-222222222222";
+  const SEM_PERFIL = "33333333-3333-4333-8333-333333333333";
+  const edital = (n: number) => `cccccccc-0000-4000-8000-00000000000${n}`;
+  const lista = (n: number) => `dddddddd-0000-4000-8000-00000000000${n}`;
+  const pessoa = (n: number) => `eeeeeeee-0000-4000-8000-00000000000${n}`;
+  const carta = (n: number) => `ffffffff-0000-4000-8000-00000000000${n}`;
+
+  const candidato = (
+    n: number,
+    daLista: number,
+    data: string | null,
+    anterior: number | null = null,
+    removido = false,
+  ) =>
+    `('${pessoa(n)}', '${lista(daLista)}', 'Enfermeiro', 9, 'Pessoa Fictícia ${n}', '${ADMIN_GLOBAL}', '${ADMIN_GLOBAL}', '101', ${n}, 'Ampla',
+      ${data ? `'Convocado', '${data}'` : "null, null"}, ${anterior ? `'${pessoa(anterior)}'` : "null"}, ${removido ? "now()" : "null"})`;
+
+  const antesDaMigration = moldeDeBanco(async () => {
+    const db = await supabaseVazio();
+    await db.exec(estruturaDoRetrato(lerPartes().retrato));
+    await db.exec("reset search_path");
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM") values
+        ('sede', 'SEDE', 'SEDE', 1), ('projetos', 'Projetos', 'PROJETOS', 2);
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO", "ST_SISTEMA", "ST_ADMIN_GLOBAL") values
+        ('admin', 'Administrador', true, true), ('leitor', 'Leitor', false, false);
+      insert into public."TA_GRUPO_ACESSO_RECURSO" ("CO_GRUPO_ACESSO", "NO_RECURSO", "TP_NIVEL") values
+        ('leitor', 'aprovados', 'leitor');
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA") values
+        ('${edital(1)}', '1/2026', 'Unidade A', 'sede'), ('${edital(2)}', '2/2026', 'Unidade B', 'sede'),
+        ('${edital(3)}', '3/2026', 'Unidade C', 'projetos');
+      insert into public."TB_COORDENACAO" ("CO_COORDENACAO", "NO_COORDENACAO", "CO_AREA") values
+        ('teste', 'Coordenação de teste', 'sede');
+      insert into public."RL_COORDENACAO_EDITAL" ("CO_COORDENACAO", "CO_EDITAL") values ('teste', '${edital(1)}');
+      insert into public."TB_PERFIL_USUARIO" (user_id, email, nome, perfil, "CO_COORDENACAO") values
+        ('${ADMIN_GLOBAL}', 'admin@exemplo.test', 'Pessoa Um', 'admin', null),
+        ('${COORDENA}', 'coordena@exemplo.test', 'Pessoa Dois', 'leitor', 'teste');
+      insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por, vigente) values
+        ('${lista(1)}', '${edital(1)}', 'l1.xlsx', 'l1', '${ADMIN_GLOBAL}', true),
+        ('${lista(2)}', '${edital(2)}', 'l2.xlsx', 'l2', '${ADMIN_GLOBAL}', true),
+        ('${lista(3)}', '${edital(3)}', 'l3.xlsx', 'l3', '${ADMIN_GLOBAL}', true),
+        ('${lista(4)}', '${edital(1)}', 'l0.xlsx', 'l0', '${ADMIN_GLOBAL}', false);
+      -- 1 só data; 2 só carta; 3 data e carta herdada de 7 (lista anterior); 4 nenhuma das duas;
+      -- 5 removida; 6 outro edital; 7 lista que saiu; 8 outra área.
+      insert into public."TB_CANDIDATO_APROVADO"
+        (id, lista_id, cargo, nota, nome, created_by, updated_by, codigo_vaga, classificacao, modalidade,
+         status, "DT_CONVOCACAO", "CO_CANDIDATO_ANTERIOR", removido_em)
+      values
+        ${[
+          candidato(1, 1, "2026-12-01"),
+          candidato(2, 1, null),
+          candidato(3, 1, "2026-12-02", 7),
+          candidato(4, 1, null),
+          candidato(5, 1, "2026-12-03", null, true),
+          candidato(6, 2, "2026-12-04"),
+          candidato(7, 4, "2026-11-01"),
+          candidato(8, 3, "2026-12-05"),
+        ].join(",\n        ")};
+      insert into public."TH_CARTA_CONVOCACAO"
+        ("CO_CARTA_CONVOCACAO", "CO_MODELO_CARTA", "NU_VERSAO_MODELO", "CO_AREA", "TP_AGRUPAMENTO", "TP_SAIDA", "QT_CANDIDATO", "CO_USUARIO", "DT_EMISSAO")
+      values
+        ('${carta(1)}', '${carta(9)}', 1, 'sede', 'UNICO', 'PDF', 1, '${ADMIN_GLOBAL}', '2026-11-05T12:00:00Z'),
+        ('${carta(2)}', '${carta(9)}', 1, 'sede', 'UNICO', 'PDF', 2, '${ADMIN_GLOBAL}', '2026-12-06T12:00:00Z');
+      insert into public."RL_CARTA_CANDIDATO"
+        ("CO_CARTA_CONVOCACAO", "CO_CANDIDATO_APROVADO", "CO_MONITORAMENTO", "NU_ORDEM", "NO_CANDIDATO")
+      values
+        ('${carta(1)}', '${pessoa(7)}', '${edital(1)}', 1, 'Pessoa Fictícia 7'),
+        ('${carta(2)}', '${pessoa(3)}', '${edital(1)}', 1, 'Pessoa Fictícia 3'),
+        ('${carta(2)}', '${pessoa(2)}', '${edital(1)}', 2, 'Pessoa Fictícia 2');
+      reset session_replication_role;
+    `);
+    const { rows } = await db.query<{ aplicada: boolean }>(
+      `select prosrc like '%chamados as (%' as aplicada from pg_proc where oid = 'public.listar_convocacoes_aprovados(text)'::regprocedure`,
+    );
+    if (rows[0]?.aplicada) await db.exec(ler("rollback"));
+    return db;
+  });
+
+  const entrar = (db: PGlite, quem: string) =>
+    db.exec(`set request.jwt.claim.sub = '${quem}'`);
+  type Convocacao = {
+    candidato_id: string;
+    data_convocacao: string | null;
+    cartas: number;
+    ultima_carta: string | null;
+  };
+  async function convocacoes(db: PGlite, area = "sede") {
+    const { rows } = await db.query<{ r: Convocacao[] }>(
+      `select public.listar_convocacoes_aprovados($1) as r`,
+      [area],
+    );
+    return rows[0]!.r.toSorted((a, b) =>
+      a.candidato_id.localeCompare(b.candidato_id),
+    );
+  }
+
+  // Com as estatísticas em dia, como em produção: é por elas que o banco escolhe o índice.
+  const comMuitosCandidatos = (db: PGlite) =>
+    db.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_CANDIDATO_APROVADO"
+        (lista_id, cargo, nota, nome, created_by, updated_by, codigo_vaga, classificacao, modalidade)
+      select '${lista(2)}', 'Enfermeiro', 5, 'Pessoa Fictícia ' || g, '${ADMIN_GLOBAL}', '${ADMIN_GLOBAL}', '201', g, 'Ampla'
+        from generate_series(10, 8000) g;
+      reset session_replication_role;
+      analyze;
+    `);
+
+  it("traz as mesmas datas e cartas de antes, em cada área e no recorte da coordenação", async () => {
+    const db = await antesDaMigration();
+    const ler3 = async () => {
+      await entrar(db, ADMIN_GLOBAL);
+      const admin = [await convocacoes(db), await convocacoes(db, "projetos")];
+      await entrar(db, COORDENA);
+      return [...admin, await convocacoes(db)];
+    };
+    const antes = await ler3();
+    await db.exec(ler("migrations"));
+    const depois = await ler3();
+    expect(depois).toEqual(antes);
+
+    const [sede, projetos, dela] = depois;
+    expect(
+      sede!.map((c) => [c.candidato_id, c.data_convocacao, c.cartas]),
+    ).toEqual([
+      [pessoa(1), "2026-12-01", 0],
+      [pessoa(2), null, 1],
+      [pessoa(3), "2026-12-02", 2],
+      [pessoa(6), "2026-12-04", 0],
+    ]);
+    expect(projetos!.map((c) => c.candidato_id)).toEqual([pessoa(8)]);
+    expect(dela!.map((c) => c.candidato_id)).toEqual([1, 2, 3].map(pessoa));
+
+    await entrar(db, SEM_PERFIL);
+    await expect(convocacoes(db)).rejects.toThrow("Sem permissão");
+  });
+
+  it("não lê a tabela inteira de candidatos para achar quem foi convocado", async () => {
+    const db = await antesDaMigration();
+    await comMuitosCandidatos(db);
+    await entrar(db, ADMIN_GLOBAL);
+    const paginas = async () => {
+      await convocacoes(db);
+      const { rows } = await db.query<{
+        "QUERY PLAN": { Plan: Record<string, number> }[];
+      }>(
+        `explain (analyze, buffers, format json) select public.listar_convocacoes_aprovados('sede')`,
+      );
+      const plano = rows[0]!["QUERY PLAN"][0]!.Plan;
+      return (
+        (plano["Shared Hit Blocks"] ?? 0) + (plano["Shared Read Blocks"] ?? 0)
+      );
+    };
+    const { rows } = await db.query<{ n: number }>(
+      `select (pg_relation_size('public."TB_CANDIDATO_APROVADO"') / 8192)::int as n`,
+    );
+    const daTabela = rows[0]!.n;
+    expect(await paginas()).toBeGreaterThan(daTabela);
+    await db.exec(ler("migrations"));
+    expect(await paginas()).toBeLessThan(daTabela);
+  });
+
+  it("o ensaio passa e desfaz tudo, e o rollback volta ao que era", async () => {
+    const db = await antesDaMigration();
+    const estado = async () =>
+      (
+        await db.query(`
+          select md5(p.prosrc) as corpo, obj_description(p.oid) as comentario, p.proacl::text as acl, p.prosecdef as definer,
+                 (select reloptions::text from pg_class where oid = 'public."TB_CANDIDATO_APROVADO"'::regclass) as limpeza
+            from pg_proc p where p.oid = 'public.listar_convocacoes_aprovados(text)'::regprocedure`)
+      ).rows[0];
+    await comMuitosCandidatos(db);
+    const antes = await estado();
+    await db.exec(ler("ensaios"));
+    expect(await estado()).toEqual(antes);
+    await db.exec(ler("migrations"));
+    expect(await estado()).toMatchObject({
+      limpeza: "{autovacuum_vacuum_scale_factor=0.02}",
+    });
+    await db.exec(ler("rollback"));
+    expect(await estado()).toEqual(antes);
+    // Sobre um corpo que mudou, a migration para em vez de passar por cima.
+    await db.exec(ler("migrations"));
+    await expect(db.exec(ler("migrations"))).rejects.toThrow("mudou desde");
+  });
+});
