@@ -482,7 +482,7 @@ function recursosDaArea(cenario, area) {
 
 /* ── Entrevistas e Seleção (os painéis por área) ─────────────────────── */
 
-/** `get_entrevistas_da_area_se_mudou(p_area, p_versao)`: o painel de entrevistas. */
+/** `get_entrevistas_enxutas_se_mudou(p_area, p_versao)`: o painel de entrevistas. */
 function entrevistasDaArea(cenario, area) {
   if (cenario === "erro") return ERRO_500;
   const editais = editaisDaBase(area).slice(0, 8);
@@ -1027,7 +1027,7 @@ export function rpcsDaAuditoria(cenario, area) {
     listar_pendencias_do_edital: vazioOuErro(pendenciasDoEdital(area)),
     // Recursos e painéis por área
     get_recursos_da_area: recursosDaArea(cenario, area),
-    get_entrevistas_da_area_se_mudou: entrevistasDaArea(cenario, area),
+    get_entrevistas_enxutas_se_mudou: entrevistasDaArea(cenario, area),
     get_selecao_da_area_se_mudou: selecaoDaArea(cenario, area),
     // Telas por edital: a lista de editais
     listar_editais_entrevista: editaisDaEntrevista(cenario, area),

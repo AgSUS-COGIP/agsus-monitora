@@ -512,11 +512,11 @@ export const CONTRATO_RPC: Record<string, ContratoRpc> = {
     resumo:
       "get_analises_dashboard_payload_v2 com versão: o painel de Análises revalida a cópia sem baixar o payload (até 4 MB) quando nada mudou.",
   },
-  get_entrevistas_da_area_se_mudou: {
+  get_entrevistas_enxutas_se_mudou: {
     argumentos: ["p_area", "p_versao"],
     critica: false,
     resumo:
-      "get_entrevistas_da_area com versão: a aba Entrevistas revalida a cópia ou o que já tem sem baixar o payload quando nada mudou.",
+      "O Painel de entrevistas da área no formato enxuto e com versão: revalida a cópia ou o que já tem sem baixar o payload quando nada mudou.",
   },
   get_selecao_da_area_se_mudou: {
     argumentos: ["p_area", "p_versao"],

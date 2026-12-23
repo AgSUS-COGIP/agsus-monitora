@@ -32,7 +32,6 @@ export interface CriterioDoPainel {
   curto: string;
 }
 export interface AnaliseDaEntrevista {
-  id: unknown;
   ligacao: string | null;
   nota: number | null;
   resultado: string;
@@ -166,7 +165,7 @@ export type SnapshotDasEntrevistas = Readonly<{
 type SessaoDoPainel = { user?: { id?: string } } | null;
 export interface ClienteDoPainel {
   rpc(
-    nome: "get_entrevistas_da_area_se_mudou",
+    nome: "get_entrevistas_enxutas_se_mudou",
     argumentos: { p_area: string; p_versao: string | null },
   ): PromiseLike<{ data: unknown; error: unknown }>;
   rpc(

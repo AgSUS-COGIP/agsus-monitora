@@ -149,7 +149,7 @@ test.describe("PWA sem rede", () => {
     context,
   }) => {
     const erros = await abrirComSessao(page, {
-      rpcs: { get_entrevistas_da_area_se_mudou: ENTREVISTAS },
+      rpcs: { get_entrevistas_enxutas_se_mudou: ENTREVISTAS },
     });
     await page.goto("/saude-indigena/painel-de-entrevistas", {
       waitUntil: "domcontentloaded",
@@ -165,7 +165,7 @@ test.describe("PWA sem rede", () => {
     const semRede = await context.newPage();
     const errosSemRede = await abrirComSessao(semRede);
     await semRede.route(
-      `${SUPABASE}/rest/v1/rpc/get_entrevistas_da_area_se_mudou`,
+      `${SUPABASE}/rest/v1/rpc/get_entrevistas_enxutas_se_mudou`,
       (rota) => rota.abort("internetdisconnected"),
     );
     await semRede.goto("/saude-indigena/painel-de-entrevistas", {
@@ -184,7 +184,7 @@ test.describe("PWA sem rede", () => {
     context,
   }) => {
     const erros = await abrirComSessao(page, {
-      rpcs: { get_entrevistas_da_area_se_mudou: ENTREVISTAS },
+      rpcs: { get_entrevistas_enxutas_se_mudou: ENTREVISTAS },
     });
     await page.goto("/saude-indigena/painel-de-entrevistas", {
       waitUntil: "domcontentloaded",

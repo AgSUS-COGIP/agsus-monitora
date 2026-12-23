@@ -11,7 +11,7 @@ import type { ItemDaAgenda } from "../../lib/entrevistas/painel-de-entrevistas.t
   aberta na gaveta e a lista dos aprovados sem entrevista aberta. Os
   componentes leem com `useSyncExternalStore`. Este arquivo não importa React.
 
-  Uma RPC, `get_entrevistas_da_area` (json), que confere permissão (recurso
+  Uma RPC, `get_entrevistas_enxutas_se_mudou` (json), que confere permissão (recurso
   `entrevistas` >= leitor), área e o recorte da coordenação
   (supabase/migrations/20260929235000_entrevistas.sql).
 
@@ -63,7 +63,7 @@ export const MENSAGEM_SEM_SESSAO =
 export const MENSAGEM_SEM_ACESSO = "Sem acesso às Entrevistas";
 
 /* A cópia vale só para a mesma publicação do front (o endereço do módulo muda a cada build). */
-const VERSAO_DA_COPIA = `1:${import.meta.url}`;
+const VERSAO_DA_COPIA = `2:${import.meta.url}`;
 const TEMPO_LIMITE_MS = 30000;
 
 const ESTADO_INICIAL: SnapshotDasEntrevistas = Object.freeze({
@@ -206,7 +206,7 @@ export function criarEstadoDasEntrevistas({
   ): Promise<unknown> {
     if (!supabase) throw new Error("Sem conexão com o banco.");
     const { data, error } = await comTempoLimite(
-      supabase.rpc("get_entrevistas_da_area_se_mudou", {
+      supabase.rpc("get_entrevistas_enxutas_se_mudou", {
         p_area: area,
         p_versao: versaoDoPacote(conhecido),
       }),

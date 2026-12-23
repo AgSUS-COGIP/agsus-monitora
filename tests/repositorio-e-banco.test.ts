@@ -58,6 +58,7 @@ import {
   tituloDaNota,
 } from "../scripts/versao-limpa/gerar.mjs";
 import * as regrasDaVersaoLimpa from "../scripts/versao-limpa/regras.mjs";
+import { normalizarPayload as normalizarEntrevistas } from "../src/lib/entrevistas/entrevistas-do-painel.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { moldeDeBanco } from "./apoio/molde-de-banco.ts";
 import { execFileSync } from "node:child_process";
@@ -4802,5 +4803,243 @@ bloco("versao-limpa-do-gitlab", () => {
       expect(saida.get(n)?.toString(), n).toBe(
         semCitacao(origem.get(n)?.toString() ?? ""),
       );
+  });
+});
+
+bloco("entrevistas-com-pacote-enxuto", () => {
+  /*
+    A migration 20261223210000 (o Painel de entrevistas em linhas de valores) na estrutura inteira
+    de produção, montada do retrato do banco. O que a tela mostra tem de ser igual ao de antes: os
+    dois formatos passam pelo mesmo normalizarPayload. Depois de aplicada, o retrato já traz a
+    migration; o banco "de antes" é ele com o rollback.
+  */
+  const NOME = "20261223210000_pacote_enxuto_das_entrevistas.sql";
+  const ler = (pasta: string) =>
+    readFileSync(`supabase/${pasta}/${NOME}`, "utf8").replace(/\r\n/g, "\n");
+  const ADMIN_GLOBAL = "11111111-1111-4111-8111-111111111111";
+  const COORDENA = "22222222-2222-4222-8222-222222222222";
+  const SEM_PERFIL = "33333333-3333-4333-8333-333333333333";
+  const E1 = "cccccccc-0000-4000-8000-000000000001";
+  const E2 = "cccccccc-0000-4000-8000-000000000002";
+  const analise = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+  const entrevista = (n: number) => `bbbbbbbb-0000-4000-8000-00000000000${n}`;
+
+  const antesDaMigration = moldeDeBanco(async () => {
+    const db = await supabaseVazio();
+    await db.exec(estruturaDoRetrato(lerPartes().retrato));
+    await db.exec("reset search_path");
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM") values
+        ('sede', 'SEDE', 'SEDE', 1), ('projetos', 'Projetos', 'PROJETOS', 2);
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO", "ST_SISTEMA", "ST_ADMIN_GLOBAL") values
+        ('admin', 'Administrador', true, true), ('leitor', 'Leitor', false, false);
+      insert into public."TA_GRUPO_ACESSO_RECURSO" ("CO_GRUPO_ACESSO", "NO_RECURSO", "TP_NIVEL") values
+        ('leitor', 'entrevistas', 'leitor');
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA") values
+        ('${E1}', '1/2026', 'Unidade A', 'sede'), ('${E2}', '2/2026', 'Unidade "B" \\ Norte', 'sede');
+      insert into public."TB_COORDENACAO" ("CO_COORDENACAO", "NO_COORDENACAO", "CO_AREA") values
+        ('teste', 'Coordenação de teste', 'sede');
+      insert into public."RL_COORDENACAO_EDITAL" ("CO_COORDENACAO", "CO_EDITAL") values ('teste', '${E1}');
+      insert into public."TB_PERFIL_USUARIO" (user_id, email, nome, perfil, "CO_COORDENACAO") values
+        ('${ADMIN_GLOBAL}', 'admin@exemplo.test', 'Pessoa Um', 'admin', null),
+        ('${COORDENA}', 'coordena@exemplo.test', 'Pessoa Dois', 'leitor', 'teste');
+      insert into public."TB_ENTREVISTA"
+        ("CO_ENTREVISTA", "CO_AREA", "CO_MONITORAMENTO", "CO_ANALISE_CURRICULAR", "TP_LIGACAO_ANALISE", "NO_UNIDADE",
+         "DS_EDITAL", "CO_VAGA", "NO_CANDIDATO", "CO_CANDIDATO", "DS_MODALIDADE", "NO_CARGO", "VL_NOTA_TOTAL",
+         "TP_PARECER", "ST_COMPARECEU", "DS_LINK_PLANILHA", "DS_CHAVE_ORIGEM", "DT_ATUALIZACAO")
+      values
+        ('${entrevista(1)}', 'sede', '${E1}', '${analise(1)}', 'codigo', 'Planilha A', '1/2026', '101', 'Ângela Fictícia', 'C1',
+         'Ampla', 'Médico', 9.5, 'APTO', 'S', 'https://exemplo.test/1', 'k1', '2026-12-01T10:00:00Z'),
+        ('${entrevista(2)}', 'sede', '${E1}', null, null, 'Planilha A', '1/2026', '101', 'Bento Fictício', 'C2',
+         null, 'medico', null, 'SEM_PARECER', null, null, 'k2', '2026-12-01T10:00:00Z'),
+        ('${entrevista(3)}', 'sede', '${E2}', '${analise(2)}', 'nome', 'Planilha B', '2/2026', '201', 'Caio Fictício', null,
+         'Indígena', 'Área Técnica', 7, 'INAPTO', 'N', null, 'k3', '2026-12-02T10:00:00Z'),
+        ('${entrevista(4)}', 'sede', null, null, null, 'Só na planilha', '9/2020', '901', 'Dora Fictícia', 'C4',
+         'Ampla', null, 5, 'APTO', 'S', null, 'k4', '2026-12-02T10:00:00Z');
+      insert into public."TB_ENTREVISTA_NOTA" ("CO_ENTREVISTA", "NU_ORDEM", "DS_CRITERIO", "VL_NOTA") values
+        ('${entrevista(1)}', 1, 'POSTURA (geral)', 5), ('${entrevista(1)}', 2, 'TÉCNICA', 4.5),
+        ('${entrevista(3)}', 2, 'TÉCNICA', 3);
+      insert into public."TB_ANALISE_CURRICULAR"
+        (id, chave_natural, unidade, edital, codigo_vaga, nome_vaga, candidato, id_origem, modalidade_concorrencia,
+         status_consolidado, etapa, responsavel_analise, nota_final_ajustada, ativo, "CO_PLANILHA", "CO_AREA")
+      values
+        ('${analise(1)}', 'n1', 'Unidade A', '1/2026', '101', 'Enfermeiro', 'Ângela Fictícia', 'C1', 'Quilombola', 'Aprovado', 'Final', 'Resp Um', 70, true, 'sede', 'sede'),
+        ('${analise(2)}', 'n2', 'Unidade B', '2/2026', '201', null, 'Caio Fictício', null, null, 'Reprovado', null, null, null, false, 'sede', 'sede');
+      reset session_replication_role;
+    `);
+    const { rows } = await db.query<{ aplicada: boolean }>(
+      `select to_regprocedure('public.get_entrevistas_enxutas_se_mudou(text, text)') is not null as aplicada`,
+    );
+    if (rows[0]?.aplicada) await db.exec(ler("rollback"));
+    return db;
+  });
+
+  const entrar = (db: PGlite, pessoa: string) =>
+    db.exec(`set request.jwt.claim.sub = '${pessoa}'`);
+  type Resposta = Record<string, unknown> & { versao?: string };
+  async function chamar(
+    db: PGlite,
+    rpc: string,
+    versao: string | null = null,
+    area = "sede",
+  ) {
+    const { rows } = await db.query<{ r: Resposta }>(
+      `select public.${rpc}($1, $2) as r`,
+      [area, versao],
+    );
+    return rows[0]!.r;
+  }
+  const antiga = "get_entrevistas_da_area_se_mudou";
+  const enxuta = "get_entrevistas_enxutas_se_mudou";
+  const naTela = (resposta: Resposta) => ({
+    ...normalizarEntrevistas(resposta),
+    geradoEm: null,
+  });
+  const montarPacote = (db: PGlite) =>
+    db.exec(
+      `insert into private."TL_ALTERACAO_CACHE" ("TP_CACHE", "CO_AREA", "NO_TABELA_ORIGEM") values ('ENTREVISTAS', 'sede', 'TB_ENTREVISTA');
+       select public.atualizar_cache_painel_entrevistas()`,
+    );
+
+  it("a tela mostra o mesmo de antes, com o pacote pronto e sem ele", async () => {
+    const db = await antesDaMigration();
+    await entrar(db, ADMIN_GLOBAL);
+    await montarPacote(db);
+    await db.exec(ler("migrations"));
+
+    const antes = await chamar(db, antiga);
+    const depois = await chamar(db, enxuta);
+    expect(naTela(antes).entrevistas).toHaveLength(4);
+    expect(naTela(depois)).toEqual(naTela(antes));
+    // Os textos repetidos vão uma vez, e o código da análise não vai.
+    const texto = JSON.stringify(depois);
+    expect(texto.split("Quilombola")).toHaveLength(2);
+    expect(texto).not.toContain(analise(1));
+
+    // Pacote ainda não montado: na hora, no mesmo formato.
+    await db.exec(`delete from private."TA_PAINEL_ENTREVISTA"`);
+    expect(naTela(await chamar(db, enxuta))).toEqual(naTela(antes));
+  });
+
+  it("traz os aprovados sem entrevista e as listas vazias", async () => {
+    const db = await antesDaMigration();
+    await db.exec(ler("migrations"));
+    const enxugar = async (pacote: object) =>
+      (
+        await db.query<{ r: unknown }>(
+          `select private."FC_ENXUGAR_ENTREVISTAS"($1::json) as r`,
+          [JSON.stringify(pacote)],
+        )
+      ).rows[0]!.r;
+    const vazio = {
+      schema_version: 1,
+      area: "sede",
+      gerado_em: "2026-12-01T10:00:00Z",
+      ultima_carga: null,
+      criterios: [],
+      entrevistas: [],
+      aprovados_sem_entrevista: [],
+    };
+    expect(normalizarEntrevistas(await enxugar(vazio))).toEqual(
+      normalizarEntrevistas(vazio),
+    );
+    const aprovado = {
+      analise_id: analise(3),
+      candidato: "Eva Fictícia",
+      codigo: null,
+      vaga: "101",
+      cargo: "Enfermeiro",
+      edital: "1/2026",
+      unidade: "Unidade A",
+      nota: 80.5,
+      modalidade: null,
+    };
+    const comAprovados = {
+      ...vazio,
+      aprovados_sem_entrevista: [
+        aprovado,
+        { ...aprovado, candidato: "Ivo Fictício", codigo: "C7", nota: null },
+      ],
+    };
+    const semCodigo = normalizarEntrevistas(
+      comAprovados,
+    ).aprovadosSemEntrevista.map((a) => ({ ...a, analise_id: null }));
+    expect(
+      normalizarEntrevistas(await enxugar(comAprovados)).aprovadosSemEntrevista,
+    ).toEqual(semCodigo);
+  });
+
+  it("gravar o pacote refaz a versão enxuta, e a marca continua a mesma da leitura de antes", async () => {
+    const db = await antesDaMigration();
+    await entrar(db, ADMIN_GLOBAL);
+    await montarPacote(db);
+    await db.exec(ler("migrations"));
+    // As leituras com marca são dado, não estrutura: as das entrevistas, como em produção.
+    await db.exec(`
+      insert into private."TD_LEITURA_POR_MARCA" ("NO_LEITURA", "DS_FUNCOES", "DS_LEITURA") values
+        ('entrevistas_pacote', '{get_entrevistas_da_area}', 'Pacote das entrevistas no banco de teste.');
+      select private."FC_ATUALIZAR_FONTES_DAS_LEITURAS"();
+    `);
+    const primeira = await chamar(db, enxuta);
+    expect(primeira.versao).toEqual(expect.any(String));
+    expect(primeira.versao).toBe((await chamar(db, antiga)).versao);
+    expect(await chamar(db, enxuta, primeira.versao)).toEqual({
+      inalterado: true,
+      versao: primeira.versao,
+    });
+
+    await db.exec(
+      `update public."TB_ENTREVISTA" set "NO_CARGO" = 'Cargo Novo' where "CO_ENTREVISTA" = '${entrevista(4)}'`,
+    );
+    await montarPacote(db);
+    const segunda = await chamar(db, enxuta, primeira.versao);
+    expect(segunda.versao).not.toBe(primeira.versao);
+    expect(
+      naTela(segunda).entrevistas.find((e) => e.id === entrevista(4))?.cargo,
+    ).toBe("Cargo Novo");
+  });
+
+  it("a coordenação vê só os editais dela, e sem permissão não vê nada", async () => {
+    const db = await antesDaMigration();
+    await entrar(db, ADMIN_GLOBAL);
+    await montarPacote(db);
+    await db.exec(ler("migrations"));
+
+    await entrar(db, COORDENA);
+    const dela = naTela(await chamar(db, enxuta));
+    expect(dela).toEqual(naTela(await chamar(db, antiga)));
+    expect(new Set(dela.entrevistas.map((e) => e.edital))).toEqual(
+      new Set(["1/2026"]),
+    );
+
+    await expect(chamar(db, enxuta, null, "outra")).rejects.toThrow(
+      "Área inválida",
+    );
+    await entrar(db, SEM_PERFIL);
+    await expect(chamar(db, enxuta)).rejects.toThrow("Sem permissão");
+    const { rows } = await db.query(`
+      select has_function_privilege('anon', 'public.${enxuta}(text, text)', 'execute') as anon,
+             has_function_privilege('authenticated', 'public.${enxuta}(text, text)', 'execute') as logado,
+             has_function_privilege('authenticated', 'private."FC_ENXUGAR_ENTREVISTAS"(json)', 'execute') as interna`);
+    expect(rows[0]).toEqual({ anon: false, logado: true, interna: false });
+  });
+
+  it("o ensaio passa e desfaz tudo, e o rollback volta ao que era", async () => {
+    const db = await antesDaMigration();
+    const sobras = async () =>
+      (
+        await db.query(`
+          select (select count(*)::int from pg_proc where proname in ('FC_ENXUGAR_ENTREVISTAS', '${enxuta}')) as funcoes,
+                 (select count(*)::int from pg_attribute where attrelid = 'private."TA_PAINEL_ENTREVISTA"'::regclass
+                    and attname = 'DS_PAYLOAD_ENXUTO' and not attisdropped) as colunas`)
+      ).rows[0];
+    await montarPacote(db);
+    await db.exec(ler("ensaios"));
+    expect(await sobras()).toEqual({ funcoes: 0, colunas: 0 });
+    await db.exec(ler("migrations"));
+    expect(await sobras()).toEqual({ funcoes: 2, colunas: 1 });
+    await db.exec(ler("rollback"));
+    expect(await sobras()).toEqual({ funcoes: 0, colunas: 0 });
   });
 });

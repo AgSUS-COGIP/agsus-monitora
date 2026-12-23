@@ -1963,7 +1963,7 @@ bloco("modulos/entrevistas", async () => {
       const supabase = supabaseFalso({ data: PAYLOAD, error: null });
       await montar(supabase);
       expect(supabase.rpc).toHaveBeenCalledWith(
-        "get_entrevistas_da_area_se_mudou",
+        "get_entrevistas_enxutas_se_mudou",
         {
           p_area: "saude-indigena",
           p_versao: null,
@@ -2339,7 +2339,7 @@ bloco("modulos/entrevistas", async () => {
 
       await abrirATela();
       expect(supabase.rpc).toHaveBeenCalledWith(
-        "get_entrevistas_da_area_se_mudou",
+        "get_entrevistas_enxutas_se_mudou",
         {
           p_area: "saude-indigena",
           p_versao: null,
@@ -2532,7 +2532,7 @@ bloco("modulos/entrevistas", async () => {
       await act(async () => definirAreaAtual("sede"));
       await esperar();
       expect(
-        chamadas(supabase, "get_entrevistas_da_area_se_mudou").at(-1)[1],
+        chamadas(supabase, "get_entrevistas_enxutas_se_mudou").at(-1)[1],
       ).toEqual({
         p_area: "sede",
         p_versao: null,
@@ -2551,12 +2551,12 @@ bloco("modulos/entrevistas", async () => {
       await montar(supabase);
       await abrirATela();
       expect(
-        chamadas(supabase, "get_entrevistas_da_area_se_mudou"),
+        chamadas(supabase, "get_entrevistas_enxutas_se_mudou"),
       ).toHaveLength(2);
       definirAreaAtual("projetos");
       await abrirATela();
       expect(supabase.rpc).toHaveBeenLastCalledWith(
-        "get_entrevistas_da_area_se_mudou",
+        "get_entrevistas_enxutas_se_mudou",
         {
           p_area: "projetos",
           p_versao: null,
@@ -2577,7 +2577,7 @@ bloco("modulos/entrevistas", async () => {
       });
       await abrirATela();
       expect(supabase.rpc).toHaveBeenLastCalledWith(
-        "get_entrevistas_da_area_se_mudou",
+        "get_entrevistas_enxutas_se_mudou",
         {
           p_area: "saude-indigena",
           p_versao: "v1",

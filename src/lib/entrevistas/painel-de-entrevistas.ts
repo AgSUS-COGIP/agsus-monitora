@@ -3,7 +3,7 @@
   o edital do recorte (o da agenda dos próximos dias), os candidatos
   empatados na nota da entrevista e a agenda. Lê as entrevistas já
   normalizadas por src/lib/entrevistas/entrevistas-do-painel.ts (payload de
-  `get_entrevistas_da_area`, que deixa o edital de treinamento de fora).
+  `get_entrevistas_enxutas_se_mudou`, que deixa o edital de treinamento de fora).
 
   Empate: duas ou mais entrevistas do mesmo edital e da mesma vaga com a
   mesma nota (quem compareceu e tem nota). O desempate não é daqui: é o da
