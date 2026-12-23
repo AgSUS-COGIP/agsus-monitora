@@ -3620,6 +3620,249 @@ bloco("selecao-sem-funcao-por-candidato", () => {
   });
 });
 
+bloco("selecao-com-pacote-pronto", () => {
+  /*
+    A migration 20261223180000 (o Painel da Seleção com pacote pronto) na estrutura inteira de
+    produção, montada do retrato do banco num Postgres de verdade (PGlite): os gatilhos de versão,
+    a marca da leitura e as permissões são os de verdade. Depois de aplicada, o retrato já traz a
+    migration; o banco "de antes" é ele com o rollback.
+  */
+  const NOME = "20261223180000_pacote_pronto_da_selecao.sql";
+  const ler = (pasta: string) =>
+    readFileSync(`supabase/${pasta}/${NOME}`, "utf8").replace(/\r\n/g, "\n");
+  const ADMIN_GLOBAL = "11111111-1111-4111-8111-111111111111";
+  const COORDENA = "22222222-2222-4222-8222-222222222222";
+  const SEM_PERFIL = "33333333-3333-4333-8333-333333333333";
+  const E1 = "cccccccc-0000-4000-8000-000000000001";
+  const E2 = "cccccccc-0000-4000-8000-000000000002";
+  const LISTA = "dddddddd-0000-4000-8000-000000000001";
+  const CANDIDATO = "eeeeeeee-0000-4000-8000-000000000001";
+
+  const antesDaMigration = moldeDeBanco(async () => {
+    const db = await supabaseVazio();
+    await db.exec(estruturaDoRetrato(lerPartes().retrato));
+    await db.exec("reset search_path");
+    // Só os dados de apoio: os gatilhos de versão (ENABLE ALWAYS) contam mesmo assim.
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public."TB_AREA" ("CO_AREA", "NO_AREA", "NO_GRUPO_PLANILHA", "NU_ORDEM") values
+        ('sede', 'SEDE', 'SEDE', 1), ('projetos', 'Projetos', 'PROJETOS', 2);
+      insert into public."TB_GRUPO_ACESSO" ("CO_GRUPO_ACESSO", "NO_GRUPO_ACESSO", "ST_SISTEMA", "ST_ADMIN_GLOBAL") values
+        ('admin', 'Administrador', true, true), ('leitor', 'Leitor', false, false);
+      insert into public."TA_GRUPO_ACESSO_RECURSO" ("CO_GRUPO_ACESSO", "NO_RECURSO", "TP_NIVEL") values
+        ('leitor', 'selecao', 'leitor');
+      insert into public."TB_MONITORAMENTO_INDIGENA" (id, edital, unidade, "CO_AREA") values
+        ('${E1}', '1/2026', 'Unidade A', 'sede'), ('${E2}', '2/2026', 'Unidade B', 'sede');
+      insert into public."TB_COORDENACAO" ("CO_COORDENACAO", "NO_COORDENACAO", "CO_AREA") values
+        ('teste', 'Coordenação de teste', 'sede');
+      insert into public."RL_COORDENACAO_EDITAL" ("CO_COORDENACAO", "CO_EDITAL") values ('teste', '${E1}');
+      insert into public."TB_PERFIL_USUARIO" (user_id, email, nome, perfil, "CO_COORDENACAO") values
+        ('${ADMIN_GLOBAL}', 'admin@exemplo.test', 'Pessoa Um', 'admin', null),
+        ('${COORDENA}', 'coordena@exemplo.test', 'Pessoa Dois', 'leitor', 'teste');
+      insert into public."TB_SELECAO_VAGA"
+        ("CO_AREA", "DS_EDITAL", "DS_VAGA_PLANILHA", "DS_CHAVE_ORIGEM", "CO_MONITORAMENTO", "CO_VAGA", "NO_CARGO", "QT_INSCRITO")
+      values
+        ('sede', '1/2026', 'Vaga 101', 'e1-101', '${E1}', '101', 'Enfermeiro', 30),
+        ('sede', '2/2026', 'Vaga 201', 'e2-201', '${E2}', '201', 'Médico', 20);
+      insert into public."TB_LISTA_APROVADO" (id, edital_id, arquivo_nome, arquivo_path, importado_por, vigente) values
+        ('${LISTA}', '${E1}', 'l1.xlsx', 'l1', '${ADMIN_GLOBAL}', true);
+      insert into public."TB_CANDIDATO_APROVADO"
+        (id, lista_id, cargo, nota, nome, created_by, updated_by, codigo_vaga, classificacao, modalidade) values
+        ('${CANDIDATO}', '${LISTA}', 'Enfermeiro', 9, 'Pessoa Fictícia', '${ADMIN_GLOBAL}', '${ADMIN_GLOBAL}', '101', 1, 'Ampla');
+      reset session_replication_role;
+    `);
+    // As leituras com marca são dado, não estrutura: só a da Seleção, como está em produção.
+    await db.exec(`
+      insert into private."TD_LEITURA_POR_MARCA" ("NO_LEITURA", "DS_FUNCOES", "DS_LEITURA", "DS_FONTES_PELA_PESSOA") values
+        ('selecao_area', '{get_selecao_da_area}', 'Funil da Seleção por vaga da área.', '{public.TB_PERFIL_USUARIO}');
+      insert into public."TB_CHAVE_AUTOMACAO" ("CO_CHAVE", "NO_CHAVE", "DS_MOTIVO", "NU_ORDEM") values
+        ('paineis', 'Pacotes dos painéis', 'Chave do banco de teste.', 7);
+      select private."FC_ATUALIZAR_FONTES_DAS_LEITURAS"();
+    `);
+    const { rows } = await db.query<{ aplicada: boolean }>(
+      `select to_regclass('private."TA_PAINEL_SELECAO"') is not null as aplicada`,
+    );
+    if (rows[0]?.aplicada) await db.exec(ler("rollback"));
+    return db;
+  });
+
+  const entrar = (db: PGlite, pessoa: string) =>
+    db.exec(`set request.jwt.claim.sub = '${pessoa}'`);
+  type Painel = {
+    gerado_em: string;
+    versao?: string;
+    inalterado?: boolean;
+    vagas: {
+      vaga: string;
+      inscritos: number | null;
+      aprovados: number | null;
+      contratados: number | null;
+    }[];
+  };
+  async function painel(db: PGlite) {
+    const { rows } = await db.query<{ r: Painel }>(
+      `select public.get_selecao_da_area('sede') as r`,
+    );
+    return rows[0]!.r;
+  }
+  async function comVersao(db: PGlite, versao: string | null = null) {
+    const { rows } = await db.query<{ r: Painel }>(
+      `select public.get_selecao_da_area_se_mudou('sede', $1) as r`,
+      [versao],
+    );
+    return rows[0]!.r;
+  }
+  const remontar = async (db: PGlite) =>
+    (
+      await db.query<{ n: number }>(
+        `select private."FC_REMONTAR_PAINEL_SELECAO"() as n`,
+      )
+    ).rows[0]?.n;
+  const montagem = async (db: PGlite) =>
+    (
+      await db.query<{ r: Painel }>(
+        `select "DS_PAYLOAD" as r from private."TA_PAINEL_SELECAO" where "CO_AREA" = 'sede'`,
+      )
+    ).rows[0]!.r.gerado_em;
+  /* Tudo o que a migration mexe, para comparar antes × depois do rollback. */
+  const estado = async (db: PGlite) =>
+    (
+      await db.query(`
+        select md5(p.prosrc) as corpo, obj_description(p.oid) as comentario, p.proacl::text as acl,
+               (select json_agg(f order by f."NO_LEITURA", f."NO_FONTE") from
+                 (select "NO_LEITURA", "NO_FONTE" from private."TD_FONTE_DA_LEITURA") f) as fontes,
+               (select json_agg(l order by l."NO_LEITURA") from private."TD_LEITURA_POR_MARCA" l) as leituras,
+               (select count(*)::int from pg_trigger t where t.tgname like 'TG_VERSAO_FONTE%') as gatilhos,
+               (select count(*)::int from cron.job where jobname = 'agsus_selecao_cache_do_painel') as tarefa,
+               (select count(*)::int from public."TB_TAREFA_AGENDADA" where "NO_TAREFA" = 'agsus_selecao_cache_do_painel') as catalogo,
+               (select count(*)::int from pg_proc x where x.proname in
+                 ('FC_MONTAR_SELECAO_AREA', 'FC_VERSAO_DAS_FONTES', 'FC_REMONTAR_PAINEL_SELECAO')) as funcoes,
+               to_regclass('private."TA_PAINEL_SELECAO"')::text as tabela
+          from pg_proc p where p.oid = 'public.get_selecao_da_area(text)'::regprocedure`)
+    ).rows[0];
+
+  it("a mesma resposta de antes, agora do pacote, e a marca da tela não muda", async () => {
+    const db = await antesDaMigration();
+    await entrar(db, ADMIN_GLOBAL);
+    const antes = await painel(db);
+    const marca = (await comVersao(db)).versao;
+    expect(antes.vagas).toHaveLength(2);
+
+    await db.exec(ler("migrations"));
+    const depois = await painel(db);
+    expect({ ...depois, gerado_em: null }).toEqual({
+      ...antes,
+      gerado_em: null,
+    });
+    // Duas leituras, o mesmo instante de montagem: veio do pacote.
+    expect(depois.gerado_em).toBe(await montagem(db));
+    expect((await painel(db)).gerado_em).toBe(depois.gerado_em);
+    // A cópia guardada no navegador continua valendo, mesmo depois de refazer o pacote.
+    expect(await comVersao(db, marca)).toEqual({
+      inalterado: true,
+      versao: marca,
+    });
+    await db.exec(`delete from private."TA_PAINEL_SELECAO"`);
+    expect(await remontar(db)).toBe(2);
+    expect((await comVersao(db, marca)).inalterado).toBe(true);
+  });
+
+  it("mudou uma fonte: a tela mostra o dado novo na hora, antes de o pacote ser refeito", async () => {
+    const db = await antesDaMigration();
+    await entrar(db, ADMIN_GLOBAL);
+    await db.exec(ler("migrations"));
+    const vaga = async (codigo: string) =>
+      (await painel(db)).vagas.find((v) => v.vaga === codigo);
+    expect(await vaga("101")).toMatchObject({ aprovados: 1, contratados: 0 });
+    expect(await remontar(db)).toBe(0);
+
+    const mudancas: [string, string, object][] = [
+      [
+        `update public."TB_CANDIDATO_APROVADO" set status = 'Contratado', matricula = 'M1' where id = '${CANDIDATO}'`,
+        "101",
+        { contratados: 1 },
+      ],
+      [
+        `update public."TB_SELECAO_VAGA" set "QT_INSCRITO" = 31 where "CO_VAGA" = '101'`,
+        "101",
+        { inscritos: 31 },
+      ],
+      [
+        `update public."TB_LISTA_APROVADO" set vigente = false where id = '${LISTA}'`,
+        "101",
+        { aprovados: null },
+      ],
+    ];
+    for (const [sql, codigo, esperado] of mudancas) {
+      const velho = await montagem(db);
+      await db.exec(
+        `set session_replication_role = replica; ${sql}; reset session_replication_role;`,
+      );
+      expect(await vaga(codigo)).toMatchObject(esperado);
+      expect(await montagem(db)).toBe(velho);
+      // A rodada refaz as áreas; a seguinte, sem mudança, não faz nada.
+      expect(await remontar(db)).toBe(2);
+      expect(await vaga(codigo)).toMatchObject(esperado);
+      expect((await painel(db)).gerado_em).toBe(await montagem(db));
+      expect(await remontar(db)).toBe(0);
+    }
+  });
+
+  it("o recorte da coordenação e a permissão continuam valendo", async () => {
+    const db = await antesDaMigration();
+    await db.exec(ler("migrations"));
+    // Só o edital da coordenação, montado na hora: nunca o pacote da área inteira.
+    await entrar(db, COORDENA);
+    const recorte = await painel(db);
+    expect(recorte.vagas.map((v) => v.vaga)).toEqual(["101"]);
+    expect(recorte.gerado_em).not.toBe(await montagem(db));
+    await expect(
+      db.query(`select public.get_selecao_da_area('projetos')`),
+    ).rejects.toThrow(/Sem acesso a esta área/);
+    await entrar(db, SEM_PERFIL);
+    await expect(painel(db)).rejects.toThrow(/Sem permissão para Seleção/);
+    // Ninguém da API lê o pacote nem chama a montagem, que não confere permissão.
+    const { rows } = await db.query<{ papel: string; abre: boolean }>(`
+      select papel, has_table_privilege(papel, 'private."TA_PAINEL_SELECAO"', 'select')
+                 or has_function_privilege(papel, 'private."FC_MONTAR_SELECAO_AREA"(text, uuid[])', 'execute')
+                 or has_function_privilege(papel, 'private."FC_REMONTAR_PAINEL_SELECAO"()', 'execute') as abre
+        from unnest(array['anon', 'authenticated', 'service_role']) papel`);
+    expect(rows.filter((r) => r.abre)).toEqual([]);
+  });
+
+  it("o pacote de mais de 24 h é refeito, a guarda recusa repetir e o rollback desfaz tudo", async () => {
+    const db = await antesDaMigration();
+    const antes = await estado(db);
+    expect(antes).toMatchObject({ tarefa: 0, catalogo: 0, funcoes: 0 });
+    await db.exec(ler("migrations"));
+    expect(await estado(db)).toMatchObject({
+      tarefa: 1,
+      catalogo: 1,
+      funcoes: 3,
+    });
+    await db.exec(
+      `update private."TA_PAINEL_SELECAO" set "DT_GERACAO" = now() - interval '25 hours' where "CO_AREA" = 'sede'`,
+    );
+    expect(await remontar(db)).toBe(1);
+
+    await expect(db.exec(ler("migrations"))).rejects.toThrow(
+      /mudou desde o retrato/,
+    );
+    await db.exec("rollback");
+    await db.exec(ler("rollback"));
+    expect(await estado(db)).toEqual(antes);
+    await expect(db.exec(ler("rollback"))).rejects.toThrow(/não é a da/);
+    await db.exec("rollback");
+  });
+
+  it("o ensaio passa e não deixa rastro", async () => {
+    const db = await antesDaMigration();
+    const antes = await estado(db);
+    await db.exec(ler("ensaios"));
+    expect(await estado(db)).toEqual(antes);
+  });
+});
+
 bloco("relatorio-por-cargo-sem-tokenizar-o-quadro", () => {
   /*
     A migration 20261202180000 (aplicada em 03/12/2026) num Postgres de verdade (PGlite): o

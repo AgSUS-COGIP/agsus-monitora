@@ -1,0 +1,204 @@
+-- Rollback de 20261223180000_pacote_pronto_da_selecao.sql: a tela volta a montar a cada
+-- abertura e o pacote, a tarefa e as funções dele saem. Não perde dado (o pacote é derivado).
+
+begin;
+
+set local lock_timeout = '5s';
+
+do $$
+begin
+  -- md5 do corpo que a migration deixou.
+  if md5((select p.prosrc from pg_proc p
+           where p.oid = 'public.get_selecao_da_area(text)'::regprocedure))
+     <> '8e583237845ff1df5a84df74beda836c' then
+    raise exception 'get_selecao_da_area não é a da migration 20261223180000: confira o que mudou depois antes de voltar.'
+      using errcode = '55000';
+  end if;
+end;
+$$;
+
+select cron.unschedule(j.jobid) from cron.job j where j.jobname = 'agsus_selecao_cache_do_painel';
+delete from public."TB_TAREFA_AGENDADA" where "NO_TAREFA" = 'agsus_selecao_cache_do_painel';
+
+create or replace function public.get_selecao_da_area(p_area text) RETURNS json
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  v_editais uuid[];
+begin
+  if not exists (select 1 from public."TB_AREA" a where a."CO_AREA" = p_area) then
+    raise exception 'Área inválida' using errcode = '22023';
+  end if;
+  if not private.pode_recurso('selecao', 1) then
+    raise exception 'Sem permissão para Seleção' using errcode = '42501';
+  end if;
+  if not private."FC_PODE_AREA"(p_area) then
+    raise exception 'Sem acesso a esta área' using errcode = '42501';
+  end if;
+  v_editais := (select private."FC_EDITAIS_VISIVEIS"())::uuid[];
+
+  return (
+    /*
+      Edital desativado, cancelado ou de treinamento sai do painel (20261215180000): as vagas,
+      os inscritos, os aprovados e os contratados dele. Antes, a Seleção somava esses editais e
+      os números não batiam com a Visão geral, os Relatórios e a Lista de aprovados. A lista
+      vencida (inativa pela validade) continua contando: o painel mostra os editais concluídos.
+      Vaga sem edital ligado fica, como antes.
+    */
+    with s as (
+      select s.*, private."FC_NUMERO_EDITAL"(s."DS_EDITAL") as numero
+        from public."TB_SELECAO_VAGA" s
+        left join public."TB_MONITORAMENTO_INDIGENA" m on m.id = s."CO_MONITORAMENTO"
+       where s."CO_AREA" = p_area and s."ST_REGISTRO_ATIVO" = 'S'
+         and (v_editais is null or s."CO_MONITORAMENTO" = any (v_editais))
+         and (m.id is null
+              or (m.ativo
+                  and not private."FC_EH_TREINAMENTO"(m."ST_TREINAMENTO")
+                  and coalesce(nullif(btrim(m.status_override), ''), m.status, '') !~* 'cancel'))
+    ),
+    -- Convocados: a entrevista vigente de cada pessoa (FC_ENTREVISTAS_VIGENTES) por edital e vaga.
+    convocados as (
+      select private."FC_NUMERO_EDITAL"(e."DS_EDITAL") as numero, e."CO_VAGA" as vaga, count(*)::integer as qt
+        from public."TB_ENTREVISTA" e
+       where e."CO_AREA" = p_area and e."ST_ATIVO" = 'S'
+         and e."CO_ENTREVISTA" in (select v from private."FC_ENTREVISTAS_VIGENTES"(p_area) v)
+       group by 1, 2
+    ),
+    editais_com_entrevista as (
+      select distinct c.numero from convocados c where c.numero is not null
+    ),
+    -- Lista de aprovados vigente dos editais ligados.
+    listas as (
+      select l.id, l.edital_id
+        from public."TB_LISTA_APROVADO" l
+       where l.vigente is true
+         and l.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_MONITORAMENTO" is not null)
+    ),
+    /*
+      Os candidatos vivos das listas, numa passada só (20261202120000): antes eram duas
+      varreduras, com private."FC_EM_OUTRA_LISTA" (função com SET, nunca expandida) até duas
+      vezes por candidato em cada uma (429 ms para 13.887 candidatos da Saúde Indígena). A regra
+      é a da função: a contratação decidida para a própria linha diz se ela foi contratada pela
+      outra lista; sem decisão para ela, vale a da linha anterior (CO_CANDIDATO_ANTERIOR). As
+      duas junções são pela chave de TB_CONTRATACAO_APROVADO (uma linha no máximo cada), e
+      TP_SITUACAO é obrigatório.
+    */
+    cand as materialized (
+      select l.edital_id, c.codigo_vaga, c.status,
+             coalesce(x1."TP_SITUACAO" = 'OUTRA_LISTA', x2."TP_SITUACAO" = 'OUTRA_LISTA', false) as em_outra_lista
+        from listas l
+        join public."TB_CANDIDATO_APROVADO" c on c.lista_id = l.id and c.removido_em is null
+        left join public."TB_CONTRATACAO_APROVADO" x1 on x1."CO_CANDIDATO_APROVADO" = c.id
+        left join public."TB_CONTRATACAO_APROVADO" x2 on x2."CO_CANDIDATO_APROVADO" = c."CO_CANDIDATO_ANTERIOR"
+    ),
+    aprovados as (
+      select k.edital_id, regexp_replace(coalesce(k.codigo_vaga, ''), '[^0-9]', '', 'g') as vaga,
+             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
+             -- conta uma vez, como já não conta nos contratados (20261110203000).
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
+       group by 1, 2
+    ),
+    -- Outras bancas (CESPE, FGV…): sem código numérico, o "id da vaga" da lista é
+    -- o nome do cargo. Chave: o texto sem acento, caixa nem pontuação. Só dos editais com
+    -- vaga sem código, os únicos que o usam (a junção abaixo é por edital e por vaga sem código).
+    aprovados_por_cargo as (
+      select k.edital_id,
+             btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(k.codigo_vaga), '[^a-z0-9]+', ' ', 'g')) as cargo,
+             -- Quem foi contratado pela outra linha do edital (ampla x cota) é a mesma pessoa:
+             -- conta uma vez, como já não conta nos contratados (20261110203000).
+             (count(*) filter (where k.status is distinct from 'Contratado em outra lista'
+                                 and not k.em_outra_lista))::integer as total,
+             (count(*) filter (where k.status in ('Contratado', 'Migração') and not k.em_outra_lista))::integer as contratados
+        from cand k
+       where k.edital_id in (select s."CO_MONITORAMENTO"::text from s where s."CO_VAGA" is null)
+       group by 1, 2
+    ),
+    linhas as (
+      select s.*,
+             m.edital as edital_cadastrado,
+             (s.numero is not null and s.numero in (select x.numero from editais_com_entrevista x)) as usa_entrevistas,
+             cv.qt as qt_convocado_entrevistas,
+             -- IN com hash, no lugar do exists correlacionado (uma busca nas listas por vaga).
+             coalesce(s."CO_MONITORAMENTO"::text in (select l.edital_id from listas l), false) as tem_lista,
+             coalesce(ap.total, apc.total) as qt_aprovado,
+             coalesce(ap.contratados, apc.contratados) as qt_contratado
+        from s
+        left join public."TB_MONITORAMENTO_INDIGENA" m on m.id = s."CO_MONITORAMENTO"
+        left join convocados cv on cv.numero = s.numero and cv.vaga = s."CO_VAGA"
+        -- A 2ª vaga de mesmo código (chave com #2…) não recebe de novo os mesmos aprovados (20261022200000).
+        left join aprovados ap
+          on ap.edital_id = s."CO_MONITORAMENTO"::text and ap.vaga = s."CO_VAGA"
+         and s."DS_CHAVE_ORIGEM" !~ '#[0-9]+$'
+        -- Vaga sem código (outra banca): pelo nome do cargo; a 2ª vaga de mesmo nome
+        -- (chave com #2…) não recebe de novo os mesmos aprovados.
+        left join aprovados_por_cargo apc
+          on s."CO_VAGA" is null
+         and s."DS_CHAVE_ORIGEM" !~ '#[0-9]+$'
+         and apc.edital_id = s."CO_MONITORAMENTO"::text
+         and apc.cargo = btrim(regexp_replace(private."FC_TEXTO_BUSCA_RECURSO"(s."DS_VAGA_PLANILHA"), '[^a-z0-9]+', ' ', 'g'))
+    )
+    select json_build_object(
+      'schema_version', 1,
+      'area', p_area,
+      'gerado_em', now(),
+      'ultima_carga', (
+        select json_build_object('em', t."DT_FIM", 'linhas', t."QT_LINHA", 'sem_edital', t."QT_SEM_EDITAL")
+          from public."TL_SYNC_SELECAO" t
+         where t."TP_SITUACAO" = 'CONCLUIDA'
+         order by t."DT_FIM" desc limit 1
+      ),
+      'vagas', (
+        select coalesce(json_agg(json_build_object(
+            'id', l."CO_SELECAO_VAGA",
+            'edital_id', l."CO_MONITORAMENTO",
+            'edital', coalesce(l.edital_cadastrado, l."DS_EDITAL"),
+            'edital_planilha', l."DS_EDITAL",
+            'unidade', l."NO_UNIDADE",
+            'vaga', l."CO_VAGA",
+            'vaga_planilha', l."DS_VAGA_PLANILHA",
+            'cargo', l."NO_CARGO",
+            'inscritos', l."QT_INSCRITO",
+            'aptos', l."QT_APTO_ANALISE",
+            'cancelados', l."QT_CANCELADO",
+            'reprovados_questionario', l."QT_REPROVADO_QUESTIONARIO",
+            'eliminados_nota', l."QT_ELIMINADO_NOTA",
+            'reprovados_analise', l."QT_REPROVADO_ANALISE",
+            'triados', l."QT_TRIADO",
+            'total_eliminados', l."QT_TOTAL_ELIMINADO",
+            'observacao', l."DS_OBSERVACAO",
+            'convocados', case when l.usa_entrevistas then coalesce(l.qt_convocado_entrevistas, 0)
+                               else l."QT_CONVOCADO_PLANILHA" end,
+            'origem_convocados', case when l.usa_entrevistas then 'entrevistas' else 'planilha' end,
+            'aprovados', case when l.tem_lista then coalesce(l.qt_aprovado, 0) end,
+            'contratados', case when l.tem_lista then coalesce(l.qt_contratado, 0) end,
+            'nao_contratados', case when l.tem_lista then coalesce(l.qt_aprovado, 0) - coalesce(l.qt_contratado, 0) end
+          ) order by coalesce(l.edital_cadastrado, l."DS_EDITAL"), l."NO_UNIDADE", l."NO_CARGO", l."CO_VAGA"), '[]'::json)
+          from linhas l
+      )
+    )
+  );
+end;
+$_$;
+
+comment on function public.get_selecao_da_area(text) is
+  'Leitura da aba Seleção de uma área (json): o funil de cada vaga (aba Resultado da Auditoria), os convocados (entrevistas vigentes, FC_ENTREVISTAS_VIGENTES, quando o edital tem entrevista; senão o V da planilha) e aprovados/contratados/não contratados da lista vigente (a 2ª vaga de mesmo código ou cargo não repete os aprovados; quem foi contratado pela outra linha do edital conta uma vez nos aprovados, 20261110203000). Exige selecao >= leitor, a área e o recorte da coordenação. Sem os editais desativados, cancelados e de treinamento (vagas, inscritos, aprovados e contratados); a lista vencida continua contando (20261215180000).';
+
+delete from private."TD_FONTE_DA_LEITURA" where "NO_LEITURA" = 'selecao_pacote';
+delete from private."TD_LEITURA_POR_MARCA" where "NO_LEITURA" = 'selecao_pacote';
+update private."TD_LEITURA_POR_MARCA"
+   set "DS_FONTES_PELA_PESSOA" = array_remove("DS_FONTES_PELA_PESSOA", 'private.TA_PAINEL_SELECAO')
+ where "NO_LEITURA" = 'selecao_area';
+comment on column private."TD_LEITURA_POR_MARCA"."DS_FONTES_PELA_PESSOA" is
+  'Tabelas (esquema.TABELA) que a leitura só lê pela permissão de quem chama (20261126190200): ficam fora de TD_FONTE_DA_LEITURA, e o recorte da pessoa entra na chave da marca (FC_MARCA_DA_RPC). Mudar o perfil de outra pessoa não muda a marca.';
+
+drop function private."FC_REMONTAR_PAINEL_SELECAO"();
+drop function private."FC_VERSAO_DAS_FONTES"(text);
+drop function private."FC_MONTAR_SELECAO_AREA"(text, uuid[]);
+drop table private."TA_PAINEL_SELECAO";
+select private."FC_ATUALIZAR_FONTES_DAS_LEITURAS"();
+
+commit;

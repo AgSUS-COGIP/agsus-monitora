@@ -586,6 +586,20 @@ Classificação e avisos das conferências (a da triagem fica de fora).
   `select private."FC_ATUALIZAR_FONTES_DAS_LEITURAS"();` na mesma migration — o
   teste reprova a migration posterior que não rodar.
 
+### 6.7 Pacote pronto que confere a versão das fontes (23/12/2026)
+
+Migration `20261223180000_pacote_pronto_da_selecao.sql`. O Painel da Seleção refazia a conta a cada
+abertura (Saúde Indígena: 0,3 s aquecido, 2,3 s com o banco frio). O json de quem vê a área inteira
+passa a ficar em `private."TA_PAINEL_SELECAO"` com `DS_VERSAO_FONTE`, a soma dos contadores de
+`TL_VERSAO_FONTE` das tabelas da montagem (`private."FC_VERSAO_DAS_FONTES"(leitura)`, a conta de
+`FC_MARCA_DA_LEITURA` sem a pessoa). `get_selecao_da_area` só entrega o pacote se a versão for a de
+agora; senão monta na hora (`private."FC_MONTAR_SELECAO_AREA"`).
+
+- Diferente dos três da 6.5, não usa `TL_ALTERACAO_CACHE` nem o job Python: a própria leitura sabe se
+  o pacote vale, e não há janela com dado velho.
+- O pacote fica fora das fontes da marca `selecao_area`: refazê-lo não invalida a cópia do navegador.
+- A versão conta mudança de **dado**. Migration que mudar o **código** da montagem esvazia a tabela.
+
 ## 7. Edital sempre na área certa
 
 Migration `20260928220000_edital_na_area_certa.sql` (rollback em
