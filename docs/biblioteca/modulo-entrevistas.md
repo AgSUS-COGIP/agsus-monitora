@@ -1,7 +1,7 @@
 ---
 tipo: modulo
 area: modulo
-atualizado: 2026-11-25
+atualizado: 2026-12-23
 ---
 
 # Módulo: Entrevistas
@@ -17,7 +17,12 @@ dias (com um edital), gráficos, pendências (inclusive sem comparecimento, sem 
 empatados na nota da entrevista com o aviso "o desempate é feito na Classificação", tabela,
 exportação e a gaveta do candidato (caminho do candidato, critérios, aprovados sem entrevista). O
 edital de treinamento fica fora (o cache do painel, `private."FC_MONTAR_ENTREVISTAS_AREA"`, não o
-lê). O cliente declara só `get_entrevistas_da_area` e `obter_agenda_entrevista`.
+lê). O cliente declara só `get_entrevistas_enxutas_se_mudou` e `obter_agenda_entrevista`.
+
+O pacote chega **enxuto** (`20261223210000`): nomes das colunas uma vez, textos repetidos em
+dicionários e as pessoas como linhas de valores. `src/lib/entrevistas/pacote-enxuto.ts` volta a
+objetos antes de `normalizarPayload`; campo novo entra na montagem, em
+`private."FC_ENXUGAR_ENTREVISTAS"` e nos tipos do painel.
 
 ## Conduzir entrevistas
 

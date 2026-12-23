@@ -1,7 +1,7 @@
 /*
   Regras da tela de Entrevistas (src/modulos/entrevistas/), sem React e sem banco:
-  o que chega de `get_entrevistas_da_area` (migration
-  20260929235000_entrevistas.sql) vira a lista que o painel desenha — os
+  o que chega de `get_entrevistas_enxutas_se_mudou` (o formato é o de
+  pacote-enxuto.ts) vira a lista que o painel desenha — os
   filtros, os KPIs, os dados dos gráficos, as pendências e o CSV.
 
   Nesta fase o painel só lê: nada aqui escreve.
@@ -30,6 +30,7 @@ import type {
 } from "../../modulos/entrevistas/tipos-do-painel.ts";
 import type { ItemDaAgenda } from "./painel-de-entrevistas.ts";
 import { quandoFoi } from "../conferencias/texto-da-conferencia.ts";
+import { desempacotar, desempacotarEntrevistas } from "./pacote-enxuto.ts";
 
 function registro(valor: unknown): Record<string, unknown> {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor)
@@ -194,7 +195,6 @@ function normalizarEntrevista(
   const dadosDaAnalise = registro(bruta.analise);
   const analise = bruta?.analise
     ? {
-        id: dadosDaAnalise.id ?? null,
         ligacao: texto(dadosDaAnalise.ligacao) || null,
         nota: numero(dadosDaAnalise.nota),
         resultado: texto(dadosDaAnalise.resultado),
@@ -271,7 +271,7 @@ export function textoDasFontesDoPainel(
   return unica ? `Atualizado ${unica}` : null;
 }
 
-/** O payload de `get_entrevistas_da_area` no formato do painel. */
+/** O payload de `get_entrevistas_enxutas_se_mudou` no formato do painel. */
 export function normalizarPayload(valor: unknown): DadosDoPainel {
   const dados = registro(valor);
   const criterios = normalizarCriterios(dados?.criterios);
@@ -289,10 +289,10 @@ export function normalizarPayload(valor: unknown): DadosDoPainel {
         }
       : null,
     criterios,
-    entrevistas: lista(dados.entrevistas)
+    entrevistas: desempacotarEntrevistas(dados.entrevistas)
       .map((e) => normalizarEntrevista(e, criterios))
       .filter((e) => e.id || e.candidato),
-    aprovadosSemEntrevista: lista(dados.aprovados_sem_entrevista).map(
+    aprovadosSemEntrevista: desempacotar(dados.aprovados_sem_entrevista).map(
       normalizarAprovado,
     ),
   };

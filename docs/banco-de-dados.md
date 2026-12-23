@@ -600,6 +600,19 @@ agora; senão monta na hora (`private."FC_MONTAR_SELECAO_AREA"`).
 - O pacote fica fora das fontes da marca `selecao_area`: refazê-lo não invalida a cópia do navegador.
 - A versão conta mudança de **dado**. Migration que mudar o **código** da montagem esvazia a tabela.
 
+### 6.8 Pacote das entrevistas em linhas de valores (23/12/2026)
+
+Migration `20261223210000_pacote_enxuto_das_entrevistas.sql`. O Painel de entrevistas baixava quase
+5 MB na Saúde Indígena: cada linha repetia o nome dos campos e os textos. `private."TA_PAINEL_ENTREVISTA"`
+ganha `DS_PAYLOAD_ENXUTO`, coluna **calculada pelo banco** a partir de `DS_PAYLOAD`
+(`private."FC_ENXUGAR_ENTREVISTAS"`): quem grava (o job Python ou `atualizar_cache_painel_entrevistas`)
+não muda. A tela lê por `get_entrevistas_enxutas_se_mudou`, com a mesma permissão, o mesmo recorte e a
+mesma marca de `get_entrevistas_da_area`.
+
+- Migration que mudar `FC_ENXUGAR_ENTREVISTAS` esvazia a tabela: a coluna só se refaz na gravação.
+- `get_entrevistas_da_area` e `get_entrevistas_da_area_se_mudou` ficaram só para o site já aberto na
+  versão anterior; saem numa migration seguinte.
+
 ## 7. Edital sempre na área certa
 
 Migration `20260928220000_edital_na_area_certa.sql` (rollback em

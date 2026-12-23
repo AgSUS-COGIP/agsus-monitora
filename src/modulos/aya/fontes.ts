@@ -154,7 +154,7 @@ export function criarFontesDaAya({
       };
     },
     async entrevistas({ area }) {
-      const dados = await chamar("get_entrevistas_da_area_se_mudou", {
+      const dados = await chamar("get_entrevistas_enxutas_se_mudou", {
         p_area: area,
       });
       return payloadDasEntrevistas(primeiro(dados));
