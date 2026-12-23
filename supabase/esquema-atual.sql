@@ -32378,13 +32378,26 @@ begin
         join public."TH_CARTA_CONVOCACAO" e on e."CO_CARTA_CONVOCACAO" = r."CO_CARTA_CONVOCACAO"
        group by h.atual
     ),
+    -- Data OU carta em duas buscas: juntas num só "or", o banco lia a tabela inteira de candidatos
+    -- e nunca usava IN_CANDAPROVADO_DTCONVOCACAO. Cada pessoa é buscada pela chave, uma vez só
+    -- (lateral e materialized): solta, a junção com as listas voltava a percorrer os candidatos
+    -- de todas as listas da área (20261223233000).
+    chamados as materialized (
+      select c.id, c.lista_id, c."DT_CONVOCACAO"
+        from (select x.id from public."TB_CANDIDATO_APROVADO" x where x."DT_CONVOCACAO" is not null
+              union
+              select k.candidato from cartas k) h
+       cross join lateral (
+         select y.id, y.lista_id, y."DT_CONVOCACAO", y.removido_em
+           from public."TB_CANDIDATO_APROVADO" y where y.id = h.id limit 1) c
+       where c.removido_em is null
+    ),
     vivos as (
       select c.id, c."DT_CONVOCACAO"
-        from public."TB_CANDIDATO_APROVADO" c
+        from chamados c
         join public."TB_LISTA_APROVADO" l on l.id = c.lista_id and l.vigente is true
         join public."TB_MONITORAMENTO_INDIGENA" m on m.id::text = l.edital_id
-       where m."CO_AREA" = v_area and c.removido_em is null
-         and (c."DT_CONVOCACAO" is not null or c.id in (select k.candidato from cartas k))
+       where m."CO_AREA" = v_area
          and ((select private."FC_EDITAIS_VISIVEIS"()) is null
               or m.id = any ((select private."FC_EDITAIS_VISIVEIS"())::uuid[]))
     )
@@ -32401,7 +32414,7 @@ $$;
 -- Name: FUNCTION listar_convocacoes_aprovados(p_area text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.listar_convocacoes_aprovados(p_area text) IS 'Os candidatos das listas vigentes da área com data da convocação ou carta emitida (também nas listas anteriores): candidato_id, data_convocacao, quantas cartas e a última emissão. Aprovados >= leitor, a área do usuário e o recorte da coordenação.';
+COMMENT ON FUNCTION public.listar_convocacoes_aprovados(p_area text) IS 'Os candidatos das listas vigentes da área com data da convocação ou carta emitida (também nas listas anteriores): candidato_id, data_convocacao, quantas cartas e a última emissão. Aprovados >= leitor, a área do usuário e o recorte da coordenação. Data e carta em duas buscas, para usar IN_CANDAPROVADO_DTCONVOCACAO (20261223233000).';
 
 --
 -- Name: listar_cronograma_da_api(); Type: FUNCTION; Schema: public; Owner: -
@@ -48328,7 +48341,8 @@ CREATE TABLE public."TB_CANDIDATO_APROVADO" (
     CONSTRAINT lista_aprovados_importado_campos_check CHECK (((sub_judice IS TRUE) OR ((NULLIF(btrim(codigo_vaga), ''::text) IS NOT NULL) AND (classificacao IS NOT NULL) AND (NULLIF(btrim(modalidade), ''::text) IS NOT NULL)))),
     CONSTRAINT lista_aprovados_matricula_status_check CHECK (((status <> ALL (ARRAY['Contratado'::text, 'Migração'::text])) OR (NULLIF(btrim(matricula), ''::text) IS NOT NULL))),
     CONSTRAINT lista_aprovados_nota_check CHECK ((nota >= (0)::numeric))
-);
+)
+WITH (autovacuum_vacuum_scale_factor='0.02');
 
 --
 -- Name: COLUMN "TB_CANDIDATO_APROVADO".status; Type: COMMENT; Schema: public; Owner: -
